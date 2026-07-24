@@ -613,8 +613,9 @@ def render_xmind_markdown(testcase_or_outline: dict[str, Any] | Outline) -> str:
 _ENTRY_ENVIRONMENT_RE = re.compile(
     r"\s*[（(](模拟交易|正式交易)[）)]\s*$"
 )
-_DECLARED_ENTRY_COUNT_RE = re.compile(r"(?:全部|覆盖)\s*(\d+)\s*个入口")
+_DECLARED_ENTRY_COUNT_RE = re.compile(r"(\d+)\s*个入口")
 _DECLARED_ENVIRONMENT_COUNT_RE = re.compile(r"[×xX*]\s*(\d+)\s*个?交易环境")
+_CONDITION_ENTRY_SUFFIXES = ("场景", "条件", "状态", "环境")
 
 
 def _entry_identity(value: Any) -> tuple[str, str | None]:
@@ -623,6 +624,26 @@ def _entry_identity(value: Any) -> tuple[str, str | None]:
     if match is None:
         return text, None
     return text[:match.start()].strip(), match.group(1)
+
+
+def _case_environments(case: dict[str, Any]) -> set[str]:
+    return {
+        str(value).strip()
+        for value in case.get("environment_refs", [])
+        if str(value).strip()
+    }
+
+
+def _looks_like_condition_entry(value: Any, conditions: set[str]) -> bool:
+    base, _ = _entry_identity(value)
+    compact = re.sub(r"\s+", "", base)
+    if compact.endswith(_CONDITION_ENTRY_SUFFIXES):
+        return True
+    return any(
+        compact == re.sub(r"\s+", "", condition)
+        for condition in conditions
+        if condition
+    )
 
 
 def _shared_scope_entry_names(testcase: dict[str, Any]) -> list[str]:
@@ -675,18 +696,36 @@ def validate_entry_coverage_consistency(
             if str(value).strip()
         ]
         declared = {_entry_identity(value)[0] for value in raw_declared}
+        suffixed_declared = [
+            value for value in raw_declared if _entry_identity(value)[1] is not None
+        ]
+        declared_conditions = {
+            str(value).strip()
+            for value in item.get("conditions", [])
+            if str(value).strip()
+        }
         if item.get("business_entry") not in raw_declared:
             add(
                 "BUSINESS_ENTRY_COUNT_MISMATCH",
                 f"{pointer}/business_entry",
                 f"Risk {risk_id} 主入口不在 business_entries：{item.get('business_entry')}",
             )
-        if len(raw_declared) != len(declared):
+        if len(raw_declared) != len(declared) or suffixed_declared:
             add(
                 "BUSINESS_ENTRY_COUNT_MISMATCH",
                 f"{pointer}/business_entries",
-                f"Risk {risk_id} business_entries 存在重复或仅环境后缀不同的入口；"
-                f"声明={raw_declared}",
+                f"Risk {risk_id} business_entries 必须只声明稳定业务入口，"
+                f"不得包含环境后缀或环境后缀重复；声明={raw_declared}",
+            )
+        condition_entries = [
+            value for value in raw_declared
+            if _looks_like_condition_entry(value, declared_conditions)
+        ]
+        if condition_entries:
+            add(
+                "CONDITION_USED_AS_BUSINESS_ENTRY",
+                f"{pointer}/business_entries",
+                f"Risk {risk_id} 将条件或场景误写为业务入口：{condition_entries}",
             )
         reason = str(item.get("disposition_reason", ""))
         stated_counts = {
@@ -707,6 +746,7 @@ def validate_entry_coverage_consistency(
         uses_scope = False
         actual_raw: list[str] = []
         for case in linked_cases:
+            environments = _case_environments(case)
             if case.get("shared_entry_scope_id"):
                 if scope_id and str(case.get("shared_entry_scope_id")) == scope_id:
                     uses_scope = True
@@ -727,7 +767,11 @@ def validate_entry_coverage_consistency(
                     continue
                 actual_raw.append(name)
                 base, environment = _entry_identity(name)
-                actual_by_base.setdefault(base, set()).add(environment or "unspecified")
+                covered_environments = actual_by_base.setdefault(base, set())
+                if environments:
+                    covered_environments.update(environments)
+                else:
+                    covered_environments.add(environment or "unspecified")
         if "shared_entry_scope" in reason and not uses_scope:
             add(
                 "SHARED_ENTRY_SCOPE_DECLARED_BUT_MISSING",
@@ -762,6 +806,15 @@ def validate_entry_coverage_consistency(
         for item in risk.get("risk_items", [])
         if isinstance(item, dict)
     }
+    conditions_by_risk = {
+        str(item.get("risk_id")): {
+            str(value).strip()
+            for value in item.get("conditions", [])
+            if str(value).strip()
+        }
+        for item in risk.get("risk_items", [])
+        if isinstance(item, dict)
+    }
     for index, case in enumerate(testcase.get("cases", [])):
         if not isinstance(case, dict):
             continue
@@ -769,10 +822,27 @@ def validate_entry_coverage_consistency(
             declared_by_risk.get(str(risk_id), set())
             for risk_id in case.get("risk_ids", [])
         ))
+        linked_conditions = set().union(*(
+            conditions_by_risk.get(str(risk_id), set())
+            for risk_id in case.get("risk_ids", [])
+        ))
         for branch_index, branch in enumerate(case.get("entry_branches", [])):
             if not isinstance(branch, dict):
                 continue
             name = str(branch.get("entry_name", "")).strip()
+            if _entry_identity(name)[1] is not None:
+                add(
+                    "ENTRY_NAME_CONTAINS_ENVIRONMENT",
+                    f"/testcase/cases/{index}/entry_branches/{branch_index}/entry_name",
+                    f"{case.get('tc_id')} entry_name 必须是稳定业务入口，"
+                    f"环境应写入 environment_refs：{name}",
+                )
+            if _looks_like_condition_entry(name, linked_conditions):
+                add(
+                    "CONDITION_USED_AS_ENTRY_NAME",
+                    f"/testcase/cases/{index}/entry_branches/{branch_index}/entry_name",
+                    f"{case.get('tc_id')} 将条件或场景误写为 entry_name：{name}",
+                )
             if _entry_identity(name)[0] not in allowed:
                 add(
                     "TESTCASE_ENTRY_NOT_DECLARED",

@@ -16,6 +16,8 @@
 
 ### Changed
 
+- 首次源模型现在严格分离稳定业务入口、`environment_refs` 环境和正式条件字段；环境/场景后缀不再被接受为入口。
+- 六入口以上的无歧义公共集合统一使用既有 `shared_entry_scope`，包括只服务一个 TC 的范围，并保持 Markdown、XMind 和入口覆盖共同识别。
 - Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次 blocked 后默认停止，显式受控重试要求源模型 Hash 发生变化。
 - 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
 - Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。

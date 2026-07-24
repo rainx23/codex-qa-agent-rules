@@ -16,7 +16,7 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 - `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
 - `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
 - `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名迁移、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。
-- Risk `business_entries` 的每个入口必须由关联 TC 的真实 `entry_branches` 或被该 TC 引用的 `shared_entry_scope` 覆盖；主入口必须属于该集合。环境后缀不增加业务入口数量，但“模拟交易/正式交易”均被声明时必须分别存在。`disposition_reason` 的数量或共享范围文字不得替代结构化关系。
+- Risk `business_entries` 只保存稳定、去重的页面、弹窗、接口或业务操作入口；环境、设备、状态和条件不得拼接到入口名称。每个入口必须由关联 TC 的真实 `entry_branches` 或被该 TC 引用的 `shared_entry_scope` 覆盖，主入口属于该集合；模拟/正式环境使用 TC `environment_refs` 并对该 TC 的每个入口同时生效。`disposition_reason` 的入口数必须等于结构化唯一入口数，环境数单独声明，数量或共享范围文字不得替代结构化关系。
 
 ## 交接顺序
 
@@ -60,7 +60,7 @@ Requirement Model 校验只判断结构、Fact/Confirmation 引用、核心 miss
 - 单入口时 `entry_branches` 缺省或为空，顶层 `steps`、`expected_results` 必须非空；多入口时至少两个分支，顶层步骤和预期必须为空，禁止两种表达混用。
 - 分支顺序、入口名称、步骤和预期必须与 XMind Markdown 一一对应；校验器比较分支数量、顺序、名称、步骤和预期，不以分支数量替代 TC 数量。
 - 同一组步骤和预期适用于不少于 6 个完整入口时，Testcase Model 必须使用唯一 `shared_entry_scope`。范围包含稳定 `scope_id`、固定 `scope_title`、`applies_to_tc_ids` 以及“一级分组 → 二级分组 → 完整入口”的 `groups`；引用 TC 填写同名 `shared_entry_scope_id`、保留顶层公共 `steps`/`expected_results`，不得再填写 `entry_branches`。
-- `shared_entry_scope` 的完整入口叶子少于 6 个时校验失败；单个 TC 出现 6 个及以上 `entry_branches` 时同样失败。正式和模拟等范围组必须各自完整列出入口，禁止“上述”“同上”“前述”“等入口”“其余入口”“其他入口”“同前”和省略号。
+- `shared_entry_scope` 的完整入口叶子少于 6 个时校验失败；单个 TC 出现 6 个及以上 `entry_branches` 时同样失败。叶子只列稳定真实入口，模拟/正式等环境写入引用 TC 的 `environment_refs`，不得复制入口扩大范围；禁止“上述”“同上”“前述”“等入口”“其余入口”“其他入口”“同前”和省略号。
 - XMind 根节点下允许唯一 `适用入口（以下全部TC均需逐项执行）` 范围节点；其分组、顺序和入口叶子必须与 Testcase Model 完全一致。范围树不是 TC、步骤或预期，不改变 TC 数量；所有 `applies_to_tc_ids` 必须真实存在且与 TC 的范围引用双向一致。
 - 共享范围下的条件组合使用 `condition_coverage.scope_path` 定位完整或分组路径，并引用 TC 顶层 `step_index`/`expected_index`；普通入口分支继续使用 `branch_id`。两种定位方式不得混用。
 - 可选 `execution_instances` 只建立执行契约，不改变 XMind 展示。每个实例使用稳定 `execution_instance_id`、`tc_id`、`branch_id`、执行状态、执行人/时间、缺陷引用、重跑引用和执行证据。

@@ -302,7 +302,7 @@ def _derive_shared_entry_scope(
     cases: list[dict[str, Any]],
     log: list[dict[str, Any]],
 ) -> None:
-    """Collapse one real, identical six-plus entry set shared by multiple TCs."""
+    """Collapse one unambiguous, identical six-plus entry set into the shared scope."""
 
     if isinstance(testcase.get("shared_entry_scope"), dict):
         return
@@ -331,7 +331,7 @@ def _derive_shared_entry_scope(
     eligible = [
         (names, linked_cases)
         for names, linked_cases in groups.items()
-        if len(linked_cases) >= 2
+        if linked_cases
     ]
     if len(eligible) != 1:
         return

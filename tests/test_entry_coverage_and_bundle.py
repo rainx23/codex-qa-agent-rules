@@ -196,6 +196,19 @@ class EntryCoverageTests(unittest.TestCase):
             ][0]["entries"]
         ))
 
+    def test_builder_derives_scope_for_one_unambiguous_six_entry_case(self):
+        entries = [f"交易工作台-业务视图-{index}" for index in range(1, 7)]
+        case = self.case("DRAFT-01", entries)
+        for branch in case["entry_branches"]:
+            branch["steps"] = ["打开当前共享入口并检查目标字段"]
+            branch["expected_results"] = ["目标字段展示确定值"]
+        testcase = self.make_testcase([case])
+        log = []
+        _derive_shared_entry_scope(testcase, testcase["cases"], log)
+        self.assertEqual(["DRAFT-01"], testcase["shared_entry_scope"]["applies_to_tc_ids"])
+        self.assertEqual("SCOPE-001", case["shared_entry_scope_id"])
+        self.assertNotIn("entry_branches", case)
+
     def test_shared_scope_missing_from_markdown_fails(self):
         testcase = self.shared_testcase()
         markdown_model = copy.deepcopy(testcase)
@@ -227,9 +240,13 @@ class EntryCoverageTests(unittest.TestCase):
         )
 
     def test_simulated_and_formal_environments_are_both_required(self):
-        testcase = self.make_testcase([self.case(
-            "TC001", ["订单列表（模拟交易）", "订单列表（正式交易）"]
-        )])
+        case = self.case("TC001", [])
+        case.pop("entry_branches")
+        case["common_entry"] = "订单列表"
+        case["steps"] = ["从订单列表执行检查"]
+        case["expected_results"] = ["订单列表展示目标字段"]
+        case["environment_refs"] = ["模拟交易", "正式交易"]
+        testcase = self.make_testcase([case])
         self.assertEqual(
             [],
             validate_entry_coverage_consistency(
@@ -238,9 +255,9 @@ class EntryCoverageTests(unittest.TestCase):
                 self.outline(testcase),
             ),
         )
-        missing_formal = self.make_testcase([
-            self.case("TC001", ["订单列表（模拟交易）"])
-        ])
+        missing_case = copy.deepcopy(case)
+        missing_case["environment_refs"] = ["模拟交易"]
+        missing_formal = self.make_testcase([missing_case])
         self.assertIn(
             "RISK_ENTRY_NOT_COVERED",
             self.codes(
@@ -248,6 +265,34 @@ class EntryCoverageTests(unittest.TestCase):
                 missing_formal,
                 None,
             ),
+        )
+
+    def test_environment_suffix_is_rejected_in_testcase_entry_name(self):
+        testcase = self.make_testcase([self.case(
+            "TC001", ["订单列表（模拟交易）", "订单列表（正式交易）"]
+        )])
+        codes = self.codes(self.risk(["订单列表"]), testcase, self.outline(testcase))
+        self.assertEqual(2, codes.count("ENTRY_NAME_CONTAINS_ENVIRONMENT"))
+
+    def test_condition_label_is_rejected_as_entry_name(self):
+        testcase = self.make_testcase([
+            self.case("TC001", ["订单列表", "黑灰对比场景"])
+        ])
+        risk = self.risk(["订单列表"])
+        risk["risk_items"][0]["conditions"] = ["黑灰对比场景"]
+        codes = self.codes(risk, testcase, self.outline(testcase))
+        self.assertIn("CONDITION_USED_AS_ENTRY_NAME", codes)
+        self.assertIn("TESTCASE_ENTRY_NOT_DECLARED", codes)
+
+    def test_condition_label_is_rejected_in_risk_business_entries(self):
+        testcase = self.make_testcase([
+            self.case("TC001", ["订单列表", "黑灰对比场景"])
+        ])
+        risk = self.risk(["订单列表", "黑灰对比场景"])
+        risk["risk_items"][0]["conditions"] = ["黑灰对比场景"]
+        self.assertIn(
+            "CONDITION_USED_AS_BUSINESS_ENTRY",
+            self.codes(risk, testcase, self.outline(testcase)),
         )
 
     def test_testcase_branch_must_be_declared_by_linked_risk(self):
@@ -294,7 +339,13 @@ class BundleAndAuditTests(unittest.TestCase):
         ):
             self.assertIn(marker, text)
 
-    def write_models(self, directory: Path) -> tuple[Path, Path, Path, Path]:
+    def write_models(
+        self,
+        directory: Path,
+        *,
+        risk_name: str = "risk-semantic.json",
+        testcase_name: str = "testcase-semantic.json",
+    ) -> tuple[Path, Path, Path, Path]:
         source = directory / "inputs/source.md"
         source.parent.mkdir(parents=True)
         source.write_text(
@@ -314,11 +365,7 @@ class BundleAndAuditTests(unittest.TestCase):
             return replacement if value == original_source else value
 
         paths = []
-        for name in (
-            "requirement-semantic.json",
-            "risk-semantic.json",
-            "testcase-semantic.json",
-        ):
+        for name in ("requirement-semantic.json", risk_name, testcase_name):
             model = json.loads((REAL_STYLE / name).read_text(encoding="utf-8"))
             path = directory / "inputs" / name
             path.write_text(
@@ -328,8 +375,18 @@ class BundleAndAuditTests(unittest.TestCase):
             paths.append(path)
         return paths[0], paths[1], paths[2], source
 
-    def build(self, directory: Path):
-        requirement, risk, testcase, source = self.write_models(directory)
+    def build(
+        self,
+        directory: Path,
+        *,
+        risk_name: str = "risk-semantic.json",
+        testcase_name: str = "testcase-semantic.json",
+    ):
+        requirement, risk, testcase, source = self.write_models(
+            directory,
+            risk_name=risk_name,
+            testcase_name=testcase_name,
+        )
         artifact_id = f"portable-bundle-{directory.name.lower()}"
         output = ROOT / "testcases" / artifact_id
         self.addCleanup(shutil.rmtree, output, True)
@@ -356,6 +413,25 @@ class BundleAndAuditTests(unittest.TestCase):
                 formal_validator=validator,
             )
         return result, output, directory / "inputs", validator
+
+    def test_environment_condition_shared_scope_fixture_passes_first_build(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            result, output, _, validator = self.build(
+                Path(temporary),
+                risk_name="risk-environment-shared-scope-semantic.json",
+                testcase_name="testcase-environment-shared-scope-semantic.json",
+            )
+            audit = json.loads(
+                Path(result["build_audit"]).read_text(encoding="utf-8")
+            )
+            pipeline = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
+            self.assertEqual("passed", result["status"])
+            self.assertEqual(1, audit["run_count"])
+            self.assertEqual(1, audit["runs"][0]["preflight_run_count"])
+            self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
+            self.assertEqual(1, pipeline["run_count"])
+            self.assertTrue(Path(result["paths"]["xmind"]).exists())
+            validator.assert_called_once()
 
     def test_bundle_snapshots_evidence_and_survives_input_deletion(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:

@@ -58,5 +58,6 @@
 - 每次生成报告或用例后按 rules/core/artifact-governance-rules.md 校验 Manifest 并更新索引。
 - 规则相关同名文件在根目录与 codex-qa-agent-rules 中同步；历史索引行可不同，但编码和表结构必须一致。
 - 日常完整业务产物按 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md` 执行；统一使用 `scripts/build_qa_artifacts.py`，不重复读取 README、发布说明或完整 Schema。该清单集中约束单一模型/Outline、入口与 expected_results 一致性、Evidence 自包含、blocked 后默认停止、一次预检/正式校验以及禁止历史 testcase、临时脚本和 Patch。修改规则仓库时仍使用 `scripts/validate_release.py`。
+- 首次源模型必须将稳定业务入口、环境和条件分开：入口名称不得带环境/状态/场景后缀，环境使用 `environment_refs`，条件使用正式条件字段；六个及以上同规则真实入口直接使用现有 `shared_entry_scope`。
 - 严禁新增数据库连接、数据库探测或 SQL 自动执行；SQL 只能生成和静态校验，没有用户执行结果不得标记 executed/passed/failed。
 - 公共规则仓库只保存脱敏 `qa-knowledge/examples`；真实 DDL、指标和历史需求应保存在业务项目 `qa-knowledge/`，不得把推断自动持久化。

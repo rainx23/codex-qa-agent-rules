@@ -97,7 +97,9 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 
 以下业务语义不得由构建器猜测：`risk_level`、`business_object`、`conditions`、`data_shapes`、`core_action`、`core_assertion`、`business_impact`、`disposition_reason`。
 
-`business_entry` 必须属于 `business_entries`。`business_entries` 是 Risk 声明的完整真实入口集合，每个入口必须由关联 TC 的 `entry_branches` 或关联 TC 实际引用的 `shared_entry_scope` 覆盖；`disposition_reason` 中的数量或共享范围文字不能代替结构化覆盖关系。
+`business_entry` 必须属于 `business_entries`。`business_entries` 是 Risk 声明的完整、去重且稳定的真实入口集合，只能填写页面、弹窗、接口或业务操作入口。设备、交易环境、状态和条件不得通过括号或其他后缀拼进入口名称；模拟交易/正式交易写入 TC 的 `environment_refs`，黑灰/非黑灰等业务条件写入 Risk `conditions` 以及 TC `preconditions`/`condition_coverage`。
+
+每个真实入口必须由关联 TC 的 `entry_branches` 或关联 TC 实际引用的 `shared_entry_scope` 覆盖。`disposition_reason` 中的入口数量必须等于去重后的 `business_entries` 数量；环境数量单独写成“`N个入口×M个交易环境`”，不得把组合执行次数称为入口数。范围确认若使用“全部历程入口”等汇总名称，必须同时落成逐项可追踪的 `business_entries`/`shared_entry_scope` 映射，不能用一段无结构文本代替。
 
 ```json
 {
@@ -108,10 +110,10 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
     "requirement_ids": ["REQ-POINT-DRAFT-1"],
     "fact_ids": ["FACT-DRAFT-1"],
     "change_ids": [],
-    "business_entry": "真实业务入口",
-    "business_entries": ["真实业务入口"],
+    "business_entry": "订单列表弹窗",
+    "business_entries": ["订单列表弹窗", "订单汇总弹窗"],
     "business_object": "业务对象",
-    "conditions": ["触发条件"],
+    "conditions": ["黑灰对比", "非黑灰对比"],
     "data_shapes": ["输入或状态形态"],
     "core_action": "核心动作",
     "core_assertion": "可观察断言",
@@ -122,7 +124,7 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
     "merge_key": "稳定业务语义键",
     "testcase_ids": ["TC-DRAFT-1"],
     "disposition_status": "covered",
-    "disposition_reason": "由独立 TC 覆盖",
+    "disposition_reason": "由独立 TC 覆盖全部2个入口×2个交易环境",
     "evidence_references": []
   }]
 }
@@ -132,7 +134,7 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 
 每个 TC 必须提供真实入口或完整两级模块之一。预期必须描述字段、状态、数量、样式值或其他可直接观察结果，禁止只写“正常”“正确”“无异常”“符合预期”。
 
-`expected_results` 是 Markdown 和 Workbook 的唯一数据源，保持数组数量和顺序。单个步骤允许对应多条独立可观察断言；多个步骤时必须与预期一一对应，不得依赖渲染器猜测映射。入口名称必须与关联 Risk 的 `business_entries` 完全统一。
+`expected_results` 是 Markdown 和 Workbook 的唯一数据源，保持数组数量和顺序。单个步骤允许对应多条独立可观察断言；多个步骤时必须与预期一一对应，不得依赖渲染器猜测映射。`common_entry`、`entry_branches[].entry_name`、`shared_entry_scope` 叶子入口及关联 Risk `business_entries` 必须使用完全相同的稳定入口名称。环境统一写入 `environment_refs`，条件写入 `preconditions` 或正式 `condition_coverage`；不得生成“入口（模拟交易）”“黑灰对比场景”一类伪入口。
 
 ```json
 {
@@ -147,6 +149,8 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
     "test_point": "可独立诊断的测试点",
     "steps": ["在真实入口执行明确动作"],
     "expected_results": ["可观察字段值等于明确期望"],
+    "preconditions": ["分别覆盖黑灰对比与非黑灰对比条件"],
+    "environment_refs": ["模拟交易", "正式交易"],
     "risk_ids": ["RISK-DRAFT-1"],
     "requirement_ids": ["REQ-POINT-DRAFT-1"],
     "change_ids": [],
@@ -159,8 +163,8 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 }
 ```
 
-2 至 5 个真实入口才使用 `entry_branches`；其中每个 `entry_name` 必须回溯到关联 Risk 的 `business_entries`，并由同一 Testcase Model 渲染到 XMind Markdown。单入口不得用重复分支凑数量。
+2 至 5 个真实入口才使用 `entry_branches`；其中每个 `entry_name` 必须回溯到关联 Risk 的 `business_entries`，并由同一 Testcase Model 渲染到 XMind Markdown。`environment_refs` 对该 TC 的每个真实入口同时生效；要求模拟和正式两个环境时两个值都必须存在，不得让一个入口只覆盖模拟、另一个入口只覆盖正式。单入口不得用重复分支凑数量。
 
-至少 6 个真实入口、多个 TC 确实共享完全相同的入口集合与执行规则时，构建器才可从这些源分支派生唯一 `shared_entry_scope`。固定标题由构建器注入；不得因 `disposition_reason` 声称共享范围而虚构入口或范围。
+至少 6 个真实入口且公共步骤、公共预期和公共条件相同时，首次源模型必须直接使用现有唯一 `shared_entry_scope`；该范围可以服务一个或多个 TC。公共执行语义保留在引用范围的 TC 中，范围叶子只保存稳定入口身份及真实分组；环境仍由各 TC 的 `environment_refs` 表达，不得把模拟/正式复制成 12 或更多入口。只有真实入口差异才允许拆出独立结构。构建器可对单一、无歧义且完全相同的六入口以上源分支做确定性折叠，但不得猜测不同步骤或预期的共享语义。
 
 正式构建在预检通过后将源 Evidence 以 UTF-8 快照到 `testcases/<artifact-id>/evidence/`，并在首次序列化前把 Requirement、Risk、Manifest 和审计引用统一改写为 Bundle 内路径。源模型仍需引用真实输入，不能预先伪造快照、Hash、excerpt 或行号。

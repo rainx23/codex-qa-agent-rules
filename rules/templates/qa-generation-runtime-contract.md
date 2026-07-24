@@ -4,8 +4,8 @@
 
 1. 语义字段只按 `qa-source-models.md` 生成，三个源模型各一次结构化序列化；不得使用文本替换补写源模型。
 2. Requirement/Risk/Testcase 是唯一语义来源；禁止读取历史 testcase、创建临时 Python 或生成后 JSON Patch。
-3. Risk `business_entries` 必须逐项被关联 TC 的真实 `entry_branches` 或真实 `shared_entry_scope` 覆盖；文本声明不能替代结构化范围。
-4. `shared_entry_scope` 只在至少两个 TC 共享同一组不少于六个真实入口，且各 TC 的公共步骤/预期可确定时由构建器生成；固定标题为“适用入口（以下全部TC均需逐项执行）”。
+3. Risk `business_entries` 只保存稳定真实入口，不得拼接环境、设备、状态或条件。交易环境写入 TC `environment_refs`，条件写入 Risk `conditions` 和 TC 正式条件字段；每个入口必须逐项被关联 TC 的真实 `entry_branches` 或真实 `shared_entry_scope` 覆盖。
+4. 不少于六个真实入口且公共步骤、预期和条件一致时，首次 Testcase Model 必须使用现有唯一 `shared_entry_scope`，无论该范围适用于一个还是多个 TC；固定标题为“适用入口（以下全部TC均需逐项执行）”。环境不得复制入口，`disposition_reason` 的去重入口数与结构化集合一致，环境数单独声明。
 5. 构建器在内存中完成确定性规范化并执行一次 preflight；入口、模型、Markdown 或 Evidence 任一不一致立即停止，正式写入和 `validate_task` 均为 0。同一 `artifact_id` 已有 blocked build audit 时默认直接返回原诊断，不执行第二次 preflight；不得修改模型后自动连续重跑。
 6. preflight 通过后，将输入 Evidence 以 UTF-8 快照到当前 Bundle 的 `evidence/`，模型与 Manifest 只引用快照；外部输入目录不再是运行时依赖。
 7. Testcase Model 的 `expected_results` 是唯一权威来源；构建器先生成唯一 Outline，再由该 Outline 输出 Markdown、Workbook 并执行追踪比较。单步骤可保留多条有序预期；不得使用 `zip` 截断、集合排序、拆分、合并或改写断言。
