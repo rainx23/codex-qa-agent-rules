@@ -27,6 +27,7 @@
 | `test_qa_artifact_preflight.py` | 预检结构化失败、零正式写入、零正式校验及成功链单次 `validate_task` 审计 | 是 |
 | `test_source_model_normalization.py` | 旧字段安全迁移、Evidence 绑定、确定性默认值、UTF-8 诊断、阻断审计和真实风格脱敏 Fixture | 是 |
 | `test_entry_coverage_and_bundle.py` | Risk/TC/shared scope/XMind 入口集合、Evidence 自包含 Bundle、复制复验和 Patch 审计 | 是 |
+| `test_expected_results_pipeline.py` | Model/Outline/Markdown/Workbook 有序预期一致性、格式规范化、详细差异诊断和 blocked 重试保护 | 是 |
 | `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
 | `test_confirmation_workflow.py` | 一次授权、confirmation_only、集中确认、部分/批量回复、自动续跑和快慢校验分层 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
@@ -42,7 +43,7 @@
 ## 使用入口
 
 - 独立反幻觉回归：`python -m unittest discover -s tests -p test_anti_hallucination_fixtures.py -v`。
-- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline tests.test_deterministic_artifact_builder tests.test_qa_artifact_preflight tests.test_single_source_rendering tests.test_source_model_normalization tests.test_entry_coverage_and_bundle -v`。
+- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline tests.test_deterministic_artifact_builder tests.test_qa_artifact_preflight tests.test_single_source_rendering tests.test_source_model_normalization tests.test_entry_coverage_and_bundle tests.test_expected_results_pipeline -v`。
 - 测试用例价值评估回归：运行 `test_testcase_value_assessment.py`、`test_testcase_value_cli.py`、`test_testcase_value_golden.py` 和 `test_testcase_value_ci_contract.py`。
 - 全量回归：`python -m unittest discover -s tests -v`。
 

@@ -44,7 +44,7 @@ confirmed Fact 必须有非 inference 的可验证来源，不能使用 low conf
 13. 处理确认回复时，只更新答案覆盖的 Confirmation，保存用户原文快照为 `user_confirmation` Evidence，填写 resolution 或 skip 决策，并同步更新关联 Fact 和验收标准。未回答项保持 pending；新答案产生冲突时允许新增 Confirmation。
 14. 重新计算统一 Confirmation Summary。若仍有 blocking，保留 `confirmation_only` Checkpoint 并再次集中展示剩余问题；若 `blocking_pending_count=0` 且原始任务要求测试用例，切换到 `formal_generation` 并立即自动交接给 `qa-testcase-design`，无需用户再次发送继续指令、规则路径或需求内容。
 15. 没有 blocking Confirmation 时不暂停，自动进入第二阶段。requirement-only 任务结束时，使用对话交付契约展示分析状态、blocking/nonblocking/suggested 全部分组、报告和 Requirement Model 路径；没有待确认点也必须明确写“无”。
-16. 正式生成阶段只输出语义模型输入；`schema_version`、`rule_version`、时间、Hash、稳定 ID、计数和反向覆盖列表由 `scripts/build_qa_artifacts.py` 注入或派生。条件矩阵中的 `required_combinations` 只定义组合，不保存 Testcase 的 `condition_coverage`；不得通过临时 Python 脚本或生成后 JSON Patch 补写这些字段。
+16. 正式生成阶段只输出语义模型输入；`schema_version`、`rule_version`、时间、Hash、稳定 ID、计数和反向覆盖列表由 `scripts/build_qa_artifacts.py` 注入或派生。首次模型必须按 `qa-source-models.md` 正确提供 Confirmation 的 `statement/fact_ids`、固定八维 `test_dimension_assessment`、对象型 `condition_matrix_applicability`、正式 `scope_dispositions`、字符串型 `risk_directions` 和可唯一定位的 Evidence 行范围。条件矩阵中的 `required_combinations` 只定义组合，不保存 Testcase 的 `condition_coverage`；不得通过临时 Python 脚本或生成后 JSON Patch 补写这些字段。
 
 ## 接口自动化影响评估
 

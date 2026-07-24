@@ -23,11 +23,13 @@ from qa_artifact_builder import (
     build_models,
     preflight_models_and_rendering,
     render_analysis_report,
+    render_testcase_outline,
     render_xmind_markdown,
 )
 from qa_contracts import load_json, read_rule_version
 from qa_model_normalizer import NormalizationError
 from qa_preflight_diagnostics import summarize_issues
+from qa_validation import ValidationError
 from render_delivery_summary import render_delivery_summary
 from validate_delivery_summary import validate_summary
 from validate_manifest import validate_manifest_file
@@ -67,6 +69,116 @@ def _record(stage: str, started: float, status: str, **extra: Any) -> dict[str, 
         "duration_ms": round((time.perf_counter() - started) * 1000),
         **extra,
     }
+
+
+def _json_hash(value: Any) -> str:
+    payload = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _source_model_metadata(
+    root: Path,
+    *,
+    artifact_id: str,
+    requirement_path: Path,
+    requirement_source: dict[str, Any],
+    risk_path: Path,
+    risk_source: dict[str, Any],
+    testcase_path: Path,
+    testcase_source: dict[str, Any],
+    diff_path: Path | None,
+    diff_source: dict[str, Any] | None,
+) -> dict[str, Any]:
+    paths = {
+        "requirement": _relative(root, requirement_path),
+        "risk": _relative(root, risk_path),
+        "testcase": _relative(root, testcase_path),
+    }
+    if diff_path is not None:
+        paths["diff"] = _relative(root, diff_path)
+    return {
+        "artifact_id": artifact_id,
+        "requirement_model_hash": _json_hash(requirement_source),
+        "risk_model_hash": _json_hash(risk_source),
+        "testcase_model_hash": _json_hash(testcase_source),
+        "diff_model_hash": _json_hash(diff_source) if diff_source is not None else None,
+        "source_model_paths": paths,
+        "builder_internal_patch_count": 0,
+        "source_model_patch_count": 0,
+        "formal_artifact_patch_count": 0,
+    }
+
+
+def _read_audit(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        value = load_json(path)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _retry_context(
+    *,
+    root: Path,
+    audit: Path,
+    metadata: dict[str, Any],
+    allow_retry: bool,
+    retry_reason: str | None,
+) -> dict[str, Any]:
+    existing = _read_audit(audit)
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    last = runs[-1] if runs and isinstance(runs[-1], dict) else None
+    invocation_id = f"{metadata['artifact_id']}-invocation-{len(runs) + 1:04d}"
+    context = {
+        **metadata,
+        "invocation_id": invocation_id,
+        "retry_of_run_id": None,
+        "retry_reason": None,
+        "external_source_model_change_detected": False,
+    }
+    if last is None or last.get("status") != "blocked":
+        if allow_retry:
+            raise BuildFailure("--allow-retry 只能用于已有 blocked build audit")
+        return context
+    diagnostic = root / Path(str(last.get("diagnostic_path", "")))
+    issues = []
+    if diagnostic.is_file():
+        diagnostic_data = _read_audit(diagnostic)
+        issues = (
+            diagnostic_data.get("errors", [])
+            if isinstance(diagnostic_data.get("errors"), list) else []
+        )
+    if not allow_retry:
+        raise BuildFailure(
+            "当前 artifact_id 已 blocked；默认停止且不执行第二次 preflight",
+            issues,
+            audit_path=audit,
+            diagnostic_path=diagnostic if diagnostic.is_file() else None,
+        )
+    if not isinstance(retry_reason, str) or not retry_reason.strip():
+        raise BuildFailure("--allow-retry 必须同时提供非空 --retry-reason")
+    hash_fields = (
+        "requirement_model_hash", "risk_model_hash",
+        "testcase_model_hash", "diff_model_hash",
+    )
+    changed = any(last.get(field) != metadata.get(field) for field in hash_fields)
+    if not changed:
+        raise BuildFailure(
+            "拒绝无意义重试：源模型 Hash 未变化",
+            issues,
+            audit_path=audit,
+            diagnostic_path=diagnostic if diagnostic.is_file() else None,
+        )
+    context.update({
+        "retry_of_run_id": last.get("run_id"),
+        "retry_reason": retry_reason.strip(),
+        "external_source_model_change_detected": True,
+    })
+    return context
 
 
 def _stage_evidence_snapshots(
@@ -191,6 +303,7 @@ def _write_pipeline_audit(
     manifest: Path,
     stages: list[dict[str, Any]],
     status: str,
+    invocation: dict[str, Any],
 ) -> None:
     resolved = path.resolve()
     if resolved != root.resolve() and root.resolve() not in resolved.parents:
@@ -207,6 +320,7 @@ def _write_pipeline_audit(
             "validate_task_run_count": sum(
                 item.get("stage") == "validate_task" for item in stages
             ),
+            **invocation,
             "stages": stages,
         }],
     }
@@ -222,6 +336,7 @@ def _write_blocked_build_audit(
     normalization_log: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     build_audit_path: Path | None,
     diagnostic_path: Path | None,
+    invocation: dict[str, Any],
 ) -> tuple[Path, Path]:
     audit = (
         build_audit_path
@@ -266,6 +381,7 @@ def _write_blocked_build_audit(
         "source_model_patch_count": 0,
         "formal_artifact_patch_count": 0,
         "deterministic_normalization_count": len(normalization_log),
+        **invocation,
         "normalization_log": list(normalization_log),
         "stages": stages,
     })
@@ -276,6 +392,55 @@ def _write_blocked_build_audit(
         "runs": runs,
     })
     return audit, diagnostic
+
+
+def _write_success_build_audit(
+    *,
+    root: Path,
+    output_dir: Path,
+    build_audit_path: Path | None,
+    stages: list[dict[str, Any]],
+    invocation: dict[str, Any],
+) -> Path:
+    audit = (
+        build_audit_path
+        or output_dir.parent / f"{output_dir.name}.build-audit.json"
+    ).resolve()
+    if audit != root and root not in audit.parents:
+        raise BuildFailure(f"build audit 必须位于仓库内：{audit}")
+    existing = _read_audit(audit)
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    run_number = len(runs) + 1
+    runs.append({
+        "run_id": f"qa-build-{run_number:04d}",
+        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "status": "passed",
+        "preflight_run_count": sum(
+            item.get("stage") == "preflight" for item in stages
+        ),
+        "validate_task_run_count": sum(
+            item.get("stage") == "validate_task"
+            and item.get("status") != "skipped"
+            for item in stages
+        ),
+        "failed_stage": None,
+        "error_count": 0,
+        "diagnostic_path": None,
+        "written_artifact_count": sum(
+            item.get("stage") == "publish" and item.get("status") == "passed"
+            for item in stages
+        ),
+        "index_updated": True,
+        **invocation,
+        "stages": stages,
+    })
+    atomic_write_json(audit, {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": len(runs),
+        "runs": runs,
+    })
+    return audit
 
 
 def _load_coverage(path: Path | None) -> list[dict[str, Any]]:
@@ -307,6 +472,8 @@ def build_artifacts(
     build_audit_path: Path | None = None,
     diagnostic_path: Path | None = None,
     generated_at: str | None = None,
+    allow_retry: bool = False,
+    retry_reason: str | None = None,
     run_formal_validation: bool = True,
     formal_validator: FormalValidator = run_task_validation,
 ) -> dict[str, Any]:
@@ -326,6 +493,29 @@ def build_artifacts(
     diff_source = load_json(diff_path) if diff_path else None
     risk_source = load_json(risk_path)
     testcase_source = load_json(testcase_path)
+    model_metadata = _source_model_metadata(
+        root,
+        artifact_id=artifact_id,
+        requirement_path=requirement_path,
+        requirement_source=requirement_source,
+        risk_path=risk_path,
+        risk_source=risk_source,
+        testcase_path=testcase_path,
+        testcase_source=testcase_source,
+        diff_path=diff_path,
+        diff_source=diff_source,
+    )
+    resolved_build_audit = (
+        build_audit_path
+        or output_dir.parent / f"{artifact_id}.build-audit.json"
+    ).resolve()
+    invocation = _retry_context(
+        root=root,
+        audit=resolved_build_audit,
+        metadata=model_metadata,
+        allow_retry=allow_retry,
+        retry_reason=retry_reason,
+    )
     try:
         models = build_models(
             requirement_source,
@@ -353,8 +543,9 @@ def build_artifacts(
             issues=issues,
             stages=stages,
             normalization_log=[],
-            build_audit_path=build_audit_path,
+            build_audit_path=resolved_build_audit,
             diagnostic_path=diagnostic_path,
+            invocation=invocation,
         )
         raise BuildFailure(
             "QA artifact preflight failed",
@@ -383,8 +574,9 @@ def build_artifacts(
             issues=issues,
             stages=stages,
             normalization_log=[],
-            build_audit_path=build_audit_path,
+            build_audit_path=resolved_build_audit,
             diagnostic_path=diagnostic_path,
+            invocation=invocation,
         )
         raise BuildFailure(
             "QA artifact preflight failed",
@@ -392,13 +584,46 @@ def build_artifacts(
             audit_path=blocked_audit,
             diagnostic_path=blocked_diagnostic,
         ) from exc
-    report_text = render_analysis_report(models, read_rule_version(root))
-    markdown_text = render_xmind_markdown(models.testcase)
+    try:
+        report_text = render_analysis_report(models, read_rule_version(root))
+        outline = render_testcase_outline(models.testcase)
+        markdown_text = render_xmind_markdown(outline)
+    except (KeyError, TypeError, ValueError, ValidationError) as exc:
+        issues = [{
+            "artifact": "xmind_markdown",
+            "json_pointer": "/testcase/cases",
+            "error_code": "XMIND_OUTLINE_BUILD_FAILED",
+            "message": str(exc),
+        }]
+        stages.append(_record(
+            "preflight",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=1,
+            errors=issues,
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=models.normalization_log,
+            build_audit_path=resolved_build_audit,
+            diagnostic_path=diagnostic_path,
+            invocation=invocation,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
     stages.append(_record("build_and_render", started, "passed", model_write_count=0))
 
     started = time.perf_counter()
     issues, outline = preflight_models_and_rendering(
-        root, models, report_text, markdown_text
+        root, models, report_text, markdown_text, outline
     )
     if issues or outline is None:
         stages.append(_record(
@@ -410,8 +635,9 @@ def build_artifacts(
             issues=issues,
             stages=stages,
             normalization_log=models.normalization_log,
-            build_audit_path=build_audit_path,
+            build_audit_path=resolved_build_audit,
             diagnostic_path=diagnostic_path,
+            invocation=invocation,
         )
         raise BuildFailure(
             "QA artifact preflight failed",
@@ -528,6 +754,7 @@ def build_artifacts(
             model_write_count=3 + int(models.diff is not None),
             source_model_write_count=3 + int(models.diff is not None),
             source_model_patch_count=0,
+            builder_internal_patch_count=0,
             formal_artifact_patch_count=0,
             deterministic_normalization_count=len(models.normalization_log),
             evidence_snapshot_write_count=len(staged_evidence),
@@ -564,13 +791,23 @@ def build_artifacts(
                 "error_count": 0,
             })
         status = "failed" if formal_errors else "passed"
-        _write_pipeline_audit(audit_path, root, paths["manifest"], stages, status)
+        _write_pipeline_audit(
+            audit_path, root, paths["manifest"], stages, status, invocation
+        )
         if formal_errors:
             raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
+        success_build_audit = _write_success_build_audit(
+            root=root,
+            output_dir=output_dir,
+            build_audit_path=resolved_build_audit,
+            stages=stages,
+            invocation=invocation,
+        )
         return {
             "status": "passed",
             "paths": {key: str(value) for key, value in paths.items()},
             "audit": str(audit_path),
+            "build_audit": str(success_build_audit),
             "stages": stages,
         }
     except Exception:
@@ -626,6 +863,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--build-audit", type=Path)
     parser.add_argument("--diagnostic", type=Path)
     parser.add_argument("--generated-at")
+    parser.add_argument(
+        "--allow-retry",
+        action="store_true",
+        help="仅在已有 blocked audit 且源模型已变化时允许一次受控重试",
+    )
+    parser.add_argument("--retry-reason")
     parser.add_argument("--no-validate-task", action="store_true")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
@@ -649,6 +892,8 @@ def main(argv: list[str] | None = None) -> int:
             build_audit_path=args.build_audit,
             diagnostic_path=args.diagnostic,
             generated_at=args.generated_at,
+            allow_retry=args.allow_retry,
+            retry_reason=args.retry_reason,
             run_formal_validation=not args.no_validate_task,
         )
     except BuildFailure as exc:

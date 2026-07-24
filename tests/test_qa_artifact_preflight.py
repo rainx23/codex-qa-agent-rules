@@ -105,8 +105,26 @@ class QaArtifactPreflightTests(unittest.TestCase):
                     formal_validator=formal,
                 )
             audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
+            build_audit = json.loads(
+                Path(result["build_audit"]).read_text(encoding="utf-8")
+            )
             self.assertEqual(1, audit["run_count"])
+            self.assertEqual(1, build_audit["run_count"])
             self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
+            self.assertEqual(
+                1, build_audit["runs"][0]["preflight_run_count"]
+            )
+            self.assertEqual(
+                1, build_audit["runs"][0]["validate_task_run_count"]
+            )
+            self.assertIn(
+                "requirement_model_hash", build_audit["runs"][0]
+            )
+            self.assertFalse(
+                build_audit["runs"][0][
+                    "external_source_model_change_detected"
+                ]
+            )
             self.assertEqual(
                 ["build_and_render", "preflight", "publish", "validate_task"],
                 [item["stage"] for item in audit["runs"][0]["stages"]],

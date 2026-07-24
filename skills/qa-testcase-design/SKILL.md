@@ -39,10 +39,10 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
    - 2 至 5 个入口：分组结构使用 `TC → 测试点 → 具体入口 → 步骤 → 预期`；直连结构使用 `TC → 一级模块 → 二级功能点 → 具体入口 → 步骤 → 预期`。至少包含两个有名称的平级入口、各入口独立的步骤和预期；禁止混入公共直连步骤，也禁止“分别打开/依次进入多个入口”等拼接文本。
    - 不少于 6 个入口且公共步骤、预期完全一致：在根节点下使用 `适用入口（以下全部TC均需逐项执行） → 一级范围 → 二级范围 → 具体入口`，TC 继续使用单入口公共步骤层级。所有叶子入口必须在 XMind 和 `shared_entry_scope` 内完整重复列出；模拟交易和正式交易都在范围内时分别展开完整入口，禁止“上述”“同上”“等入口”、省略号或外部清单引用。
 7. 使用 `../../scripts/validate_xmind_md.py` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
-8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/build_qa_artifacts.py` 在同一进程中确定性补齐字段、预检、渲染和转换；不得自行写临时拼接脚本或先落盘再根据 `validate_task` 报错反复修补。
+8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/build_qa_artifacts.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
 9. 消费 Knowledge Search 结果和 Data Validation Model 后再选风险。区分 UI 行为、业务数据断言、SQL 校验、对账和展示检查；XMind 引用 `SQLV###` 或 `REC###`，不嵌入大段 SQL。
 10. 阻塞解除后首次生成 Risk Coverage Matrix，并从该矩阵生成、校验 Testcase Model；确认前不存在可沿用的草稿 Risk/Testcase。若正式阶段后续确认影响已有模型，重新计算 Risk Coverage Matrix 中受影响的 Risk，并只重算受影响 Fact、条件组合和 TC，随后执行完整一致性门禁；不得仅更新 `.xmind.md`。
-11. XMind Markdown 必须由正式构建器从 Testcase Model 唯一渲染，并按语义精简规则去除重复背景；禁止手写第二份 Markdown、硬字数门禁、自动截断或删除执行所需语义。
+11. XMind Markdown 必须由正式构建器从 Testcase Model 的唯一 Outline 渲染；同一 Outline 继续生成 Workbook 并执行追踪比较。`expected_results` 按原顺序逐项保留，单步骤多断言全部成为该步骤的有序子节点，禁止 `zip` 截断、集合排序、文本拆分/合并、手写第二份 Markdown、硬字数门禁、自动截断或删除执行所需语义。
     - 拒绝“按已确认规则处理”“按系统现有逻辑处理”“按现有统计口径一致”“其他功能不受影响”等模糊预期；统计口径必须写明对象、来源和 Oracle，回归断言必须写明变更前基线、同条件比较对象和可观察字段。混合 `AND/OR` 使用括号明确优先级。
 12. 原始任务包含最终用例时，模型与 Markdown 校验通过后自动交接 `qa-artifact-validation`，继续 Workbook、Manifest 和索引链。
 13. 不自由编写最终聊天回复。正式模型交给 `qa-artifact-validation` 后，由确定性对话交付摘要渲染器生成最终回复主体；pending 时不得宣称正式测试用例或 XMind 已完成。

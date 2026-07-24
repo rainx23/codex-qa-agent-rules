@@ -14,6 +14,15 @@ Fact 使用 `fact_id`、`category`、`statement`、`source_type`、`source_refer
 
 Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_ids`、`evidence_references`。
 
+首次生成还必须遵守：
+
+- `confirmation_points[]` 每项必须同时提供 `statement`、非空 `fact_ids` 和合法 `status`。
+- `test_dimension_assessment` 必须是固定八维数组；每项使用合法 `covered/not_applicable/explicitly_excluded/pending/blocked` 状态，并提供 `fact_ids`、`risk_ids`、`confirmation_ids`、`testcase_ids`、`evidence_references`。排除维度必须有真实 Fact 或 Evidence。
+- `condition_matrix_applicability` 必须是包含 `status`、`dimension_ids`、`reason`、`evidence_references` 的对象。
+- `scope_dispositions[]` 使用 `scope_item/status/reason/evidence_references`，不得使用旧字段 `disposition` 或单数 `evidence_reference`。
+- `risk_directions` 只能是字符串数组。
+- 同一 Evidence excerpt 必须能够唯一定位真实物理行；无法唯一定位时提供准确行范围，不复制模糊摘录凑证据。
+
 ```json
 {
   "workflow_stage": "formal_generation",
@@ -58,6 +67,24 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
   }],
   "regression_scope": ["核心回归"],
   "matched_profiles": [],
+  "test_dimension_assessment": [
+    {"dimension": "功能测试", "status": "covered", "reason": "存在可观察功能断言", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": ["RISK-DRAFT-1"], "confirmation_ids": [], "testcase_ids": ["TC-DRAFT-1"], "evidence_references": []},
+    {"dimension": "数据测试", "status": "not_applicable", "reason": "Fact 明确不涉及数据计算", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []},
+    {"dimension": "异常测试", "status": "not_applicable", "reason": "Fact 未定义独立异常规则", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "Fact 未定义权限差异", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "Fact 未定义导出对象", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []},
+    {"dimension": "兼容性测试", "status": "not_applicable", "reason": "Fact 未定义兼容范围", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []},
+    {"dimension": "回归测试", "status": "covered", "reason": "验证既有可观察基线", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": ["RISK-DRAFT-1"], "confirmation_ids": [], "testcase_ids": ["TC-DRAFT-1"], "evidence_references": []},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "Fact 明确不涉及数据层", "fact_ids": ["FACT-DRAFT-1"], "risk_ids": [], "confirmation_ids": [], "testcase_ids": [], "evidence_references": []}
+  ],
+  "condition_matrix_applicability": {
+    "status": "not_required",
+    "dimension_ids": [],
+    "reason": "不存在两个独立业务条件维度",
+    "evidence_references": []
+  },
+  "scope_dispositions": [],
+  "risk_directions": ["校验已确认业务行为未被遗漏"],
   "data_validation_required": "not_required",
   "data_validation_reason": "有证据的原因",
   "recommended_validation_method": "not_applicable",
@@ -104,6 +131,8 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 ## Testcase 源模型
 
 每个 TC 必须提供真实入口或完整两级模块之一。预期必须描述字段、状态、数量、样式值或其他可直接观察结果，禁止只写“正常”“正确”“无异常”“符合预期”。
+
+`expected_results` 是 Markdown 和 Workbook 的唯一数据源，保持数组数量和顺序。单个步骤允许对应多条独立可观察断言；多个步骤时必须与预期一一对应，不得依赖渲染器猜测映射。入口名称必须与关联 Risk 的 `business_entries` 完全统一。
 
 ```json
 {

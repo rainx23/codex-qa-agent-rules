@@ -25,8 +25,10 @@ from qa_model_normalizer import normalize_source_models
 from qa_validation import (
     SHARED_ENTRY_SCOPE_TITLE,
     Outline,
+    canonicalize_expected_result,
     shared_entry_scope_details,
     testcase_details,
+    validate_expected_results_consistency,
     validate_markdown_text,
     validate_traceability_mapping,
 )
@@ -497,7 +499,33 @@ def render_analysis_report(models: BuiltModels, rule_version: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def render_xmind_markdown(testcase: dict[str, Any]) -> str:
+def _append_step_expectations(
+    lines: list[str],
+    *,
+    indent_level: int,
+    steps: list[Any],
+    expected_results: list[Any],
+) -> None:
+    """Render every expected result without zip truncation."""
+
+    for value in expected_results:
+        canonicalize_expected_result(value)
+    if len(steps) == 1:
+        lines.append(f"{'    ' * indent_level}- {steps[0]}")
+        for expected in expected_results:
+            lines.append(f"{'    ' * (indent_level + 1)}- {expected}")
+        return
+    for index, step in enumerate(steps):
+        lines.append(f"{'    ' * indent_level}- {step}")
+        if index < len(expected_results):
+            lines.append(
+                f"{'    ' * (indent_level + 1)}- {expected_results[index]}"
+            )
+    for expected in expected_results[len(steps):]:
+        lines.append(f"{'    ' * (indent_level + 1)}- {expected}")
+
+
+def _render_testcase_markdown_source(testcase: dict[str, Any]) -> str:
     lines = [f"- {testcase['root_title']}"]
     scope = testcase.get("shared_entry_scope")
     if isinstance(scope, dict):
@@ -538,17 +566,47 @@ def render_xmind_markdown(testcase: dict[str, Any]) -> str:
                 if branches:
                     for branch in branches:
                         lines.append(f"{'    ' * content_indent}- {branch['entry_name']}")
-                        for step, expected in zip(
-                            branch.get("steps", []), branch.get("expected_results", [])
-                        ):
-                            lines.append(f"{'    ' * (content_indent + 1)}- {step}")
-                            lines.append(f"{'    ' * (content_indent + 2)}- {expected}")
+                        _append_step_expectations(
+                            lines,
+                            indent_level=content_indent + 1,
+                            steps=branch.get("steps", []),
+                            expected_results=branch.get("expected_results", []),
+                        )
                 else:
-                    for step, expected in zip(
-                        case.get("steps", []), case.get("expected_results", [])
-                    ):
-                        lines.append(f"{'    ' * content_indent}- {step}")
-                        lines.append(f"{'    ' * (content_indent + 1)}- {expected}")
+                    _append_step_expectations(
+                        lines,
+                        indent_level=content_indent,
+                        steps=case.get("steps", []),
+                        expected_results=case.get("expected_results", []),
+                    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_testcase_outline(testcase: dict[str, Any]) -> Outline:
+    """Build and validate the one authoritative outline from the Testcase Model."""
+
+    return validate_markdown_text(
+        _render_testcase_markdown_source(testcase),
+        "<generated-testcase-outline>",
+    )
+
+
+def render_xmind_markdown(testcase_or_outline: dict[str, Any] | Outline) -> str:
+    """Serialize the authoritative outline without rewriting node titles."""
+
+    outline = (
+        testcase_or_outline
+        if isinstance(testcase_or_outline, Outline)
+        else render_testcase_outline(testcase_or_outline)
+    )
+    lines: list[str] = []
+
+    def append(node, level: int) -> None:
+        lines.append(f"{'    ' * level}- {node.title}")
+        for child in node.children:
+            append(child, level + 1)
+
+    append(outline.root, 0)
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -770,6 +828,7 @@ def preflight_models_and_rendering(
     models: BuiltModels,
     report_text: str,
     markdown_text: str,
+    outline: Outline | None = None,
 ) -> tuple[list[dict[str, str]], Outline | None]:
     issues: list[dict[str, str]] = []
     model_errors = validate_loaded_models(
@@ -785,19 +844,25 @@ def preflight_models_and_rendering(
         "error_code": "MODEL_PREFLIGHT_FAILED",
         "message": error,
     } for error in model_errors)
-    outline: Outline | None = None
-    try:
-        outline = validate_markdown_text(markdown_text, "<generated-testcase-markdown>")
-    except ValueError as exc:
-        issues.append({
-            "artifact": "xmind_markdown",
-            "json_pointer": "/",
-            "error_code": "XMIND_MARKDOWN_PREFLIGHT_FAILED",
-            "message": str(exc),
-        })
+    if outline is None:
+        try:
+            outline = validate_markdown_text(
+                markdown_text, "<generated-testcase-markdown>"
+            )
+        except ValueError as exc:
+            issues.append({
+                "artifact": "xmind_markdown",
+                "json_pointer": "/",
+                "error_code": "XMIND_MARKDOWN_PREFLIGHT_FAILED",
+                "message": str(exc),
+            })
     issues.extend(validate_entry_coverage_consistency(
         models.risk, models.testcase, outline
     ))
+    if outline is not None:
+        issues.extend(validate_expected_results_consistency(
+            models.testcase, outline
+        ))
     required_sections = [
         "报告模式：", "Schema Version:", "Rule Version:", "# 本次分析范围",
         "## 规则拆解", "## 证据来源", "## 待确认点", "## 风险点",

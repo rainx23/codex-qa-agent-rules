@@ -333,6 +333,10 @@ class BundleAndAuditTests(unittest.TestCase):
         artifact_id = f"portable-bundle-{directory.name.lower()}"
         output = ROOT / "testcases" / artifact_id
         self.addCleanup(shutil.rmtree, output, True)
+        self.addCleanup(
+            (ROOT / "testcases" / f"{artifact_id}.build-audit.json").unlink,
+            missing_ok=True,
+        )
         index = directory / "index.md"
         shutil.copy2(ROOT / "testcases/index.md", index)
         validator = Mock(return_value=[])

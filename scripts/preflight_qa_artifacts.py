@@ -12,6 +12,7 @@ from qa_artifact_builder import (
     build_models,
     preflight_models_and_rendering,
     render_analysis_report,
+    render_testcase_outline,
     render_xmind_markdown,
 )
 from qa_contracts import load_json, read_rule_version
@@ -54,8 +55,11 @@ def run_preflight(
     except NormalizationError as exc:
         return exc.issues
     report = render_analysis_report(models, read_rule_version(root))
-    markdown = render_xmind_markdown(models.testcase)
-    issues, _ = preflight_models_and_rendering(root, models, report, markdown)
+    outline = render_testcase_outline(models.testcase)
+    markdown = render_xmind_markdown(outline)
+    issues, _ = preflight_models_and_rendering(
+        root, models, report, markdown, outline
+    )
     return issues
 
 

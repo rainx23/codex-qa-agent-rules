@@ -270,7 +270,8 @@ class SourceModelNormalizationTests(unittest.TestCase):
             output = directory_path / "formal-output"
             index = directory_path / "index.md"
             index.write_text("unchanged\n", encoding="utf-8")
-            for expected_run_count in (1, 2):
+            first_diagnostic = None
+            for invocation_number in (1, 2):
                 with self.assertRaises(BuildFailure) as raised:
                     build_artifacts(
                         ROOT,
@@ -290,7 +291,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
                 audit = json.loads(
                     raised.exception.audit_path.read_text(encoding="utf-8")
                 )
-                self.assertEqual(expected_run_count, audit["run_count"])
+                self.assertEqual(1, audit["run_count"])
                 run = audit["runs"][-1]
                 self.assertEqual("blocked", run["status"])
                 self.assertEqual(1, run["preflight_run_count"])
@@ -298,6 +299,12 @@ class SourceModelNormalizationTests(unittest.TestCase):
                 self.assertEqual(0, run["written_artifact_count"])
                 self.assertFalse(run["index_updated"])
                 self.assertTrue(raised.exception.diagnostic_path.is_file())
+                if invocation_number == 1:
+                    first_diagnostic = raised.exception.diagnostic_path
+                else:
+                    self.assertEqual(
+                        first_diagnostic, raised.exception.diagnostic_path
+                    )
             self.assertEqual("unchanged\n", index.read_text(encoding="utf-8"))
         formal.assert_not_called()
 

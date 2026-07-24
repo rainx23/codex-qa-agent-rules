@@ -8,6 +8,7 @@
 
 ### Added
 
+- 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
 - 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
 - 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
 - 新增三类当前语义源模型模板、安全规范化器、真实 Evidence 绑定、UTF-8 分组诊断、追加式阻断审计和真实风格脱敏回归 Fixture。
@@ -15,6 +16,7 @@
 
 ### Changed
 
+- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次 blocked 后默认停止，显式受控重试要求源模型 Hash 发生变化。
 - 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
 - Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。
 - Requirement、Testcase 与 Artifact Skills 统一读取同一份源模型模板；无歧义旧字段由共享入口迁移，不可猜测 Risk 业务语义在正式写入前阻断。

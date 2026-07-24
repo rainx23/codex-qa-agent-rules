@@ -7,6 +7,7 @@ import json
 import re
 import unicodedata
 import zipfile
+from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -73,6 +74,57 @@ class TraceRecord:
     coverage_status: str
     risk_ids: tuple[str, ...]
     testcase_ids: tuple[str, ...]
+
+
+_EXPECTED_NUMBER_PREFIX_RE = re.compile(
+    r"^\s*(?:(?:[-*+]\s+)|(?:\d+|[一二三四五六七八九十]+)[.)、．]\s*|"
+    r"[（(]\s*(?:\d+|[一二三四五六七八九十]+)\s*[）)]\s*)"
+)
+_EXPECTED_DISPLAY_PREFIX_RE = re.compile(
+    r"^\s*(?:预期结果|expected\s+result)\s*[:：\-]\s*",
+    re.IGNORECASE,
+)
+_EXPECTED_PUNCTUATION_TRANSLATION = str.maketrans({
+    "，": ",", "。": ".", "；": ";", "：": ":", "（": "(", "）": ")",
+    "【": "[", "】": "]", "“": '"', "”": '"', "‘": "'", "’": "'",
+})
+
+
+def canonicalize_expected_result(value: Any) -> str:
+    """Normalize display-only differences without erasing business semantics."""
+
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    text = _EXPECTED_NUMBER_PREFIX_RE.sub("", text)
+    text = _EXPECTED_DISPLAY_PREFIX_RE.sub("", text)
+    text = text.translate(_EXPECTED_PUNCTUATION_TRANSLATION)
+    text = re.sub(r"\s+", " ", text).strip()
+    text = re.sub(r"\s*([,:;=()\[\]])\s*", r"\1", text)
+    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", text)
+    return text.rstrip(".;")
+
+
+def _first_difference(expected: str, actual: str) -> dict[str, Any] | None:
+    if expected == actual:
+        return None
+    limit = min(len(expected), len(actual))
+    index = next((i for i in range(limit) if expected[i] != actual[i]), limit)
+    return {
+        "offset": index,
+        "model_fragment": expected[index:index + 24],
+        "xmind_fragment": actual[index:index + 24],
+    }
+
+
+def _ordered_unique_nodes(values: list[Node]) -> list[Node]:
+    seen: set[int] = set()
+    result: list[Node] = []
+    for value in values:
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        result.append(value)
+    return result
 
 
 def descendant_paths(node: Node) -> list[list[Node]]:
@@ -433,13 +485,25 @@ def testcase_details(outline: Outline) -> dict[str, dict[str, Any]]:
         if multi_entry:
             branch_parent = tc.children[0] if len(paths[0]) == 5 else tc.children[0].children[0]
             test_point = branch_parent.title if branch_parent else ""
-            steps = [path[-2].title for path in paths]
+            steps = [
+                node.title for node in _ordered_unique_nodes(
+                    [path[-2] for path in paths]
+                )
+            ]
         elif grouped:
             test_point = tc.children[0].title if tc.children else ""
-            steps = [path[-2].title for path in paths]
+            steps = [
+                node.title for node in _ordered_unique_nodes(
+                    [path[-2] for path in paths]
+                )
+            ]
         else:
             test_point = tc.children[0].children[0].title if tc.children and tc.children[0].children else ""
-            steps = [path[-2].title for path in paths]
+            steps = [
+                node.title for node in _ordered_unique_nodes(
+                    [path[-2] for path in paths]
+                )
+            ]
         details = {
             "dimension": ancestors_dimension.title if ancestors_dimension else "",
             "common_entry": common_entry,
@@ -454,13 +518,196 @@ def testcase_details(outline: Outline) -> dict[str, dict[str, Any]]:
             details["entry_branches"] = [
                 {
                     "entry_name": branch.title,
-                    "steps": [path[-2].title for path in descendant_paths(branch)],
+                    "steps": [
+                        node.title for node in _ordered_unique_nodes(
+                            [path[-2] for path in descendant_paths(branch)]
+                        )
+                    ],
                     "expected_results": [path[-1].title for path in descendant_paths(branch)],
                 }
                 for branch in branch_parent.children
             ]
         result[tc.title] = details
     return result
+
+
+def validate_expected_results_consistency(
+    testcase_model: dict[str, Any],
+    outline: Outline,
+) -> list[dict[str, Any]]:
+    """Compare ordered expected-result arrays with rich, item-level diagnostics."""
+
+    rendered = testcase_details(outline)
+    tc_nodes = {node.title: node for node in outline.tc_nodes}
+    issues: list[dict[str, Any]] = []
+
+    def validate_step_link(
+        tc_id: str,
+        steps: list[Any],
+        expected_results: list[Any],
+        pointer: str,
+        *,
+        allow_one_to_many: bool,
+    ) -> None:
+        valid = (
+            len(steps) == len(expected_results)
+            or (
+                allow_one_to_many
+                and len(steps) == 1
+                and len(expected_results) >= 1
+            )
+        )
+        if valid:
+            return
+        issues.append({
+            "artifact": "traceability",
+            "error_code": "EXPECTED_RESULT_STEP_LINK_MISMATCH",
+            "tc_id": tc_id,
+            "json_pointer": pointer,
+            "expected_index": None,
+            "model_raw_value": expected_results,
+            "model_canonical_value": [
+                canonicalize_expected_result(value) for value in expected_results
+            ],
+            "xmind_raw_value": None,
+            "xmind_canonical_value": None,
+            "mismatch_type": "step_link",
+            "first_difference": None,
+            "markdown_line": None,
+            "xmind_node_path": None,
+            "message": (
+                f"{tc_id} steps={len(steps)} 与 expected_results="
+                f"{len(expected_results)} 缺少明确的一对一或单步骤多断言映射"
+            ),
+        })
+
+    def compare(
+        tc_id: str,
+        model_values: list[Any],
+        actual_values: list[Any],
+        pointer: str,
+        nodes: list[Node],
+    ) -> None:
+        model_raw = [str(value) for value in model_values]
+        actual_raw = [str(value) for value in actual_values]
+        model_canonical = [canonicalize_expected_result(value) for value in model_raw]
+        actual_canonical = [canonicalize_expected_result(value) for value in actual_raw]
+        if model_canonical == actual_canonical:
+            return
+        mismatch_type = "content"
+        error_code = "EXPECTED_RESULT_CONTENT_MISMATCH"
+        if len(model_canonical) != len(actual_canonical):
+            mismatch_type = "count"
+            error_code = "EXPECTED_RESULT_COUNT_MISMATCH"
+        elif Counter(model_canonical) == Counter(actual_canonical):
+            mismatch_type = "order"
+            error_code = "EXPECTED_RESULT_ORDER_MISMATCH"
+        count = max(len(model_raw), len(actual_raw))
+        for index in range(count):
+            model_value = model_raw[index] if index < len(model_raw) else None
+            actual_value = actual_raw[index] if index < len(actual_raw) else None
+            model_value_canonical = (
+                model_canonical[index] if index < len(model_canonical) else None
+            )
+            actual_value_canonical = (
+                actual_canonical[index] if index < len(actual_canonical) else None
+            )
+            if model_value_canonical == actual_value_canonical:
+                continue
+            node = nodes[index] if index < len(nodes) else None
+            issues.append({
+                "artifact": "traceability",
+                "error_code": error_code,
+                "tc_id": tc_id,
+                "json_pointer": f"{pointer}/{index}",
+                "expected_index": index + 1,
+                "model_raw_value": model_value,
+                "model_canonical_value": model_value_canonical,
+                "xmind_raw_value": actual_value,
+                "xmind_canonical_value": actual_value_canonical,
+                "mismatch_type": mismatch_type,
+                "first_difference": (
+                    _first_difference(
+                        model_value_canonical or "",
+                        actual_value_canonical or "",
+                    )
+                    if model_value is not None and actual_value is not None
+                    else None
+                ),
+                "markdown_line": node.line if node is not None else None,
+                "xmind_node_path": (
+                    f"{tc_id}/expected_results/{index + 1}"
+                    if node is not None else None
+                ),
+                "message": (
+                    f"{tc_id} expected_results[{index + 1}] {mismatch_type} mismatch; "
+                    f"model={model_value!r}; xmind={actual_value!r}"
+                ),
+            })
+
+    for case_index, case in enumerate(testcase_model.get("cases", [])):
+        if not isinstance(case, dict):
+            continue
+        tc_id = str(case.get("tc_id"))
+        actual = rendered.get(tc_id, {})
+        tc_node = tc_nodes.get(tc_id)
+        if tc_node is None:
+            continue
+        if case.get("entry_branches"):
+            actual_branches = actual.get("entry_branches", [])
+            branch_nodes = []
+            paths = descendant_paths(tc_node)
+            if paths:
+                parent = (
+                    tc_node.children[0]
+                    if len(paths[0]) == 5
+                    else tc_node.children[0].children[0]
+                )
+                branch_nodes = parent.children
+            for branch_index, branch in enumerate(case.get("entry_branches", [])):
+                actual_branch = (
+                    actual_branches[branch_index]
+                    if branch_index < len(actual_branches) else {}
+                )
+                node = (
+                    branch_nodes[branch_index]
+                    if branch_index < len(branch_nodes) else None
+                )
+                expected_nodes = (
+                    [path[-1] for path in descendant_paths(node)]
+                    if node is not None else []
+                )
+                validate_step_link(
+                    tc_id,
+                    branch.get("steps", []),
+                    branch.get("expected_results", []),
+                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}",
+                    allow_one_to_many=False,
+                )
+                compare(
+                    tc_id,
+                    branch.get("expected_results", []),
+                    actual_branch.get("expected_results", []),
+                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}/expected_results",
+                    expected_nodes,
+                )
+        else:
+            expected_nodes = [path[-1] for path in descendant_paths(tc_node)]
+            validate_step_link(
+                tc_id,
+                case.get("steps", []),
+                case.get("expected_results", []),
+                f"/testcase/cases/{case_index}",
+                allow_one_to_many=True,
+            )
+            compare(
+                tc_id,
+                case.get("expected_results", []),
+                actual.get("expected_results", []),
+                f"/testcase/cases/{case_index}/expected_results",
+                expected_nodes,
+            )
+    return issues
 
 
 def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
@@ -655,7 +902,10 @@ def validate_traceability_mapping(
             if tc_id not in rendered:
                 continue
             actual = rendered[tc_id]
-            for field in ("dimension", "common_entry", "module_level_1", "module_level_2", "test_point", "steps", "expected_results"):
+            for field in (
+                "dimension", "common_entry", "module_level_1",
+                "module_level_2", "test_point", "steps",
+            ):
                 if case.get(field) != actual[field]:
                     errors.append(f"{tc_id} {field} 与 XMind 不一致")
             if case.get("entry_branches"):
@@ -664,10 +914,13 @@ def validate_traceability_mapping(
                     {
                         "entry_name": branch.get("entry_name"),
                         "steps": branch.get("steps", []),
-                        "expected_results": branch.get("expected_results", []),
                     }
                     for branch in case.get("entry_branches", [])
                 ]
+                actual_branches = [{
+                    "entry_name": branch.get("entry_name"),
+                    "steps": branch.get("steps", []),
+                } for branch in actual_branches]
                 if expected_branches != actual_branches:
                     errors.append(f"{tc_id} 入口平级分支与 XMind 不一致")
         cases = {case.get("tc_id"): case for case in testcase_model.get("cases", [])}
