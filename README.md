@@ -243,7 +243,7 @@ flowchart TD
 
 ## 快速校验与发布校验
 
-- 日常业务产物：`python scripts/validate_task.py --manifest <current-manifest>`。它只复验当前 Requirement/Risk/Testcase、XMind Markdown、Workbook、Manifest、当前 Index 记录、通过 `--test` 指定的相关测试和 `git diff --check`，不扫描全部历史产物、不运行全量单元测试。
+- 日常完整生成：`python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。它从单一模型源先做内存预检，再写入报告、Markdown、Workbook、Manifest、Index 和摘要，最后只执行一次 `validate_task.py`；不会扫描历史 testcase，也不依赖临时 Python 修补脚本。已有产物链可继续用 `python scripts/validate_task.py --manifest <current-manifest>` 单独复验。
 - 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

@@ -12,6 +12,9 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 - `rules/schemas/*.schema.json` 由 `scripts/generate_schemas.py` 生成，不手工维护。
 - 运行时使用标准库执行同一契约生成的必填、类型、枚举、正则、唯一性和跨模型 ID 校验，不依赖 `jsonschema`，避免 Schema 只生成不执行。
 - `RULE_VERSION` 是规则版本唯一来源，Manifest 不得自行填写其他版本。
+- Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/build_qa_artifacts.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。
+- `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
+- `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
 
 ## 交接顺序
 

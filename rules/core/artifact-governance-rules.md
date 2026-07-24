@@ -36,13 +36,13 @@ Manifest 至少记录：
 
 ## 流程
 
-1. 写入版本化报告和 Markdown。
-2. 校验报告与 Markdown。
-3. 转换并复验 Workbook；Markdown 与 `content.json` 必须递归比较根标题、每个节点标题、子节点数量、顺序和父子层级，首个差异需输出完整路径、差异类型及双方值。
-4. 生成并校验 Manifest。
-5. 原子更新索引，确保 artifact_id 唯一。
-6. 运行 `scripts/validate_testcase_index.py testcases/index.md`，确认每个 `testcases/**/manifest.json` 下的 passed Manifest 按 artifact_id 和 Manifest 路径唯一登记，且正式路径真实存在。
-7. 记录新增、补充、替代或废弃关系。
+1. 从 Requirement/Risk/Testcase 单一模型链确定性生成完整内存结果，并执行 `scripts/preflight_qa_artifacts.py` 等价预检；预检失败不得写正式产物或调用正式校验。
+2. 预检通过后将每个模型、报告和 Markdown 各写一次；JSON Patch 必须为 0，不得读取历史 testcase 作为修补输入。
+3. 使用预检得到的唯一 Markdown outline 转换并复验 Workbook；Markdown 与 `content.json` 必须递归比较根标题、每个节点标题、子节点数量、顺序和父子层级。
+4. 生成并校验 Manifest，原子更新当前索引记录，确定性渲染 Delivery Summary。
+5. 最终只运行一次 `scripts/validate_task.py`；由真实执行代码记录阶段、耗时、次数和状态到 `pipeline-audit.json`。
+6. 只有业务语义错误允许修正语义模型并再执行一次有针对性的完整重建；确定性字段错误必须修复共享构建器，不得用一次性脚本修补业务产物。
+7. 全量 `validate_testcase_index.py` 和历史正式产物扫描只在发布/CI 门禁执行。
 
 CI 和发布前校验统一调用 `scripts/validate_formal_artifacts.py` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
 

@@ -1,0 +1,695 @@
+#!/usr/bin/env python3
+"""Deterministic, single-source builders for formal QA artifacts."""
+
+from __future__ import annotations
+
+import copy
+import json
+import re
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Iterable
+from zoneinfo import ZoneInfo
+
+from qa_contracts import (
+    SCHEMA_VERSION,
+    manifest_schema,
+    read_rule_version,
+    stable_source_hash,
+    summarize_confirmations,
+    validate_schema_shape,
+)
+from qa_validation import Outline, validate_markdown_text, validate_traceability_mapping
+from validate_models import validate_loaded_models
+
+
+DIMENSIONS = (
+    "功能测试", "数据测试", "异常测试", "权限测试",
+    "导出测试", "兼容性测试", "回归测试", "SQL验证",
+)
+SOURCE_LABELS = {
+    "requirement": "需求原文",
+    "pasted_text": "需求原文",
+    "markdown": "Markdown 文件",
+    "user_confirmation": "用户补充",
+    "zentao_section_3": "禅道第三部分",
+    "acceptance_criteria": "验收标准",
+    "formal_change_record": "正式变更记录",
+    "diff": "Diff",
+    "code_context": "代码上下文",
+    "screenshot": "截图",
+    "api_document": "接口说明",
+    "sql_definition": "SQL 口径",
+    "historical_defect": "历史缺陷",
+}
+
+
+@dataclass(frozen=True)
+class BuiltModels:
+    requirement: dict[str, Any]
+    diff: dict[str, Any] | None
+    risk: dict[str, Any]
+    testcase: dict[str, Any]
+
+
+def _id_map(items: list[dict[str, Any]], field: str, prefix: str) -> dict[str, str]:
+    return {
+        str(item.get(field)): f"{prefix}{index:03d}"
+        for index, item in enumerate(items, 1)
+        if isinstance(item, dict) and isinstance(item.get(field), str)
+    }
+
+
+def _replace_ids(value: Any, maps: dict[str, dict[str, str]], field: str | None = None) -> Any:
+    scalar_fields = {
+        "fact_id": "fact", "confirmation_id": "confirmation",
+        "criterion_id": "requirement", "risk_id": "risk",
+        "tc_id": "testcase", "change_id": "change", "defect_id": "defect",
+    }
+    list_fields = {
+        "fact_ids": "fact", "requirement_fact_ids": "fact",
+        "confirmation_ids": "confirmation", "blocked_by_confirmation_ids": "confirmation",
+        "requirement_ids": "requirement", "risk_ids": "risk",
+        "testcase_ids": "testcase", "applies_to_tc_ids": "testcase",
+        "covered_by_tc_ids": "testcase", "change_ids": "change",
+        "historical_defect_ids": "defect", "defect_ids": "defect",
+    }
+    if isinstance(value, dict):
+        return {key: _replace_ids(item, maps, key) for key, item in value.items()}
+    if isinstance(value, list):
+        mapped = list_fields.get(field or "")
+        if mapped:
+            return [maps[mapped].get(str(item), item) for item in value]
+        return [_replace_ids(item, maps) for item in value]
+    mapped = scalar_fields.get(field or "")
+    if mapped and isinstance(value, str):
+        return maps[mapped].get(value, value)
+    return value
+
+
+def _stable_unique(values: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for value in values:
+        key = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        if key not in seen:
+            seen.add(key)
+            result.append(copy.deepcopy(value))
+    return result
+
+
+def _derive_risk_evidence(
+    requirement: dict[str, Any],
+    risk: dict[str, Any],
+) -> None:
+    facts = {
+        item.get("fact_id"): item for item in requirement.get("facts", [])
+        if isinstance(item, dict)
+    }
+    criteria = {
+        item.get("criterion_id"): item for item in requirement.get("acceptance_criteria", [])
+        if isinstance(item, dict)
+    }
+    requirement_risks = {
+        item.get("risk_id"): item for item in requirement.get("risks", [])
+        if isinstance(item, dict)
+    }
+    for item in risk.get("risk_items", []):
+        evidence = [
+            reference
+            for fact_id in item.get("fact_ids", [])
+            for reference in facts.get(fact_id, {}).get("evidence_references", [])
+            if isinstance(reference, dict)
+        ]
+        evidence.extend(
+            reference
+            for criterion_id in item.get("requirement_ids", [])
+            for reference in criteria.get(criterion_id, {}).get("evidence_references", [])
+            if isinstance(reference, dict)
+        )
+        item["evidence_references"] = _stable_unique(evidence)
+        requirement_risk = requirement_risks.get(item.get("risk_id"))
+        if requirement_risk is not None:
+            requirement_risk["evidence_references"] = copy.deepcopy(item["evidence_references"])
+
+
+def _renumber_models(
+    requirement: dict[str, Any],
+    diff: dict[str, Any] | None,
+    risk: dict[str, Any],
+    testcase: dict[str, Any],
+) -> tuple[dict[str, dict[str, str]], dict[str, Any], dict[str, Any] | None, dict[str, Any], dict[str, Any]]:
+    maps = {
+        "fact": _id_map(requirement.get("facts", []), "fact_id", "FACT-"),
+        "confirmation": _id_map(requirement.get("confirmation_points", []), "confirmation_id", "CONF-"),
+        "requirement": _id_map(requirement.get("acceptance_criteria", []), "criterion_id", "REQ-POINT-"),
+        "risk": _id_map(risk.get("risk_items", []), "risk_id", "RISK-"),
+        "testcase": _id_map(testcase.get("cases", []), "tc_id", "TC"),
+        "change": _id_map((diff or {}).get("change_items", []), "change_id", "CHG-"),
+        "defect": _id_map((diff or {}).get("suspected_defects", []), "defect_id", "DEF-"),
+    }
+    requirement = _replace_ids(requirement, maps)
+    diff = _replace_ids(diff, maps) if diff is not None else None
+    risk = _replace_ids(risk, maps)
+    testcase = _replace_ids(testcase, maps)
+    for case_index, case in enumerate(testcase.get("cases", []), 1):
+        tc_id = f"TC{case_index:03d}"
+        case["tc_id"] = tc_id
+        for branch_index, branch in enumerate(case.get("entry_branches", []), 1):
+            branch["branch_id"] = f"{tc_id}-B{branch_index:02d}"
+    return maps, requirement, diff, risk, testcase
+
+
+def _coverage_location(
+    case: dict[str, Any],
+    assignment: dict[str, Any],
+) -> dict[str, Any]:
+    expected_text = assignment.get("expected_result")
+    step_text = assignment.get("step")
+    branches = case.get("entry_branches", [])
+    if branches:
+        entry_name = assignment.get("business_entry")
+        branch = next(
+            (item for item in branches if item.get("entry_name") == entry_name),
+            None,
+        )
+        if branch is None:
+            raise ValueError(
+                f"{case.get('tc_id')} condition coverage 引用不存在 business_entry：{entry_name!r}"
+            )
+        steps = branch.get("steps", [])
+        expected = branch.get("expected_results", [])
+        location = {"branch_id": branch["branch_id"]}
+    elif case.get("shared_entry_scope_id"):
+        scope_path = assignment.get("scope_path")
+        if not isinstance(scope_path, list) or not scope_path or any(
+            not isinstance(item, str) or not item for item in scope_path
+        ):
+            raise ValueError(f"{case.get('tc_id')} shared scope coverage 必须提供非空 scope_path")
+        steps = case.get("steps", [])
+        expected = case.get("expected_results", [])
+        location = {"scope_path": scope_path}
+    else:
+        steps = case.get("steps", [])
+        expected = case.get("expected_results", [])
+        location = {}
+    if not steps or not expected:
+        raise ValueError(f"{case.get('tc_id')} 缺少可引用的步骤或预期")
+    if step_text is None:
+        if len(steps) != 1:
+            raise ValueError(f"{case.get('tc_id')} 多步骤 coverage 必须按文本指定 step")
+        step_index = 1
+    else:
+        matches = [index for index, value in enumerate(steps, 1) if value == step_text]
+        if len(matches) != 1:
+            raise ValueError(f"{case.get('tc_id')} step 必须唯一匹配真实步骤：{step_text!r}")
+        step_index = matches[0]
+    if expected_text is None:
+        if len(expected) != 1:
+            raise ValueError(f"{case.get('tc_id')} 多预期 coverage 必须按文本指定 expected_result")
+        expected_index = 1
+        expected_text = expected[0]
+    else:
+        matches = [index for index, value in enumerate(expected, 1) if value == expected_text]
+        if len(matches) != 1:
+            raise ValueError(
+                f"{case.get('tc_id')} expected_result 必须唯一匹配真实预期：{expected_text!r}"
+            )
+        expected_index = matches[0]
+    return {
+        **location,
+        "step_index": step_index,
+        "expected_index": expected_index,
+        "observable_result": expected_text,
+    }
+
+
+def build_condition_coverage(
+    requirement: dict[str, Any],
+    testcase: dict[str, Any],
+    assignments: list[dict[str, Any]],
+    testcase_id_map: dict[str, str] | None = None,
+) -> None:
+    """Build coverage from combination/TC names and derive all array indices."""
+
+    matrix = requirement.get("condition_matrix")
+    if not isinstance(matrix, dict):
+        if assignments:
+            raise ValueError("Requirement 没有 condition_matrix，禁止生成 condition_coverage")
+        return
+    combinations = {
+        item.get("combination_id"): item
+        for item in matrix.get("required_combinations", [])
+        if isinstance(item, dict)
+    }
+    cases = {
+        case.get("tc_id"): case for case in testcase.get("cases", [])
+        if isinstance(case, dict)
+    }
+    for case in cases.values():
+        case["condition_coverage"] = []
+    for assignment in assignments:
+        combination_id = assignment.get("combination_id")
+        if combination_id not in combinations:
+            raise ValueError(f"condition coverage 引用不存在 combination_id：{combination_id}")
+        raw_tc_id = str(assignment.get("tc_id"))
+        tc_id = (testcase_id_map or {}).get(raw_tc_id, raw_tc_id)
+        case = cases.get(tc_id)
+        if case is None:
+            raise ValueError(f"condition coverage 引用不存在 TC：{raw_tc_id}")
+        coverage = {
+            "combination_id": combination_id,
+            "coverage_type": assignment.get("coverage_type", "behavior"),
+            "dimension_values": copy.deepcopy(combinations[combination_id].get("dimension_values", {})),
+            "expected_match_state": assignment.get("expected_match_state")
+            or assignment.get("expected_result"),
+            **_coverage_location(case, assignment),
+        }
+        if not coverage["expected_match_state"]:
+            raise ValueError(f"{combination_id} 必须提供 expected_match_state 或 expected_result")
+        case["condition_coverage"].append(coverage)
+    behavior_by_id: dict[str, list[str]] = {combination_id: [] for combination_id in combinations}
+    for tc_id, case in cases.items():
+        seen: set[str] = set()
+        for coverage in case.get("condition_coverage", []):
+            combination_id = coverage["combination_id"]
+            if combination_id in seen:
+                raise ValueError(f"{tc_id} 重复覆盖 {combination_id}")
+            seen.add(combination_id)
+            if coverage.get("coverage_type") == "behavior":
+                behavior_by_id[combination_id].append(tc_id)
+    uncovered = [key for key, values in behavior_by_id.items() if not values]
+    if uncovered:
+        raise ValueError(f"required combination 缺少行为型覆盖：{uncovered}")
+    for combination_id, combination in combinations.items():
+        combination["covered_by_tc_ids"] = behavior_by_id[combination_id]
+    matrix["coverage_summary"] = {
+        "required_combination_count": len(combinations),
+        "covered_combination_count": sum(bool(values) for values in behavior_by_id.values()),
+        "excluded_combination_count": len(matrix.get("excluded_combinations", [])),
+    }
+
+
+def build_models(
+    requirement_source: dict[str, Any],
+    risk_source: dict[str, Any],
+    testcase_source: dict[str, Any],
+    *,
+    diff_source: dict[str, Any] | None = None,
+    coverage_assignments: list[dict[str, Any]] | None = None,
+) -> BuiltModels:
+    requirement = copy.deepcopy(requirement_source)
+    diff = copy.deepcopy(diff_source)
+    risk = copy.deepcopy(risk_source)
+    testcase = copy.deepcopy(testcase_source)
+    for model in (requirement, risk, testcase, diff):
+        if model is not None:
+            model["schema_version"] = SCHEMA_VERSION
+    maps, requirement, diff, risk, testcase = _renumber_models(
+        requirement, diff, risk, testcase
+    )
+    source_id = str(next(iter(requirement.get("source_ids", [])), "SOURCE"))
+    requirement["analysis_id"] = f"AN-{source_id}"
+    risk["matrix_id"] = f"MATRIX-{source_id}"
+    risk["analysis_ids"] = [
+        requirement["analysis_id"],
+        *([diff["analysis_id"]] if diff is not None else []),
+    ]
+    testcase["model_id"] = f"TCMODEL-{source_id}"
+
+    for item in risk.get("risk_items", []):
+        entries = list(dict.fromkeys(item.get("business_entries", [])))
+        if not entries and item.get("business_entry"):
+            entries = [item["business_entry"]]
+        if not entries:
+            raise ValueError(f"{item.get('risk_id')} 缺少 business_entries")
+        item["business_entries"] = entries
+        item["business_entry"] = (
+            item.get("business_entry") if item.get("business_entry") in entries else entries[0]
+        )
+    _derive_risk_evidence(requirement, risk)
+    risk_items = risk.get("risk_items", [])
+    risk["coverage_summary"] = {
+        "risk_count": len(risk_items),
+        "p0_risk_count": sum(item.get("test_priority") == "P0" for item in risk_items),
+        "covered_risk_count": sum(
+            item.get("disposition_status") == "covered" and bool(item.get("testcase_ids"))
+            for item in risk_items
+        ),
+    }
+    testcase["branch_count"] = sum(
+        len(case.get("entry_branches", [])) for case in testcase.get("cases", [])
+    )
+    testcase["execution_instance_count"] = len(testcase.get("execution_instances", []))
+    if isinstance(requirement.get("condition_matrix"), dict):
+        build_condition_coverage(
+            requirement,
+            testcase,
+            coverage_assignments or [],
+            maps["testcase"],
+        )
+    elif coverage_assignments:
+        raise ValueError("coverage assignments 只能用于存在 condition_matrix 的 Requirement")
+    return BuiltModels(requirement, diff, risk, testcase)
+
+
+def _evidence_labels(requirement: dict[str, Any], diff: dict[str, Any] | None) -> list[str]:
+    labels = [
+        SOURCE_LABELS.get(str(reference.get("source_type")), "需求原文")
+        for fact in requirement.get("facts", [])
+        for reference in fact.get("evidence_references", [])
+        if isinstance(reference, dict)
+    ]
+    if diff is not None:
+        labels.append("Diff")
+    return list(dict.fromkeys(labels)) or ["需求原文"]
+
+
+def render_analysis_report(models: BuiltModels, rule_version: str) -> str:
+    requirement, diff, risk, testcase = (
+        models.requirement, models.diff, models.risk, models.testcase
+    )
+    mode = "combined" if diff is not None else "requirement"
+    mode_label = "需求与Diff联动" if diff is not None else "纯需求"
+    lines = [
+        f"报告模式：{mode_label}",
+        f"Schema Version: {SCHEMA_VERSION}",
+        f"Rule Version: {rule_version}",
+        "",
+        "# 本次分析范围", "",
+        requirement.get("analysis_scope") or "按结构化 Requirement Model 范围生成正式测试产物。",
+        "",
+        "## 需求理解", "",
+        requirement.get("business_goal") or "以 Requirement Model 中的 confirmed Fact 和验收标准为准。",
+    ]
+    if diff is not None:
+        lines.extend([
+            "", "## Diff 理解", "",
+            f"基于 {len(diff.get('change_items', []))} 个结构化 Change 分析实现影响。",
+        ])
+    lines.extend(["", "## 规则拆解", ""])
+    lines.extend(
+        f"- [{fact['fact_id']}] {fact.get('statement', '')}"
+        for fact in requirement.get("facts", [])
+    )
+    lines.extend(["", "## 证据来源", ""])
+    lines.extend(f"- 来源：{label}" for label in _evidence_labels(requirement, diff))
+    lines.extend(["", "## 待确认点", ""])
+    confirmations = requirement.get("confirmation_points", [])
+    if confirmations:
+        for item in confirmations:
+            fact_ids = ",".join(item.get("related_fact_ids", []) or item.get("fact_ids", []))
+            lines.append(
+                f"- [{item['confirmation_id']}][{fact_ids}] "
+                f"severity={item.get('severity')} status={item.get('status')} "
+                f"{item.get('question') or item.get('uncertainty') or ''}"
+            )
+    else:
+        lines.append("- 无。")
+    lines.extend(["", "## 风险点", ""])
+    for item in risk.get("risk_items", []):
+        sources = [*item.get("fact_ids", []), *item.get("change_ids", [])]
+        source_text = "".join(f"[{value}]" for value in sources)
+        lines.append(
+            f"- [{item['risk_id']}]{source_text} 风险等级：{item.get('test_priority')}，"
+            f"{item.get('risk_title') or item.get('core_assertion')}"
+        )
+    if diff is not None:
+        lines.extend(["", "## 疑似缺陷", ""])
+        defects = diff.get("suspected_defects", [])
+        if defects:
+            for item in defects:
+                lines.append(
+                    f"- [{item.get('defect_id')}] 需求证据、Diff 证据、证据状态与影响详见结构化模型。"
+                )
+        else:
+            lines.append("- 未发现明确疑似缺陷。")
+    lines.extend(["", "## 测试维度扫描", ""])
+    assessment = {
+        item.get("dimension"): item
+        for item in requirement.get("test_dimension_assessment", [])
+        if isinstance(item, dict)
+    }
+    for dimension in DIMENSIONS:
+        item = assessment.get(dimension, {})
+        tcs = ",".join(item.get("testcase_ids", []))
+        lines.append(
+            f"- {dimension}：{item.get('status', '未评估')}；"
+            f"TC={tcs or '无'}；{item.get('reason') or '未提供原因'}"
+        )
+    lines.extend(["", "## 测试点摘要", ""])
+    for case in testcase.get("cases", []):
+        risks = "".join(f"[{value}]" for value in case.get("risk_ids", []))
+        lines.append(f"- {risks}[{case['tc_id']}] {case.get('test_point')}")
+    lines.extend(["", "## 回归范围", ""])
+    scopes = requirement.get("regression_scope", [])
+    lines.extend(f"- {value}" for value in scopes) if scopes else lines.append("- 无。")
+    heading = "需求-Diff-测试点追踪矩阵" if mode == "combined" else "需求-测试点追踪矩阵"
+    lines.extend(["", f"## {heading}", ""])
+    if mode == "combined":
+        lines.extend([
+            "| 需求点ID | 需求证据 | Diff变更ID | 覆盖状态 | 风险ID | 测试点或TC |",
+            "| --- | --- | --- | --- | --- | --- |",
+        ])
+    else:
+        lines.extend([
+            "| 需求点ID | 需求证据 | 风险ID | 测试点或TC |",
+            "| --- | --- | --- | --- |",
+        ])
+    risk_by_id = {item["risk_id"]: item for item in risk.get("risk_items", [])}
+    for case in testcase.get("cases", []):
+        for risk_id in case.get("risk_ids", []):
+            item = risk_by_id.get(risk_id, {})
+            requirement_ids = item.get("requirement_ids") or case.get("requirement_ids") or [""]
+            change_ids = item.get("change_ids") or case.get("change_ids") or [""]
+            for requirement_id in requirement_ids:
+                if mode == "combined":
+                    for change_id in change_ids:
+                        lines.append(
+                            f"| {requirement_id} | 需求原文 | {change_id} | 已覆盖 | "
+                            f"{risk_id} | {case['tc_id']} |"
+                        )
+                else:
+                    lines.append(
+                        f"| {requirement_id} | 需求原文 | {risk_id} | {case['tc_id']} |"
+                    )
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_xmind_markdown(testcase: dict[str, Any]) -> str:
+    lines = [f"- {testcase['root_title']}"]
+    scope = testcase.get("shared_entry_scope")
+    if isinstance(scope, dict):
+        lines.append("    - 适用入口（以下全部TC均需逐项执行）")
+        for group in scope.get("groups", []):
+            lines.append(f"        - {group['group_name']}")
+            for subgroup in group.get("subgroups", []):
+                lines.append(f"            - {subgroup['subgroup_name']}")
+                for entry in subgroup.get("entries", []):
+                    lines.append(f"                - {entry['entry_name']}")
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    for case in testcase.get("cases", []):
+        grouped.setdefault(case["dimension"], []).append(case)
+    for dimension in DIMENSIONS:
+        cases = grouped.get(dimension, [])
+        if not cases:
+            continue
+        lines.append(f"    - {dimension}")
+        by_entry: dict[str | None, list[dict[str, Any]]] = {}
+        for case in cases:
+            by_entry.setdefault(case.get("common_entry"), []).append(case)
+        for common_entry, entry_cases in by_entry.items():
+            base_indent = 2
+            if common_entry:
+                lines.append(f"        - {common_entry}")
+                base_indent = 3
+            for case in entry_cases:
+                indent = "    " * base_indent
+                lines.append(f"{indent}- {case['tc_id']}")
+                if common_entry:
+                    lines.append(f"{indent}    - {case['test_point']}")
+                    content_indent = base_indent + 2
+                else:
+                    lines.append(f"{indent}    - {case['module_level_1']}")
+                    lines.append(f"{indent}        - {case['module_level_2']}")
+                    content_indent = base_indent + 3
+                branches = case.get("entry_branches", [])
+                if branches:
+                    for branch in branches:
+                        lines.append(f"{'    ' * content_indent}- {branch['entry_name']}")
+                        for step, expected in zip(
+                            branch.get("steps", []), branch.get("expected_results", [])
+                        ):
+                            lines.append(f"{'    ' * (content_indent + 1)}- {step}")
+                            lines.append(f"{'    ' * (content_indent + 2)}- {expected}")
+                else:
+                    for step, expected in zip(
+                        case.get("steps", []), case.get("expected_results", [])
+                    ):
+                        lines.append(f"{'    ' * content_indent}- {step}")
+                        lines.append(f"{'    ' * (content_indent + 1)}- {expected}")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def preflight_models_and_rendering(
+    root: Path,
+    models: BuiltModels,
+    report_text: str,
+    markdown_text: str,
+) -> tuple[list[dict[str, str]], Outline | None]:
+    issues: list[dict[str, str]] = []
+    model_errors = validate_loaded_models(
+        models.requirement,
+        models.diff,
+        models.risk,
+        models.testcase,
+        evidence_root=root,
+    )
+    issues.extend({
+        "artifact": "models",
+        "json_pointer": "/",
+        "error_code": "MODEL_PREFLIGHT_FAILED",
+        "message": error,
+    } for error in model_errors)
+    outline: Outline | None = None
+    try:
+        outline = validate_markdown_text(markdown_text, "<generated-testcase-markdown>")
+    except ValueError as exc:
+        issues.append({
+            "artifact": "xmind_markdown",
+            "json_pointer": "/",
+            "error_code": "XMIND_MARKDOWN_PREFLIGHT_FAILED",
+            "message": str(exc),
+        })
+    required_sections = [
+        "报告模式：", "Schema Version:", "Rule Version:", "# 本次分析范围",
+        "## 规则拆解", "## 证据来源", "## 待确认点", "## 风险点",
+        "## 测试维度扫描", "## 测试点摘要", "追踪矩阵",
+    ]
+    for marker in required_sections:
+        if marker not in report_text:
+            issues.append({
+                "artifact": "analysis_report",
+                "json_pointer": "/",
+                "error_code": "REPORT_SECTION_MISSING",
+                "message": f"缺少固定内容：{marker}",
+            })
+    if outline is not None:
+        trace_errors, warnings, _ = validate_traceability_mapping(
+            report_text,
+            "combined" if models.diff is not None else "requirement",
+            outline,
+            models.risk,
+            models.testcase,
+        )
+        issues.extend({
+            "artifact": "traceability",
+            "json_pointer": "/",
+            "error_code": "TRACEABILITY_PREFLIGHT_FAILED",
+            "message": error,
+        } for error in trace_errors)
+        issues.extend({
+            "artifact": "traceability",
+            "json_pointer": "/",
+            "error_code": "TRACEABILITY_PREFLIGHT_WARNING",
+            "message": warning,
+        } for warning in warnings)
+    return issues, outline
+
+
+def build_manifest_data(
+    root: Path,
+    *,
+    models: BuiltModels,
+    artifact_id: str,
+    source_id: str,
+    source_type: str,
+    source_files: list[str],
+    report_path: str,
+    requirement_path: str,
+    diff_path: str | None,
+    risk_path: str,
+    testcase_path: str,
+    xmind_md_path: str,
+    xmind_path: str,
+    relation: str,
+    supersedes: str | None,
+    generated_at: str | None = None,
+) -> dict[str, Any]:
+    version = read_rule_version(root)
+    summary = summarize_confirmations(models.requirement)
+    cases = models.testcase.get("cases", [])
+    risks = models.risk.get("risk_items", [])
+    data = {
+        "schema_version": SCHEMA_VERSION,
+        "artifact_id": artifact_id,
+        "source_type": source_type,
+        "source_id": source_id,
+        "source_files": source_files,
+        "source_snapshot_path": None,
+        "source_hash_algorithm": "sha256",
+        "source_hash": stable_source_hash(root, source_files),
+        "requirement_id": source_id,
+        "commit_range": None,
+        "rule_version": version,
+        "generated_at": generated_at or datetime.now(
+            ZoneInfo("Asia/Shanghai")
+        ).strftime("%Y-%m-%d %H:%M:%S"),
+        "generated_timezone": "Asia/Shanghai",
+        "report_mode": "combined" if models.diff is not None else "requirement",
+        "report_path": report_path,
+        "analysis_model_paths": [
+            requirement_path,
+            *([diff_path] if diff_path else []),
+        ],
+        "risk_matrix_path": risk_path,
+        "testcase_model_path": testcase_path,
+        "xmind_md_path": xmind_md_path,
+        "xmind_path": xmind_path,
+        "draft_report_path": None,
+        "draft_risk_matrix_path": None,
+        "draft_testcase_model_path": None,
+        "draft_xmind_md_path": None,
+        "case_count": len(cases),
+        "branch_count": models.testcase.get("branch_count", 0),
+        "execution_instance_count": models.testcase.get("execution_instance_count", 0),
+        "p0_count": sum(case.get("test_priority") == "P0" for case in cases),
+        "p0_risk_count": sum(item.get("test_priority") == "P0" for item in risks),
+        "p0_case_count": sum(case.get("test_priority") == "P0" for case in cases),
+        "pending_count": summary["pending_count"],
+        "blocking_pending_count": summary["blocking_pending_count"],
+        "nonblocking_pending_count": summary["nonblocking_pending_count"],
+        "suggested_pending_count": summary["suggested_pending_count"],
+        "validation_status": "passed",
+        "lifecycle_status": "active",
+        "relation": relation,
+        "supersedes": supersedes,
+        "failure_reason": None,
+        "pending_reason": None,
+    }
+    errors = validate_schema_shape(data, manifest_schema(version))
+    if errors:
+        raise ValueError("Manifest 预检失败：" + "；".join(errors))
+    return data
+
+
+def atomic_write_json(path: Path, data: dict[str, Any]) -> None:
+    atomic_write_text(path, json.dumps(data, ensure_ascii=False, indent=2) + "\n")
+
+
+def atomic_write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            "w", encoding="utf-8", delete=False, dir=path.parent, suffix=".qa.tmp",
+            newline="\n",
+        ) as handle:
+            handle.write(text)
+            temporary = Path(handle.name)
+        temporary.replace(path)
+    finally:
+        if temporary is not None and temporary.exists():
+            temporary.unlink()

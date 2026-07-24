@@ -14,6 +14,7 @@ from typing import Any, Callable, TypeVar
 
 from build_testcase_index import build_row
 from validate_manifest import validate_manifest_file
+from qa_validation import Outline
 from validate_testcase_index import EXPECTED_HEADER, _cells, _normalize_path
 
 T = TypeVar("T")
@@ -120,6 +121,7 @@ def run_task_validation(
     index: Path,
     tests: list[str],
     audit_records: list[dict[str, Any]] | None = None,
+    xmind_outline: Outline | None = None,
 ) -> list[str]:
     root = _repository_root(manifest)
     records = audit_records if audit_records is not None else []
@@ -127,7 +129,9 @@ def run_task_validation(
 
     def validate_manifest_stage() -> list[str]:
         nonlocal data
-        data, manifest_errors = validate_manifest_file(manifest)
+        data, manifest_errors = validate_manifest_file(
+            manifest, xmind_outline=xmind_outline
+        )
         return manifest_errors
 
     errors = list(_run_stage(records, "validate_manifest_bundle", validate_manifest_stage))

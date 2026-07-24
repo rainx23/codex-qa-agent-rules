@@ -1,0 +1,391 @@
+#!/usr/bin/env python3
+"""Official one-pass QA artifact generation orchestrator."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from build_testcase_index import update as update_index
+from md_to_xmind import convert_outline
+from qa_artifact_builder import (
+    atomic_write_json,
+    atomic_write_text,
+    build_manifest_data,
+    build_models,
+    preflight_models_and_rendering,
+    render_analysis_report,
+    render_xmind_markdown,
+)
+from qa_contracts import load_json, read_rule_version
+from render_delivery_summary import render_delivery_summary
+from validate_delivery_summary import validate_summary
+from validate_manifest import validate_manifest_file
+from validate_task import run_task_validation
+
+
+FormalValidator = Callable[..., list[str]]
+
+
+class BuildFailure(ValueError):
+    def __init__(self, message: str, issues: list[dict[str, str]] | None = None):
+        super().__init__(message)
+        self.issues = issues or []
+
+
+def _relative(root: Path, path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(root.resolve()).as_posix()
+    except ValueError as exc:
+        raise BuildFailure(f"路径必须位于仓库内：{path}") from exc
+
+
+def _record(stage: str, started: float, status: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "stage": stage,
+        "status": status,
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        **extra,
+    }
+
+
+def _write_pipeline_audit(
+    path: Path,
+    root: Path,
+    manifest: Path,
+    stages: list[dict[str, Any]],
+    status: str,
+) -> None:
+    resolved = path.resolve()
+    if resolved != root.resolve() and root.resolve() not in resolved.parents:
+        raise BuildFailure(f"pipeline audit 必须位于仓库内：{path}")
+    payload = {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": 1,
+        "runs": [{
+            "run_id": "qa-build-0001",
+            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "manifest": _relative(root, manifest),
+            "status": status,
+            "validate_task_run_count": sum(
+                item.get("stage") == "validate_task" for item in stages
+            ),
+            "stages": stages,
+        }],
+    }
+    atomic_write_json(resolved, payload)
+
+
+def _load_coverage(path: Path | None) -> list[dict[str, Any]]:
+    if path is None:
+        return []
+    value = load_json(path)
+    if not isinstance(value, list):
+        raise BuildFailure("coverage plan 根节点必须是数组")
+    return value
+
+
+def build_artifacts(
+    root: Path,
+    *,
+    requirement_path: Path,
+    risk_path: Path,
+    testcase_path: Path,
+    output_dir: Path,
+    artifact_id: str,
+    source_id: str,
+    source_type: str,
+    source_files: list[Path],
+    diff_path: Path | None = None,
+    coverage_plan_path: Path | None = None,
+    relation: str = "新增",
+    supersedes: str | None = None,
+    index_path: Path | None = None,
+    audit_path: Path | None = None,
+    generated_at: str | None = None,
+    run_formal_validation: bool = True,
+    formal_validator: FormalValidator = run_task_validation,
+) -> dict[str, Any]:
+    root = root.resolve()
+    output_dir = output_dir.resolve()
+    if output_dir != root and root not in output_dir.parents:
+        raise BuildFailure(f"输出目录必须位于仓库内：{output_dir}")
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise BuildFailure(f"输出目录必须是新的空版本目录：{output_dir}")
+    index_path = (index_path or root / "testcases" / "index.md").resolve()
+    audit_path = (audit_path or output_dir / "pipeline-audit.json").resolve()
+    source_relatives = [_relative(root, path) for path in source_files]
+    stages: list[dict[str, Any]] = []
+
+    started = time.perf_counter()
+    requirement_source = load_json(requirement_path)
+    diff_source = load_json(diff_path) if diff_path else None
+    risk_source = load_json(risk_path)
+    testcase_source = load_json(testcase_path)
+    try:
+        models = build_models(
+            requirement_source,
+            risk_source,
+            testcase_source,
+            diff_source=diff_source,
+            coverage_assignments=_load_coverage(coverage_plan_path),
+        )
+    except (KeyError, TypeError, ValueError) as exc:
+        issues = [{
+            "artifact": "models",
+            "json_pointer": "/",
+            "error_code": "DETERMINISTIC_BUILD_FAILED",
+            "message": str(exc),
+        }]
+        stages.append(_record(
+            "build_and_render",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=1,
+            errors=issues,
+        ))
+        raise BuildFailure("QA artifact preflight failed", issues) from exc
+    report_text = render_analysis_report(models, read_rule_version(root))
+    markdown_text = render_xmind_markdown(models.testcase)
+    stages.append(_record("build_and_render", started, "passed", model_write_count=0))
+
+    started = time.perf_counter()
+    issues, outline = preflight_models_and_rendering(
+        root, models, report_text, markdown_text
+    )
+    if issues or outline is None:
+        stages.append(_record(
+            "preflight", started, "failed", error_count=len(issues), errors=issues
+        ))
+        raise BuildFailure("QA artifact preflight failed", issues)
+    stages.append(_record(
+        "preflight", started, "passed", error_count=0, markdown_parse_count=1
+    ))
+
+    output_dir.mkdir(parents=True, exist_ok=True)
+    slug = re_safe_slug(artifact_id)
+    paths = {
+        "requirement": output_dir / "requirement-analysis.json",
+        "risk": output_dir / "risk-coverage-matrix.json",
+        "testcase": output_dir / "testcase-model.json",
+        "report": output_dir / "requirement-analysis.md",
+        "markdown": output_dir / f"{slug}.xmind.md",
+        "xmind": output_dir / f"{slug}.xmind",
+        "manifest": output_dir / "manifest.json",
+        "summary": output_dir / "delivery-summary.md",
+    }
+    if models.diff is not None:
+        paths["diff"] = output_dir / "diff-impact.json"
+    published: list[Path] = []
+    index_original = (
+        index_path.read_text(encoding="utf-8-sig") if index_path.is_file() else None
+    )
+    index_updated = False
+    try:
+        started = time.perf_counter()
+        atomic_write_json(paths["requirement"], models.requirement)
+        published.append(paths["requirement"])
+        if models.diff is not None:
+            atomic_write_json(paths["diff"], models.diff)
+            published.append(paths["diff"])
+        atomic_write_json(paths["risk"], models.risk)
+        published.append(paths["risk"])
+        atomic_write_json(paths["testcase"], models.testcase)
+        published.append(paths["testcase"])
+        atomic_write_text(paths["report"], report_text)
+        published.append(paths["report"])
+        atomic_write_text(paths["markdown"], markdown_text)
+        published.append(paths["markdown"])
+        with tempfile.TemporaryDirectory(dir=output_dir, prefix=".xmind-build-") as temporary:
+            staged_xmind = Path(temporary) / paths["xmind"].name
+            convert_outline(paths["markdown"], outline, staged_xmind)
+            staged_xmind.replace(paths["xmind"])
+        published.append(paths["xmind"])
+
+        manifest_data = build_manifest_data(
+            root,
+            models=models,
+            artifact_id=artifact_id,
+            source_id=source_id,
+            source_type=source_type,
+            source_files=source_relatives,
+            report_path=_relative(root, paths["report"]),
+            requirement_path=_relative(root, paths["requirement"]),
+            diff_path=_relative(root, paths["diff"]) if models.diff is not None else None,
+            risk_path=_relative(root, paths["risk"]),
+            testcase_path=_relative(root, paths["testcase"]),
+            xmind_md_path=_relative(root, paths["markdown"]),
+            xmind_path=_relative(root, paths["xmind"]),
+            relation=relation,
+            supersedes=supersedes,
+            generated_at=generated_at,
+        )
+        atomic_write_json(paths["manifest"], manifest_data)
+        published.append(paths["manifest"])
+        _, manifest_errors = validate_manifest_file(
+            paths["manifest"], xmind_outline=outline
+        )
+        if manifest_errors:
+            raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
+        update_index(index_path, paths["manifest"])
+        index_updated = True
+        summary = render_delivery_summary(
+            paths["manifest"],
+            validation_results={
+                "Requirement Model": "通过",
+                "Risk Matrix": "通过",
+                "Testcase Model": "通过",
+                "XMind Markdown": "通过",
+                "XMind Workbook 完整性": "通过",
+                "Manifest": "通过",
+                "Index": "通过",
+                "正式产物统一扫描": "本轮未运行",
+                "全量单元测试": "本轮未运行",
+                "git diff --check": "本轮未运行",
+            },
+        )
+        summary_errors = validate_summary(summary, paths["manifest"])
+        if summary_errors:
+            raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
+        atomic_write_text(paths["summary"], summary)
+        published.append(paths["summary"])
+        stages.append(_record(
+            "publish", started, "passed",
+            model_write_count=3 + int(models.diff is not None),
+            markdown_file_write_count=1,
+            json_patch_count=0,
+            temporary_python_script_count=0,
+            historical_testcase_read_count=0,
+        ))
+
+        formal_errors: list[str] = []
+        if run_formal_validation:
+            started = time.perf_counter()
+            formal_records: list[dict[str, Any]] = []
+            formal_errors = formal_validator(
+                paths["manifest"], index_path, [], formal_records, outline
+            )
+            stages.append(_record(
+                "validate_task",
+                started,
+                "failed" if formal_errors else "passed",
+                run_count=1,
+                error_count=len(formal_errors),
+                errors=formal_errors,
+                details=formal_records,
+            ))
+        else:
+            stages.append({
+                "stage": "validate_task",
+                "status": "skipped",
+                "duration_ms": 0,
+                "run_count": 0,
+                "error_count": 0,
+            })
+        status = "failed" if formal_errors else "passed"
+        _write_pipeline_audit(audit_path, root, paths["manifest"], stages, status)
+        if formal_errors:
+            raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
+        return {
+            "status": "passed",
+            "paths": {key: str(value) for key, value in paths.items()},
+            "audit": str(audit_path),
+            "stages": stages,
+        }
+    except Exception:
+        if index_updated:
+            if index_original is None:
+                index_path.unlink(missing_ok=True)
+            else:
+                atomic_write_text(index_path, index_original)
+        # Only this invocation's new version directory is rolled back.
+        for path in reversed(published):
+            path.unlink(missing_ok=True)
+        try:
+            if output_dir.exists() and not any(output_dir.iterdir()):
+                output_dir.rmdir()
+        except OSError:
+            pass
+        raise
+
+
+def re_safe_slug(value: str) -> str:
+    result = "".join(
+        character.lower() if character.isalnum() else "-"
+        for character in value
+    )
+    return "-".join(part for part in result.split("-") if part) or "qa-artifact"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="从 Requirement/Risk/Testcase 单一模型链一次构建正式 QA 产物"
+    )
+    parser.add_argument("--requirement", required=True, type=Path)
+    parser.add_argument("--diff", type=Path)
+    parser.add_argument("--risk", required=True, type=Path)
+    parser.add_argument("--testcase", required=True, type=Path)
+    parser.add_argument("--coverage-plan", type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--artifact-id", required=True)
+    parser.add_argument("--source-id", required=True)
+    parser.add_argument("--source-type", default="requirement")
+    parser.add_argument("--source-file", action="append", required=True, type=Path)
+    parser.add_argument("--relation", choices=("新增", "补充", "替代", "废弃"), default="新增")
+    parser.add_argument("--supersedes")
+    parser.add_argument("--index", type=Path)
+    parser.add_argument("--audit", type=Path)
+    parser.add_argument("--generated-at")
+    parser.add_argument("--no-validate-task", action="store_true")
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[1]
+    try:
+        result = build_artifacts(
+            root,
+            requirement_path=args.requirement,
+            diff_path=args.diff,
+            risk_path=args.risk,
+            testcase_path=args.testcase,
+            coverage_plan_path=args.coverage_plan,
+            output_dir=args.output_dir,
+            artifact_id=args.artifact_id,
+            source_id=args.source_id,
+            source_type=args.source_type,
+            source_files=args.source_file,
+            relation=args.relation,
+            supersedes=args.supersedes,
+            index_path=args.index,
+            audit_path=args.audit,
+            generated_at=args.generated_at,
+            run_formal_validation=not args.no_validate_task,
+        )
+    except BuildFailure as exc:
+        payload = {
+            "status": "failed",
+            "message": str(exc),
+            "errors": exc.issues,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(json.dumps({
+            "status": "failed",
+            "message": str(exc),
+            "errors": [],
+        }, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -6,6 +6,20 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
+- 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
+
+### Changed
+
+- 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
+- Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。
+
+### Fixed
+
+- 修复确定性字段、条件覆盖定位、Risk Evidence、计数和表现层数据在生成后才暴露并依赖临时脚本修补的问题。
+
 ## [2.17.0] - 2026-07-23
 
 ### Added

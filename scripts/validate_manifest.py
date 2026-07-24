@@ -19,7 +19,7 @@ from qa_contracts import (
     validate_schema_shape,
 )
 from qa_validation import (
-    ValidationError, count_tree_nodes, markdown_tree, validate_markdown_file, validate_traceability_mapping,
+    Outline, ValidationError, count_tree_nodes, markdown_tree, validate_markdown_file, validate_traceability_mapping,
     validate_xmind_archive,
 )
 from validate_analysis_report import canonical_heading, detect_mode, validate as validate_analysis_report
@@ -262,7 +262,11 @@ def _load_analysis_models(paths: list[Path], *, evidence_root: Path | None = Non
     return models, errors
 
 
-def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[str]:
+def validate_manifest_data(
+    data: dict[str, Any],
+    manifest_path: Path,
+    xmind_outline: Outline | None = None,
+) -> list[str]:
     if "schema_version" not in data:
         return ["旧 Manifest 缺少 schema_version；请生成迁移版本，不要覆盖历史文件"]
     errors = [f"Manifest 缺少字段：{field}" for field in sorted(REQUIRED - set(data))]
@@ -434,6 +438,10 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
             for model in models:
                 if model.get("report_mode") != data.get("report_mode"):
                     errors.append(f"结构化模型 {model.get('analysis_id')} report_mode 与 Manifest 不一致")
+            draft_outline = (
+                validate_markdown_file(draft_paths["draft_xmind_md_path"])
+                if "draft_xmind_md_path" in draft_paths else None
+            )
             report_errors = validate_analysis_report(
                 report_path,
                 xmind_md=draft_paths.get("draft_xmind_md_path"),
@@ -446,6 +454,7 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
                     testcase_model=testcase_model,
                 ),
                 validation_status="pending",
+                xmind_outline=draft_outline,
             )
             errors.extend(f"草稿分析报告复验失败：{error}" for error in report_errors)
             report_summary, report_summary_errors = _report_confirmation_summary(report_text, requirement_model)
@@ -460,8 +469,6 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
                 errors.append("p0_risk_count 与草稿 Risk Matrix 不一致")
             if case_p0 != data.get("p0_case_count"):
                 errors.append("p0_case_count 与草稿 Testcase Model 不一致")
-            if "draft_xmind_md_path" in draft_paths:
-                validate_markdown_file(draft_paths["draft_xmind_md_path"])
         except (OSError, ValueError, json.JSONDecodeError, ValidationError) as exc:
             errors.append(f"草稿产物复验失败：{exc}")
         return list(dict.fromkeys(errors))
@@ -560,6 +567,7 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
         for model in models:
             if model.get("report_mode") != data.get("report_mode"):
                 errors.append(f"结构化模型 {model.get('analysis_id')} report_mode 与 Manifest 不一致")
+        outline = xmind_outline or validate_markdown_file(paths["xmind_md_path"])
         report_errors = validate_analysis_report(
             paths["report_path"],
             xmind_md=paths["xmind_md_path"],
@@ -573,9 +581,9 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
             ),
             validation_status="passed",
             require_dimension_assessment=isinstance((requirement_model or {}).get("test_dimension_assessment"), list),
+            xmind_outline=outline,
         )
         errors.extend(f"分析报告复验失败：{error}" for error in report_errors)
-        outline = validate_markdown_file(paths["xmind_md_path"])
         trace_errors, _, _ = validate_traceability_mapping(report_text, report_mode, outline, risk_matrix, testcase_model)
         errors.extend(f"追踪复验失败：{error}" for error in trace_errors)
         report_summary, report_summary_errors = _report_confirmation_summary(report_text, requirement_model or {})
@@ -619,12 +627,15 @@ def validate_manifest_data(data: dict[str, Any], manifest_path: Path) -> list[st
     return list(dict.fromkeys(errors))
 
 
-def validate_manifest_file(path: Path) -> tuple[dict[str, Any], list[str]]:
+def validate_manifest_file(
+    path: Path,
+    xmind_outline: Outline | None = None,
+) -> tuple[dict[str, Any], list[str]]:
     try:
         data = load_json(path)
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         return {}, [f"Manifest 无法读取：{exc}"]
-    return data, validate_manifest_data(data, path)
+    return data, validate_manifest_data(data, path, xmind_outline=xmind_outline)
 
 
 def main(argv: list[str] | None = None) -> int:

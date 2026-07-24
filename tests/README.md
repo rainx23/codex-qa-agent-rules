@@ -23,6 +23,9 @@
 | `test_testcase_index.py` | passed Manifest 索引唯一性、漏登、重复和正式路径完整性 | 是 |
 | `test_delivery_summary.py` | passed/pending/failed 对话摘要、Confirmation、路径、计数、顺序和 CLI 契约 | 是 |
 | `test_one_pass_pipeline.py` | 模型单次读取、Markdown 单次解析、摘要不二次渲染、当前任务真实阶段审计和发布/日常门禁分离 | 是 |
+| `test_deterministic_artifact_builder.py` | 确定性字段、稳定 ID、Risk Evidence、条件覆盖定位/汇总及幂等生成 | 是 |
+| `test_qa_artifact_preflight.py` | 预检结构化失败、零正式写入、零正式校验及成功链单次 `validate_task` 审计 | 是 |
+| `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
 | `test_confirmation_workflow.py` | 一次授权、confirmation_only、集中确认、部分/批量回复、自动续跑和快慢校验分层 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
 | `test_openspec_removal.py` | OpenSpec 来源硬删除、保留来源、当前路由/Skill、生成 Schema 与历史 JSON 无依赖 | 是 |
@@ -36,7 +39,7 @@
 ## 使用入口
 
 - 独立反幻觉回归：`python -m unittest discover -s tests -p test_anti_hallucination_fixtures.py -v`。
-- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline -v`。
+- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline tests.test_deterministic_artifact_builder tests.test_qa_artifact_preflight tests.test_single_source_rendering -v`。
 - 测试用例价值评估回归：运行 `test_testcase_value_assessment.py`、`test_testcase_value_cli.py`、`test_testcase_value_golden.py` 和 `test_testcase_value_ci_contract.py`。
 - 全量回归：`python -m unittest discover -s tests -v`。
 
