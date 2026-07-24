@@ -10,6 +10,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 将本 Skill 的根目录解析为当前 `SKILL.md` 向上两级的仓库根目录。
 
 开始校验前完整读取 `../../rules/core/conversation-delivery-contract.md`，并将聊天回复视为正式交付的一部分。
+同时完整读取 `../../rules/templates/qa-source-models.md`，确认输入是当前语义源模型，而不是生成后修补脚本的中间产物。
 
 ## 执行流程
 
@@ -17,6 +18,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 2. 正式模型生成完成后调用 `scripts/build_qa_artifacts.py`。该入口在同一 Python 进程中一次加载 Requirement/Diff Model、Risk Coverage Matrix 和 Testcase Model，由代码确定性注入版本、稳定 ID、Hash、计数、入口汇总、Risk Evidence、覆盖汇总和反向引用，再复用同一批内存对象执行结构、Evidence、条件矩阵、跨模型 ID 和测试维度校验。`scripts/validate_models.py` 仅作为定向调试兼容入口，不得在自动修复循环中重复调用。
    - 正式任务同时校验八类 `test_dimension_assessment`、范围处置证据、主辅维度引用和单一主维度 review warning；SQL blocked 与测试设计 passed 分开表达。
 3. 正式构建前先运行内存预检；需要单独诊断时使用 `scripts/preflight_qa_artifacts.py`。预检失败返回 `artifact`、`json_pointer`、`error_code` 和 `message`，不写模型、报告、Markdown、Workbook、Manifest 或 Index，也不调用 `validate_task.py`。XMind Markdown 只解析一次，并将同一个 outline 依次用于结构、质量、追踪、Workbook 转换和正式 Manifest 复验。
+   - 预检和正式构建共用字段别名、Evidence 绑定、确定性默认值和错误分组实现。预检失败必须输出 UTF-8 完整错误列表、按产物/错误码计数和重复路径模式；正式构建失败还必须追加阻断 audit 与唯一诊断文件，记录 `preflight=1`、`validate_task=0`、正式写入 0、Index 未更新。
 4. 使用同一批已加载模型和同一个 Markdown outline 校验报告、风险矩阵、用例模型与 XMind Markdown 的行级追踪；每个模型和 XMind TC 都必须有明确风险映射。
 5. Markdown 与模型校验通过后生成 Workbook，并复用已有 outline 递归比较完整树：根标题、每个节点标题、子节点数量、顺序和父子层级。首个差异必须报告路径、类型及双方值。
 6. 构建 Manifest 时由代码注入 `RULE_VERSION`、时间、Hash、路径、计数和状态；不得由模型填写或修补确定性字段。Requirement/Risk/Testcase、报告和 Markdown 各只写一次，JSON Patch 次数必须为 0；Manifest 构建后不单独反复调用完整校验器。

@@ -17,9 +17,10 @@ confirmed Fact 必须有非 inference 的可验证来源，不能使用 low conf
 4. 完整读取 `../../rules/core/traceability-rules.md`。
 5. 完整读取 `../../rules/core/structured-model-contract.md`。
 6. 完整读取 `../../rules/core/conversation-delivery-contract.md`。
-7. 对禅道或同类分段需求，读取 `../../rules/profiles/zentao.md`，并以第三部分产品规则作为默认验收依据。
-8. 仅读取与需求匹配的其他 `../../rules/profiles` 文件。
-9. 用户要求生成最终用例时，将结构化结果交给 `../qa-testcase-design/SKILL.md`。
+7. 完整读取 `../../rules/templates/qa-source-models.md`，按当前字段生成 Requirement 语义源模型。
+8. 对禅道或同类分段需求，读取 `../../rules/profiles/zentao.md`，并以第三部分产品规则作为默认验收依据。
+9. 仅读取与需求匹配的其他 `../../rules/profiles` 文件。
+10. 用户要求生成最终用例时，将结构化结果交给 `../qa-testcase-design/SKILL.md`。
 
 ## 执行流程
 
@@ -33,6 +34,7 @@ confirmed Fact 必须有非 inference 的可验证来源，不能使用 low conf
    - 对正式用例任务固定扫描八个测试分类维度并填写 `test_dimension_assessment`；每类只能出现一次，未覆盖必须记录 not_applicable、explicitly_excluded、pending 或 blocked 的证据化原因。另用 `condition_matrix_applicability` 判断业务条件矩阵是否适用，并用 `scope_dispositions` 记录正式范围项处置。
 5. 进入确认前置阶段 `workflow_stage=confirmation_only`。发现首个 blocking Confirmation 后立即停止 Risk Coverage Matrix、Testcase Model、XMind、正式报告、Manifest 和 Index 的生成，但不得停止剩余需求分析；继续完成全部来源、十类需求要素、八类测试维度、条件矩阵适用性和剩余 Confirmation 扫描。
 6. 建立并校验 `../../rules/schemas/requirement-analysis.schema.json` 约束的最小 Requirement Analysis Checkpoint。保存完整 Evidence、原始任务范围、Fact、验收依据、八维扫描、条件维度、风险方向和全部 Confirmation；`downstream_artifacts_generated` 必须为空。不要创建 pending Manifest，也不要生成草稿报告、草稿 Risk、草稿 Testcase 或草稿 XMind。
+   - Fact 和 Acceptance Criteria 只填写模板列出的当前语义字段；不要输出旧字段别名。Evidence 必须引用真实 UTF-8 来源、物理行范围和可核对 excerpt，Hash、时间格式、状态及 Acceptance/Risk 派生 Evidence 交给共享规范化器确定性处理。
 7. 只有需求输入时，输出纯需求分析契约：分析范围、需求理解、规则拆解、证据、待确认点、风险、测试点摘要和回归范围；不强制要求疑似缺陷章节。
 8. 存在 Diff 证据时，将 Requirement Analysis Model 交给 Diff Skill，并在设计用例前切换到联合分析契约。
 9. 只有用户明确要求知识检索或任务确需历史知识/DDL/指标复用时，才按需调用 `qa-knowledge-management` 的 `search` 模式；默认正式任务完成后不自动搜索或提取知识。

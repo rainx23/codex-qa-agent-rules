@@ -25,6 +25,7 @@
 | `test_one_pass_pipeline.py` | 模型单次读取、Markdown 单次解析、摘要不二次渲染、当前任务真实阶段审计和发布/日常门禁分离 | 是 |
 | `test_deterministic_artifact_builder.py` | 确定性字段、稳定 ID、Risk Evidence、条件覆盖定位/汇总及幂等生成 | 是 |
 | `test_qa_artifact_preflight.py` | 预检结构化失败、零正式写入、零正式校验及成功链单次 `validate_task` 审计 | 是 |
+| `test_source_model_normalization.py` | 旧字段安全迁移、Evidence 绑定、确定性默认值、UTF-8 诊断、阻断审计和真实风格脱敏 Fixture | 是 |
 | `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
 | `test_confirmation_workflow.py` | 一次授权、confirmation_only、集中确认、部分/批量回复、自动续跑和快慢校验分层 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
@@ -34,12 +35,13 @@
 | `test_analysis_report_validation.py` | 分析报告主摘要 ID 唯一性与 passed 正式用例措辞门禁 | 是 |
 | `fixtures/value-assessment/` | computed 合法模型组、Golden、Hash 错误、评分篡改和未知 TC 的独立 Assessment Fixture | 是 |
 | `fixtures/` | 输入样例 | 是 |
+| `fixtures/one_pass_real_style/` | 当前三类语义源模型及真实风格脱敏来源，不含业务敏感文本 | 是 |
 | `golden/` | 预期输出 | 是 |
 
 ## 使用入口
 
 - 独立反幻觉回归：`python -m unittest discover -s tests -p test_anti_hallucination_fixtures.py -v`。
-- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline tests.test_deterministic_artifact_builder tests.test_qa_artifact_preflight tests.test_single_source_rendering -v`。
+- 一次生成链路回归：`python -m unittest tests.test_one_pass_pipeline tests.test_deterministic_artifact_builder tests.test_qa_artifact_preflight tests.test_single_source_rendering tests.test_source_model_normalization -v`。
 - 测试用例价值评估回归：运行 `test_testcase_value_assessment.py`、`test_testcase_value_cli.py`、`test_testcase_value_golden.py` 和 `test_testcase_value_ci_contract.py`。
 - 全量回归：`python -m unittest discover -s tests -v`。
 

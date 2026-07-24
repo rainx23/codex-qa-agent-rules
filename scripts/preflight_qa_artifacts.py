@@ -15,6 +15,8 @@ from qa_artifact_builder import (
     render_xmind_markdown,
 )
 from qa_contracts import load_json, read_rule_version
+from qa_model_normalizer import NormalizationError
+from qa_preflight_diagnostics import summarize_issues
 
 
 def run_preflight(
@@ -25,6 +27,8 @@ def run_preflight(
     *,
     diff_path: Path | None = None,
     coverage_plan_path: Path | None = None,
+    source_files: list[Path] | None = None,
+    generated_at: str | None = None,
 ) -> list[dict[str, str]]:
     requirement = load_json(requirement_path)
     risk = load_json(risk_path)
@@ -33,13 +37,22 @@ def run_preflight(
     coverage = load_json(coverage_plan_path) if coverage_plan_path else []
     if not isinstance(coverage, list):
         raise ValueError("coverage plan 根节点必须是数组")
-    models = build_models(
-        requirement,
-        risk,
-        testcase,
-        diff_source=diff,
-        coverage_assignments=coverage,
-    )
+    try:
+        models = build_models(
+            requirement,
+            risk,
+            testcase,
+            diff_source=diff,
+            coverage_assignments=coverage,
+            evidence_root=root,
+            source_files=[
+                path.resolve().relative_to(root.resolve()).as_posix()
+                for path in (source_files or [])
+            ],
+            generated_at=generated_at,
+        )
+    except NormalizationError as exc:
+        return exc.issues
     report = render_analysis_report(models, read_rule_version(root))
     markdown = render_xmind_markdown(models.testcase)
     issues, _ = preflight_models_and_rendering(root, models, report, markdown)
@@ -53,6 +66,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--risk", required=True, type=Path)
     parser.add_argument("--testcase", required=True, type=Path)
     parser.add_argument("--coverage-plan", type=Path)
+    parser.add_argument("--source-file", action="append", default=[], type=Path)
+    parser.add_argument("--generated-at")
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     try:
@@ -63,6 +78,8 @@ def main(argv: list[str] | None = None) -> int:
             args.testcase,
             diff_path=args.diff,
             coverage_plan_path=args.coverage_plan,
+            source_files=args.source_file,
+            generated_at=args.generated_at,
         )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         issues = [{
@@ -72,13 +89,25 @@ def main(argv: list[str] | None = None) -> int:
             "message": str(exc),
         }]
     if issues:
-        print(json.dumps({"status": "failed", "errors": issues}, ensure_ascii=False, indent=2))
+        print(json.dumps(
+            {"status": "failed", **summarize_issues(issues)},
+            ensure_ascii=False,
+            indent=2,
+        ))
         print(f"SUMMARY passed=0 warning=0 failed={len(issues)}")
         return 1
-    print(json.dumps({"status": "passed", "errors": []}, ensure_ascii=False, indent=2))
+    print(json.dumps(
+        {"status": "passed", **summarize_issues([])},
+        ensure_ascii=False,
+        indent=2,
+    ))
     print("SUMMARY passed=1 warning=0 failed=0")
     return 0
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())

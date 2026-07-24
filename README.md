@@ -243,7 +243,7 @@ flowchart TD
 
 ## 快速校验与发布校验
 
-- 日常完整生成：`python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。它从单一模型源先做内存预检，再写入报告、Markdown、Workbook、Manifest、Index 和摘要，最后只执行一次 `validate_task.py`；不会扫描历史 testcase，也不依赖临时 Python 修补脚本。已有产物链可继续用 `python scripts/validate_task.py --manifest <current-manifest>` 单独复验。
+- 日常完整生成：先按 [当前源模型模板](rules/templates/qa-source-models.md) 生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。它通过共享规范化器迁移无歧义字段、绑定真实 Evidence、派生确定性默认值并执行内存预检，再写入报告、Markdown、Workbook、Manifest、Index 和摘要，最后只执行一次 `validate_task.py`；不会猜测缺失的 Risk 业务语义、扫描历史 testcase 或依赖临时 Python 修补脚本。预检失败会输出 UTF-8 分组诊断与阻断审计，正式写入和 Index 更新均为 0。已有产物链可继续用 `python scripts/validate_task.py --manifest <current-manifest>` 单独复验。
 - 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

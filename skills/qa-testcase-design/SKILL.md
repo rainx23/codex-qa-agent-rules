@@ -16,20 +16,23 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
 3. 完整读取 `../../rules/core/confirmation-gate.md`。
 4. 完整读取 `../../rules/core/structured-model-contract.md`。
 5. 完整读取 `../../rules/core/conversation-delivery-contract.md`。
-6. 仅读取与需求匹配的 `../../rules/profiles` 文件。
-7. 设计用例前读取 Requirement Analysis Model、可选的 Diff Impact Model 和可选的历史缺陷。
+6. 完整读取 `../../rules/templates/qa-source-models.md`，按当前字段生成 Risk 和 Testcase 语义源模型。
+7. 仅读取与需求匹配的 `../../rules/profiles` 文件。
+8. 设计用例前读取 Requirement Analysis Model、可选的 Diff Impact Model 和可选的历史缺陷。
 
 ## 执行流程
 
 1. `workflow_stage=pre_review|confirmation_only` 或存在未解决 blocking 时不得启动本 Skill，不得生成 Risk Coverage Matrix、Testcase Model、草稿用例或 XMind。pre_review 完成后不自动续跑；confirmation_only 阻塞归零并切换到 `formal_generation` 后，接收已回写确认结果的 Requirement Analysis Model，并在同一次原始授权下自动恢复用例任务。
 2. 先建立并校验 `../../rules/schemas/risk-coverage-matrix.schema.json` 约束的 Risk Coverage Matrix，不得从原始需求文本直接跳到用例。
    - Risk Evidence 只能从关联 Fact/Acceptance Criteria 派生；confirmed TC 的 Risk 与 Fact 链必须全部 confirmed/current。字段结构证据不得扩写为业务行为预期。
+   - 每个 Risk 必须显式提供业务对象、核心动作、失败模式、业务影响和可观察 Oracle 等模板规定的语义字段。共享构建器不会从旧字段名、标题或上下文猜测这些业务语义；缺少时在预检阶段阻断。
 3. 根据证据选择等价类、边界、决策表、状态流转、用户路径、Pairwise 或风险驱动等技术。
    - Requirement Model 存在条件矩阵时，先复验 grouped cross product 生成集合，再逐项消费 required combination；每项必须生成行为型 `condition_coverage`，明确命中/不命中数据、可观察结果以及真实 `branch_id`、`step_index`、`expected_index`。配置选项存在性只作为独立结构/容量覆盖；blocking 未解决时不得进入本步骤或生成草稿定位，更不得伪造行为 Oracle。
 4. 每个可独立诊断的风险原则上设计一个用例。仅当核心规则、触发条件、操作、数据来源/口径、断言、风险和保护上下文等价时合并；正式/模拟数据源、权限、数据类型、异常路径或不同 P0 风险会改变定位时必须拆分。同一规则覆盖多个真实入口时，只有上述维度完全一致才能保留一个 TC：完整入口为 2 至 5 个时，每个入口渲染为独立平级分支并各自包含步骤和预期；完整入口不少于 6 个时，在根节点下建立唯一全局适用入口范围，各 TC 只保留公共步骤和预期。入口差异导致数据源、权限、预期、异常路径、风险或失败定位不同则拆分 TC。
    - 使用不含纯入口名称的 `core_deduplication_key` 做确定性合并判断；模拟/正式仅入口不同必须合并。允许拆分时必须让真实差异进入核心去重因子，并记录拆分依据。
 5. 每个保留的 TC 都必须映射需求、Diff 或历史缺陷，并具有独立失败诊断。
 6. 建立并校验 `../../rules/schemas/testcase-model.schema.json` 约束的 Testcase Model，然后按入口数量选择受支持的固定 XMind 层级，并从 `TC001` 开始全局连续编号。
+   - 语义生成只填写 TC 的真实风险、入口、步骤和确定预期。空数组默认值、稳定 ID、去重键、模块空值、单入口模式、共享范围固定标题和反向引用由共享规范化器派生；不要为了满足结构虚构入口分支或模块层级。
    - `dimension` 根据核心风险和主要 Oracle 选择并决定唯一 XMind 一级节点；`secondary_dimensions` 只做追踪与统计，不能复制 TC、不能与主维度相同或重复。树按主维度分组后不要求遍历顺序仍按 TC 编号递增。
    - 单入口：保留既有 `TC → 测试点 → 步骤 → 预期` 或直接模块层级，不人为增加入口层。
    - 2 至 5 个入口：分组结构使用 `TC → 测试点 → 具体入口 → 步骤 → 预期`；直连结构使用 `TC → 一级模块 → 二级功能点 → 具体入口 → 步骤 → 预期`。至少包含两个有名称的平级入口、各入口独立的步骤和预期；禁止混入公共直连步骤，也禁止“分别打开/依次进入多个入口”等拼接文本。

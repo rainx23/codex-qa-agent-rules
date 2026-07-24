@@ -15,6 +15,7 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 - Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/build_qa_artifacts.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。
 - `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
 - `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
+- `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名迁移、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。
 
 ## 交接顺序
 
@@ -35,6 +36,7 @@ Manifest `validation_status` 只描述测试设计产物完整性，`sql_status`
 Evidence Reference 必须显式区分 `file` 与 `snapshot`，并统一通过 `scripts/validate_evidence.py` 复验路径、哈希、文本行号、excerpt、记录 ID 和状态。Schema 只描述字段形状，真实性由同一公共验证器执行；`qa_contracts.py` 和 `validate_models.py` 不得维护第二套文件校验。confirmed Fact 至少需要一条真实且 current 的同源 Evidence；stale/reconfirm_required 只能保留为历史或待确认依据。
 
 Evidence 不是可自由复制的说明文字：Acceptance Criteria 必须从关联 Fact 派生证据，Risk 必须从关联 Fact/Acceptance Criteria 派生证据，confirmed TC 的整条 Risk → Acceptance → Fact 链均须为 confirmed/current。字段结构证据不得越权确认运行时业务行为。
+文件 Evidence 的路径、物理行闭区间、excerpt、规范化内容 Hash 和生成时间由共享规范化器从真实 UTF-8 来源绑定；用户确认使用 snapshot 记录。语义模型不得提供占位 Hash、伪造行号或无法在来源中定位的摘录。
 
 ## Confirmation 与交付状态
 

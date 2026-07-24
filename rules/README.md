@@ -13,10 +13,11 @@
 | `core/` | 跨场景的正式规则 | 是 |
 | `profiles/` | 业务场景专项规则 | 是 |
 | `schemas/` | JSON Schema 契约 | 否，自动生成 |
+| `templates/` | Requirement、Risk、Testcase 当前语义源模型模板 | 是 |
 
 ## 使用入口
 
-- 从 `AGENTS.md` 路由到 `core/` 或 `profiles/`；Schema 由 `scripts/generate_schemas.py` 生成和校验。
+- 从 `AGENTS.md` 路由到 `core/`、`profiles/` 和源模型 `templates/`；Schema 由 `scripts/generate_schemas.py` 生成和校验。
 
 ## 维护约束
 

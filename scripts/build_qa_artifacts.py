@@ -24,6 +24,8 @@ from qa_artifact_builder import (
     render_xmind_markdown,
 )
 from qa_contracts import load_json, read_rule_version
+from qa_model_normalizer import NormalizationError
+from qa_preflight_diagnostics import summarize_issues
 from render_delivery_summary import render_delivery_summary
 from validate_delivery_summary import validate_summary
 from validate_manifest import validate_manifest_file
@@ -34,9 +36,18 @@ FormalValidator = Callable[..., list[str]]
 
 
 class BuildFailure(ValueError):
-    def __init__(self, message: str, issues: list[dict[str, str]] | None = None):
+    def __init__(
+        self,
+        message: str,
+        issues: list[dict[str, str]] | None = None,
+        *,
+        audit_path: Path | None = None,
+        diagnostic_path: Path | None = None,
+    ):
         super().__init__(message)
         self.issues = issues or []
+        self.audit_path = audit_path
+        self.diagnostic_path = diagnostic_path
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -84,6 +95,67 @@ def _write_pipeline_audit(
     atomic_write_json(resolved, payload)
 
 
+def _write_blocked_build_audit(
+    *,
+    root: Path,
+    output_dir: Path,
+    issues: list[dict[str, str]],
+    stages: list[dict[str, Any]],
+    normalization_log: list[dict[str, str]] | tuple[dict[str, str], ...],
+    build_audit_path: Path | None,
+    diagnostic_path: Path | None,
+) -> tuple[Path, Path]:
+    audit = (
+        build_audit_path
+        or output_dir.parent / f"{output_dir.name}.build-audit.json"
+    ).resolve()
+    for candidate, label in ((audit, "build audit"),):
+        if candidate != root and root not in candidate.parents:
+            raise BuildFailure(f"{label} 必须位于仓库内：{candidate}")
+    existing: dict[str, Any] = {}
+    if audit.is_file():
+        try:
+            existing = load_json(audit)
+        except (OSError, ValueError, json.JSONDecodeError):
+            existing = {}
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    run_number = len(runs) + 1
+    diagnostic = (
+        diagnostic_path
+        or output_dir.parent
+        / f"{output_dir.name}.preflight-diagnostics-{run_number:04d}.json"
+    ).resolve()
+    if diagnostic != root and root not in diagnostic.parents:
+        raise BuildFailure(f"diagnostic 必须位于仓库内：{diagnostic}")
+    if diagnostic.exists():
+        raise BuildFailure(f"diagnostic 路径已存在，禁止覆盖历史记录：{diagnostic}")
+    atomic_write_json(diagnostic, {
+        "status": "blocked",
+        **summarize_issues(issues),
+    })
+    runs.append({
+        "run_id": f"qa-build-{run_number:04d}",
+        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "status": "blocked",
+        "preflight_run_count": 1,
+        "validate_task_run_count": 0,
+        "failed_stage": "preflight",
+        "error_count": len(issues),
+        "diagnostic_path": _relative(root, diagnostic),
+        "written_artifact_count": 0,
+        "index_updated": False,
+        "normalization_log": list(normalization_log),
+        "stages": stages,
+    })
+    atomic_write_json(audit, {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": len(runs),
+        "runs": runs,
+    })
+    return audit, diagnostic
+
+
 def _load_coverage(path: Path | None) -> list[dict[str, Any]]:
     if path is None:
         return []
@@ -110,6 +182,8 @@ def build_artifacts(
     supersedes: str | None = None,
     index_path: Path | None = None,
     audit_path: Path | None = None,
+    build_audit_path: Path | None = None,
+    diagnostic_path: Path | None = None,
     generated_at: str | None = None,
     run_formal_validation: bool = True,
     formal_validator: FormalValidator = run_task_validation,
@@ -137,23 +211,65 @@ def build_artifacts(
             testcase_source,
             diff_source=diff_source,
             coverage_assignments=_load_coverage(coverage_plan_path),
+            evidence_root=root,
+            source_files=source_relatives,
+            generated_at=generated_at,
         )
+    except NormalizationError as exc:
+        issues = exc.issues
+        stages.append(_record(
+            "preflight",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=len(issues),
+            errors=issues,
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=[],
+            build_audit_path=build_audit_path,
+            diagnostic_path=diagnostic_path,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
     except (KeyError, TypeError, ValueError) as exc:
-        issues = [{
+        issues: list[dict[str, str]] = [{
             "artifact": "models",
             "json_pointer": "/",
             "error_code": "DETERMINISTIC_BUILD_FAILED",
             "message": str(exc),
         }]
         stages.append(_record(
-            "build_and_render",
+            "preflight",
             started,
             "failed",
             model_write_count=0,
             error_count=1,
             errors=issues,
         ))
-        raise BuildFailure("QA artifact preflight failed", issues) from exc
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=[],
+            build_audit_path=build_audit_path,
+            diagnostic_path=diagnostic_path,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
     report_text = render_analysis_report(models, read_rule_version(root))
     markdown_text = render_xmind_markdown(models.testcase)
     stages.append(_record("build_and_render", started, "passed", model_write_count=0))
@@ -166,7 +282,21 @@ def build_artifacts(
         stages.append(_record(
             "preflight", started, "failed", error_count=len(issues), errors=issues
         ))
-        raise BuildFailure("QA artifact preflight failed", issues)
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=models.normalization_log,
+            build_audit_path=build_audit_path,
+            diagnostic_path=diagnostic_path,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        )
     stages.append(_record(
         "preflight", started, "passed", error_count=0, markdown_parse_count=1
     ))
@@ -265,6 +395,8 @@ def build_artifacts(
             json_patch_count=0,
             temporary_python_script_count=0,
             historical_testcase_read_count=0,
+            normalization_action_count=len(models.normalization_log),
+            normalization_log=list(models.normalization_log),
         ))
 
         formal_errors: list[str] = []
@@ -344,6 +476,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--supersedes")
     parser.add_argument("--index", type=Path)
     parser.add_argument("--audit", type=Path)
+    parser.add_argument("--build-audit", type=Path)
+    parser.add_argument("--diagnostic", type=Path)
     parser.add_argument("--generated-at")
     parser.add_argument("--no-validate-task", action="store_true")
     args = parser.parse_args(argv)
@@ -365,6 +499,8 @@ def main(argv: list[str] | None = None) -> int:
             supersedes=args.supersedes,
             index_path=args.index,
             audit_path=args.audit,
+            build_audit_path=args.build_audit,
+            diagnostic_path=args.diagnostic,
             generated_at=args.generated_at,
             run_formal_validation=not args.no_validate_task,
         )
@@ -372,7 +508,9 @@ def main(argv: list[str] | None = None) -> int:
         payload = {
             "status": "failed",
             "message": str(exc),
-            "errors": exc.issues,
+            **summarize_issues(exc.issues),
+            "audit_path": str(exc.audit_path) if exc.audit_path else None,
+            "diagnostic_path": str(exc.diagnostic_path) if exc.diagnostic_path else None,
         }
         print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
@@ -388,4 +526,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())

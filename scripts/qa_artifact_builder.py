@@ -21,6 +21,7 @@ from qa_contracts import (
     summarize_confirmations,
     validate_schema_shape,
 )
+from qa_model_normalizer import normalize_source_models
 from qa_validation import Outline, validate_markdown_text, validate_traceability_mapping
 from validate_models import validate_loaded_models
 
@@ -52,6 +53,7 @@ class BuiltModels:
     diff: dict[str, Any] | None
     risk: dict[str, Any]
     testcase: dict[str, Any]
+    normalization_log: tuple[dict[str, str], ...] = ()
 
 
 def _id_map(items: list[dict[str, Any]], field: str, prefix: str) -> dict[str, str]:
@@ -299,11 +301,19 @@ def build_models(
     *,
     diff_source: dict[str, Any] | None = None,
     coverage_assignments: list[dict[str, Any]] | None = None,
+    evidence_root: Path | None = None,
+    source_files: list[str] | None = None,
+    generated_at: str | None = None,
 ) -> BuiltModels:
-    requirement = copy.deepcopy(requirement_source)
+    requirement, risk, testcase, normalization_log = normalize_source_models(
+        requirement_source,
+        risk_source,
+        testcase_source,
+        root=evidence_root,
+        source_files=source_files,
+        generated_at=generated_at,
+    )
     diff = copy.deepcopy(diff_source)
-    risk = copy.deepcopy(risk_source)
-    testcase = copy.deepcopy(testcase_source)
     for model in (requirement, risk, testcase, diff):
         if model is not None:
             model["schema_version"] = SCHEMA_VERSION
@@ -352,7 +362,9 @@ def build_models(
         )
     elif coverage_assignments:
         raise ValueError("coverage assignments 只能用于存在 condition_matrix 的 Requirement")
-    return BuiltModels(requirement, diff, risk, testcase)
+    return BuiltModels(
+        requirement, diff, risk, testcase, tuple(normalization_log)
+    )
 
 
 def _evidence_labels(requirement: dict[str, Any], diff: dict[str, Any] | None) -> list[str]:
