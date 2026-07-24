@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import copy
+import hashlib
+import json
 import re
 from datetime import datetime
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -41,8 +43,37 @@ def _issue(pointer: str, code: str, message: str) -> dict[str, str]:
     }
 
 
-def _record(log: list[dict[str, str]], pointer: str, action: str) -> None:
-    log.append({"json_pointer": pointer, "action": action})
+_UNSET = object()
+
+
+def _value_hash(value: Any) -> str | None:
+    if value is _UNSET:
+        return None
+    payload = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _record(
+    log: list[dict[str, Any]],
+    pointer: str,
+    action: str,
+    *,
+    before: Any = _UNSET,
+    after: Any = _UNSET,
+) -> None:
+    artifact = pointer.strip("/").split("/", 1)[0] or "models"
+    log.append({
+        "action_type": "deterministic_normalization",
+        "stage": "normalize_source_models",
+        "artifact": artifact,
+        "json_pointer": pointer,
+        "reason": action,
+        "action": action,
+        "before_hash": _value_hash(before),
+        "after_hash": _value_hash(after),
+    })
 
 
 def _apply_alias(
@@ -62,8 +93,9 @@ def _apply_alias(
             f"{old} 与 {new} 同时存在且值不一致",
         ))
         return
+    before = copy.deepcopy(item)
     item[new] = item.pop(old)
-    _record(log, pointer, f"{old} -> {new}")
+    _record(log, pointer, f"{old} -> {new}", before=before, after=item)
 
 
 def _safe_relative_path(root: Path, value: str) -> Path | None:
@@ -121,11 +153,15 @@ def _bind_evidence(
     storage = result.get("storage_type")
     source_type = result.get("source_type")
     if storage not in {"file", "snapshot"}:
+        before_storage = storage
         storage = "snapshot" if source_type in {
             "user_confirmation", "pasted_text", "chat_snapshot"
         } else "file"
         result["storage_type"] = storage
-        _record(log, pointer, f"storage_type={storage}")
+        _record(
+            log, pointer, f"storage_type={storage}",
+            before=before_storage, after=storage,
+        )
     field = "source_path" if storage == "file" else "snapshot_path"
     other = "snapshot_path" if storage == "file" else "source_path"
     path_value = result.get(field)
@@ -183,7 +219,13 @@ def _bind_evidence(
         result["source_record_id"] = f"snapshot:{record_id or relative}"
     elif not isinstance(record_id, str) or not record_id.strip():
         result["source_record_id"] = relative
-    _record(log, pointer, f"bound Evidence -> {relative}:{start}-{end}")
+    _record(
+        log,
+        pointer,
+        f"bound Evidence -> {relative}:{start}-{end}",
+        before=reference,
+        after=result,
+    )
     return result
 
 
@@ -255,6 +297,81 @@ def _unique_evidence(values: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
+def _derive_shared_entry_scope(
+    testcase: dict[str, Any],
+    cases: list[dict[str, Any]],
+    log: list[dict[str, Any]],
+) -> None:
+    """Collapse one real, identical six-plus entry set shared by multiple TCs."""
+
+    if isinstance(testcase.get("shared_entry_scope"), dict):
+        return
+    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+    for case in cases:
+        branches = case.get("entry_branches")
+        if not isinstance(branches, list) or len(branches) < 6:
+            continue
+        names = tuple(
+            str(branch.get("entry_name", "")).strip()
+            for branch in branches if isinstance(branch, dict)
+        )
+        if len(names) != len(branches) or any(not name for name in names):
+            continue
+        if len(names) != len(set(names)):
+            continue
+        first_steps = branches[0].get("steps", [])
+        first_expected = branches[0].get("expected_results", [])
+        if any(
+            branch.get("steps", []) != first_steps
+            or branch.get("expected_results", []) != first_expected
+            for branch in branches[1:]
+        ):
+            continue
+        groups.setdefault(names, []).append(case)
+    eligible = [
+        (names, linked_cases)
+        for names, linked_cases in groups.items()
+        if len(linked_cases) >= 2
+    ]
+    if len(eligible) != 1:
+        return
+    names, linked_cases = eligible[0]
+    scope_id = "SCOPE-001"
+    before = copy.deepcopy({
+        "cases": linked_cases,
+        "shared_entry_scope": testcase.get("shared_entry_scope"),
+    })
+    testcase["shared_entry_scope"] = {
+        "scope_id": scope_id,
+        "scope_title": SHARED_ENTRY_SCOPE_TITLE,
+        "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked_cases],
+        "groups": [{
+            "group_name": "全部业务入口",
+            "subgroups": [{
+                "subgroup_name": "共享入口",
+                "entries": [{"entry_name": name} for name in names],
+            }],
+        }],
+    }
+    for case in linked_cases:
+        branches = case.pop("entry_branches")
+        case["shared_entry_scope_id"] = scope_id
+        case["steps"] = copy.deepcopy(branches[0].get("steps", []))
+        case["expected_results"] = copy.deepcopy(
+            branches[0].get("expected_results", [])
+        )
+    _record(
+        log,
+        "/testcase/shared_entry_scope",
+        "derived shared scope from identical real entry sets used by multiple TCs",
+        before=before,
+        after={
+            "cases": linked_cases,
+            "shared_entry_scope": testcase["shared_entry_scope"],
+        },
+    )
+
+
 def normalize_source_models(
     requirement_source: dict[str, Any],
     risk_source: dict[str, Any],
@@ -263,13 +380,13 @@ def normalize_source_models(
     root: Path | None = None,
     source_files: list[str] | None = None,
     generated_at: str | None = None,
-) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, str]]]:
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """Return normalized drafts, or fail before Schema validation on unsafe mappings."""
 
     requirement = copy.deepcopy(requirement_source)
     risk = copy.deepcopy(risk_source)
     testcase = copy.deepcopy(testcase_source)
-    log: list[dict[str, str]] = []
+    log: list[dict[str, Any]] = []
     issues: list[dict[str, str]] = []
     for collection, aliases in (
         ("facts", FIELD_ALIASES[("requirement", "facts")]),
@@ -283,12 +400,25 @@ def normalize_source_models(
                 _apply_alias(item, old, new, pointer, log, issues)
     for index, item in enumerate(requirement.get("acceptance_criteria", [])):
         if isinstance(item, dict) and "test_priority" in item:
+            before = copy.deepcopy(item)
             item.pop("test_priority")
-            _record(log, f"/requirement/acceptance_criteria/{index}", "removed legacy test_priority")
+            _record(
+                log,
+                f"/requirement/acceptance_criteria/{index}",
+                "removed legacy test_priority",
+                before=before,
+                after=item,
+            )
     value = requirement.get("data_validation_required")
     if value in DATA_VALIDATION_ALIASES:
         requirement["data_validation_required"] = DATA_VALIDATION_ALIASES[str(value)]
-        _record(log, "/requirement/data_validation_required", f"{value} -> {requirement['data_validation_required']}")
+        _record(
+            log,
+            "/requirement/data_validation_required",
+            f"{value} -> {requirement['data_validation_required']}",
+            before=value,
+            after=requirement["data_validation_required"],
+        )
 
     for index, item in enumerate(risk.get("risk_items", [])):
         if not isinstance(item, dict):
@@ -334,19 +464,35 @@ def normalize_source_models(
             item["source_reference"] = (
                 f"{path}:{reference.get('line_start')}-{reference.get('line_end')}"
             )
-            _record(log, f"/requirement/facts/{fact_id}", "derived source_reference")
+            _record(
+                log, f"/requirement/facts/{fact_id}", "derived source_reference",
+                before=None, after=item["source_reference"],
+            )
         if "confidence" not in item and item.get("category") == "confirmed" and references and all(
             reference.get("evidence_status") == "current" for reference in references
         ):
             item["confidence"] = "high"
-            _record(log, f"/requirement/facts/{fact_id}", "derived confidence=high from current direct Evidence")
+            _record(
+                log,
+                f"/requirement/facts/{fact_id}",
+                "derived confidence=high from current direct Evidence",
+                before=None,
+                after="high",
+            )
         if "affects_core_expectation" not in item:
             item["affects_core_expectation"] = any(
                 fact_id in criterion.get("fact_ids", []) for criterion in criteria.values()
             ) or any(fact_id in risk_item.get("fact_ids", []) for risk_item in risk_items)
-            _record(log, f"/requirement/facts/{fact_id}", "derived affects_core_expectation")
+            _record(
+                log,
+                f"/requirement/facts/{fact_id}",
+                "derived affects_core_expectation",
+                before=None,
+                after=item["affects_core_expectation"],
+            )
 
     for criterion_id, criterion in criteria.items():
+        before = copy.deepcopy(criterion)
         fact_ids = criterion.get("fact_ids", [])
         criterion["risk_ids"] = [
             str(item.get("risk_id")) for item in risk_items
@@ -358,7 +504,13 @@ def normalize_source_models(
             for reference in facts.get(fact_id, {}).get("evidence_references", [])
             if isinstance(reference, dict)
         )
-        _record(log, f"/requirement/acceptance_criteria/{criterion_id}", "derived risk_ids and Evidence from Facts")
+        _record(
+            log,
+            f"/requirement/acceptance_criteria/{criterion_id}",
+            "derived risk_ids and Evidence from Facts",
+            before=before,
+            after=criterion,
+        )
 
     for index, item in enumerate(risk_items):
         if item.get("evidence_state") == "已确认":
@@ -398,16 +550,24 @@ def normalize_source_models(
         case.setdefault("historical_defect_ids", [])
         branches = case.get("entry_branches")
         if branches == []:
+            before = copy.deepcopy(case)
             case.pop("entry_branches")
-            _record(log, pointer, "removed empty entry_branches")
+            _record(
+                log, pointer, "removed empty entry_branches",
+                before=before, after=case,
+            )
             branches = None
         elif isinstance(branches, list) and len(branches) == 1:
+            before = copy.deepcopy(case)
             branch = branches[0]
             case["common_entry"] = case.get("common_entry") or branch.get("entry_name")
             case["steps"] = copy.deepcopy(branch.get("steps", []))
             case["expected_results"] = copy.deepcopy(branch.get("expected_results", []))
             case.pop("entry_branches")
-            _record(log, pointer, "collapsed one real branch to single-entry mode")
+            _record(
+                log, pointer, "collapsed one real branch to single-entry mode",
+                before=before, after=case,
+            )
             branches = None
         linked_risks = [
             risk_by_id[risk_id] for risk_id in case.get("risk_ids", [])
@@ -437,7 +597,13 @@ def normalize_source_models(
             ]
             if merge_keys:
                 case["deduplication_key"] = "|".join(dict.fromkeys(merge_keys))
-                _record(log, pointer, "derived deduplication_key from Risk merge_key")
+                _record(
+                    log,
+                    pointer,
+                    "derived deduplication_key from Risk merge_key",
+                    before=None,
+                    after=case["deduplication_key"],
+                )
         if isinstance(case.get("core_deduplication_factors"), dict):
             case["core_deduplication_key"] = compute_core_deduplication_key(
                 case["core_deduplication_factors"]
@@ -457,10 +623,18 @@ def normalize_source_models(
                         "FUZZY_EXPECTED_RESULT",
                         f"预期必须改为可观察断言，禁止使用：{expected}",
                     ))
+    _derive_shared_entry_scope(testcase, cases, log)
     shared_scope = testcase.get("shared_entry_scope")
     if isinstance(shared_scope, dict):
+        before_title = shared_scope.get("scope_title")
         shared_scope["scope_title"] = SHARED_ENTRY_SCOPE_TITLE
-        _record(log, "/testcase/shared_entry_scope/scope_title", "injected fixed scope title")
+        _record(
+            log,
+            "/testcase/shared_entry_scope/scope_title",
+            "injected fixed scope title",
+            before=before_title,
+            after=SHARED_ENTRY_SCOPE_TITLE,
+        )
 
     risk_ids_by_dimension: dict[str, list[str]] = {}
     testcase_ids_by_dimension: dict[str, list[str]] = {}

@@ -16,6 +16,7 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 - `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
 - `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
 - `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名迁移、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。
+- Risk `business_entries` 的每个入口必须由关联 TC 的真实 `entry_branches` 或被该 TC 引用的 `shared_entry_scope` 覆盖；主入口必须属于该集合。环境后缀不增加业务入口数量，但“模拟交易/正式交易”均被声明时必须分别存在。`disposition_reason` 的数量或共享范围文字不得替代结构化关系。
 
 ## 交接顺序
 
@@ -37,6 +38,7 @@ Evidence Reference 必须显式区分 `file` 与 `snapshot`，并统一通过 `s
 
 Evidence 不是可自由复制的说明文字：Acceptance Criteria 必须从关联 Fact 派生证据，Risk 必须从关联 Fact/Acceptance Criteria 派生证据，confirmed TC 的整条 Risk → Acceptance → Fact 链均须为 confirmed/current。字段结构证据不得越权确认运行时业务行为。
 文件 Evidence 的路径、物理行闭区间、excerpt、规范化内容 Hash 和生成时间由共享规范化器从真实 UTF-8 来源绑定；用户确认使用 snapshot 记录。语义模型不得提供占位 Hash、伪造行号或无法在来源中定位的摘录。
+正式 passed Bundle 必须在 `evidence/` 保存输入快照；模型、Manifest 和 Fact source_reference 使用 Bundle 内仓库相对路径。复制 `testcases/<artifact-id>/` 到同结构的新工作区后，不保留原输入目录也必须可复验。
 
 ## Confirmation 与交付状态
 

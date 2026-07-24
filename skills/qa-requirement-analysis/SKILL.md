@@ -17,7 +17,7 @@ confirmed Fact 必须有非 inference 的可验证来源，不能使用 low conf
 4. 完整读取 `../../rules/core/traceability-rules.md`。
 5. 完整读取 `../../rules/core/structured-model-contract.md`。
 6. 完整读取 `../../rules/core/conversation-delivery-contract.md`。
-7. 完整读取 `../../rules/templates/qa-source-models.md`，按当前字段生成 Requirement 语义源模型。
+7. 正式生成时读取 `../../rules/templates/qa-generation-runtime-contract.md` 和 `../../rules/templates/qa-source-models.md`；同一任务只加载一次，不重复读取 README、发布文档或生成 Schema。
 8. 对禅道或同类分段需求，读取 `../../rules/profiles/zentao.md`，并以第三部分产品规则作为默认验收依据。
 9. 仅读取与需求匹配的其他 `../../rules/profiles` 文件。
 10. 用户要求生成最终用例时，将结构化结果交给 `../qa-testcase-design/SKILL.md`。

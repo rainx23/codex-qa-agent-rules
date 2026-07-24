@@ -17,6 +17,8 @@
 5. 执行脚本时继续使用仓库根目录的 `scripts/`，不得在 `.codebuddy/` 下复制脚本、Schema 或正式规则。
 6. CodeBuddy 包装 Skill 与原始 Skill 冲突时，始终以根目录 `AGENTS.md`、`skills/` 和 `rules/` 为准。
 
+正式产物生成阶段只追加读取 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md`。不要重复读取根 README、测试 README、发布检查清单或完整生成 Schema；Schema 由正式脚本加载。
+
 ## CodeBuddy Skill
 
 CodeBuddy 原生 Skill 入口位于：

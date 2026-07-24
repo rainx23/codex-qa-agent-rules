@@ -243,7 +243,7 @@ flowchart TD
 
 ## 快速校验与发布校验
 
-- 日常完整生成：先按 [当前源模型模板](rules/templates/qa-source-models.md) 生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。它通过共享规范化器迁移无歧义字段、绑定真实 Evidence、派生确定性默认值并执行内存预检，再写入报告、Markdown、Workbook、Manifest、Index 和摘要，最后只执行一次 `validate_task.py`；不会猜测缺失的 Risk 业务语义、扫描历史 testcase 或依赖临时 Python 修补脚本。预检失败会输出 UTF-8 分组诊断与阻断审计，正式写入和 Index 更新均为 0。已有产物链可继续用 `python scripts/validate_task.py --manifest <current-manifest>` 单独复验。
+- 日常完整生成：按 [最小运行契约](rules/templates/qa-generation-runtime-contract.md) 和 [当前源模型模板](rules/templates/qa-source-models.md) 一次生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。构建器在内存预检 Risk/TC/XMind 入口集合，随后把 Evidence 快照到当前 Bundle，再各写一次模型和 Markdown并只执行一次 `validate_task.py`。成功 audit 明确区分确定性规范化和源模型/正式产物 Patch，后两者必须为 0。
 - 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

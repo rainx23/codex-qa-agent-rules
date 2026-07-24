@@ -83,6 +83,10 @@ def artifact_workspace_root(manifest_path: Path) -> Path:
     manifest_parent = manifest_path.resolve().parent
     if manifest_parent == contract_root or contract_root in manifest_parent.parents:
         return contract_root
+    if manifest_parent.parent.name == "testcases":
+        # A copied self-contained bundle keeps the canonical
+        # testcases/<artifact-id>/... logical paths without requiring inputs.
+        return manifest_parent.parent.parent
     return manifest_parent
 
 

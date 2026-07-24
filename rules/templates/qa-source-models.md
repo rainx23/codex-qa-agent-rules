@@ -70,6 +70,8 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 
 以下业务语义不得由构建器猜测：`risk_level`、`business_object`、`conditions`、`data_shapes`、`core_action`、`core_assertion`、`business_impact`、`disposition_reason`。
 
+`business_entry` 必须属于 `business_entries`。`business_entries` 是 Risk 声明的完整真实入口集合，每个入口必须由关联 TC 的 `entry_branches` 或关联 TC 实际引用的 `shared_entry_scope` 覆盖；`disposition_reason` 中的数量或共享范围文字不能代替结构化覆盖关系。
+
 ```json
 {
   "risk_items": [{
@@ -128,4 +130,8 @@ Acceptance Criterion 使用 `criterion_id`、`statement`、`fact_ids`、`risk_id
 }
 ```
 
-2 至 5 个真实入口才使用 `entry_branches`；单入口不得用重复分支凑数量。至少 6 个完全同规则入口才使用 `shared_entry_scope`，其固定标题由构建器注入。
+2 至 5 个真实入口才使用 `entry_branches`；其中每个 `entry_name` 必须回溯到关联 Risk 的 `business_entries`，并由同一 Testcase Model 渲染到 XMind Markdown。单入口不得用重复分支凑数量。
+
+至少 6 个真实入口、多个 TC 确实共享完全相同的入口集合与执行规则时，构建器才可从这些源分支派生唯一 `shared_entry_scope`。固定标题由构建器注入；不得因 `disposition_reason` 声称共享范围而虚构入口或范围。
+
+正式构建在预检通过后将源 Evidence 以 UTF-8 快照到 `testcases/<artifact-id>/evidence/`，并在首次序列化前把 Requirement、Risk、Manifest 和审计引用统一改写为 Bundle 内路径。源模型仍需引用真实输入，不能预先伪造快照、Hash、excerpt 或行号。

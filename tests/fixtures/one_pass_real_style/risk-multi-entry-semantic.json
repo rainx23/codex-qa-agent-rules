@@ -1,0 +1,48 @@
+{
+  "risk_items": [
+    {
+      "risk_id": "R-DRAFT-01",
+      "risk_title": "已完成数量字重未在所有摘要入口生效",
+      "risk_level": "high",
+      "requirement_ids": ["AC-DRAFT-01"],
+      "fact_ids": ["F-DRAFT-01"],
+      "business_entry": "订单摘要-列表",
+      "business_entries": ["订单摘要-列表", "订单摘要-卡片", "订单摘要-详情"],
+      "business_object": "已完成数量字段",
+      "conditions": ["打开包含已完成订单的摘要入口"],
+      "data_shapes": ["已完成数量大于零"],
+      "core_action": "读取已完成数量的计算样式",
+      "core_assertion": "font-weight 等于 600",
+      "business_impact": "high",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "merge_key": "订单摘要|已完成数量|字重600",
+      "testcase_ids": ["CASE-DRAFT-01"],
+      "disposition_status": "covered",
+      "disposition_reason": "由CASE-DRAFT-01的3个真实入口分支完整覆盖"
+    },
+    {
+      "risk_id": "R-DRAFT-02",
+      "risk_title": "加粗导致相邻字段遮挡",
+      "risk_level": "medium",
+      "requirement_ids": ["AC-DRAFT-02"],
+      "fact_ids": ["F-DRAFT-02"],
+      "business_entry": "桌面端订单摘要卡片",
+      "business_entries": ["桌面端订单摘要卡片"],
+      "business_object": "摘要卡片字段布局",
+      "conditions": ["已完成数量应用 font-weight 600"],
+      "data_shapes": ["已完成数量为六位数"],
+      "core_action": "检查已完成数量与相邻金额字段边界",
+      "core_assertion": "两个字段均完整显示且边界不重叠",
+      "business_impact": "medium",
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "regression_scope": "关联回归",
+      "merge_key": "订单摘要卡片|已完成数量|布局边界",
+      "testcase_ids": ["CASE-DRAFT-02"],
+      "disposition_status": "covered",
+      "disposition_reason": "由独立布局 TC 覆盖"
+    }
+  ]
+}

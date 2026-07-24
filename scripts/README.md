@@ -11,7 +11,7 @@
 | 路径 | 作用 | 是否手工维护 |
 | --- | --- | --- |
 | `qa_contracts.py` | Schema 与 Manifest 的可执行契约源 | 是 |
-| `qa_artifact_builder.py` | 单一模型源的确定性字段派生、报告/XMind Markdown 渲染、Manifest 构建与内存预检内核 | 是 |
+| `qa_artifact_builder.py` | 单一模型源的确定性字段派生、入口覆盖集合校验、报告/XMind Markdown 渲染、Manifest 构建与内存预检内核 | 是 |
 | `qa_model_normalizer.py` | 当前语义源模型的安全字段迁移、Evidence 绑定、确定性默认值派生和不可猜测语义阻断 | 是 |
 | `qa_preflight_diagnostics.py` | UTF-8 完整预检错误及按产物、错误码、重复路径模式汇总 | 是 |
 | `preflight_qa_artifacts.py` | 正式写入前的只读预检入口；输出结构化错误且不调用 `validate_task.py` | 是 |
@@ -43,7 +43,7 @@
 - 最终聊天交付使用 `python scripts/render_delivery_summary.py --manifest path/to/manifest.json --check`；可选 `--output` 保存副本，独立文件使用 `validate_delivery_summary.py --manifest ... --summary ...` 校验。`--check` 不会再次完整渲染摘要。
 - 第一阶段集中确认使用 `python scripts/render_confirmation_summary.py --requirement path/to/checkpoint.json`；该阶段不得创建 Manifest 或草稿测试产物。
 - `qa_modes.py` 的 pre_review 与知识候选函数只处理模式边界和结构化结果；候选提示不触发检索或持久化，extract_candidate 也不写入知识库。
-- 日常完整生成使用 `python scripts/build_qa_artifacts.py --requirement ... --risk ... --testcase ... --output-dir ... --artifact-id ... --source-id ... --source-file ...`；可用 `--build-audit` 和 `--diagnostic` 指定失败审计位置。只读诊断使用 `python scripts/preflight_qa_artifacts.py --requirement ... --risk ... --testcase ... --source-file ...`。两者先执行同一安全规范化；构建器预检通过后只调用一次 `validate_task.py`，失败时记录零正式写入和零正式校验。已有单个产物链仍可直接使用 `validate_task.py` 复验；规则发布使用 `python scripts/validate_release.py`。
+- 日常完整生成使用 `python scripts/build_qa_artifacts.py --requirement ... --risk ... --testcase ... --output-dir ... --artifact-id ... --source-id ... --source-file ...`；可用 `--build-audit` 和 `--diagnostic` 指定失败审计位置。构建器先校验 Risk 声明入口与 TC/shared scope/XMind 的实际入口集合，随后将所有 `--source-file` 以 UTF-8 快照到 Bundle 的 `evidence/`。成功 audit 固定记录源模型写入、源模型 Patch、正式产物 Patch 和确定性规范化次数。
 - 来源组合 Hash 统一由 `file_hash_utils.py` 处理：文本换行和 UTF-8 BOM 归一，二进制保持原始字节，规范化相对路径参与组合 Hash。
 - 外部工作区的 Manifest 仍从规则仓库读取 `RULE_VERSION`，但来源、证据和正式产物相对路径从 Manifest 所在工作区解析；绝对路径、`..` 和 resolve 后越界仍被拒绝。
 - integrated 业务仓库缺少 `rules-repository.json.sql_defaults.author` 时，`validate_repository_mode.py` 输出显式迁移错误；脚本不会自动修改业务配置。

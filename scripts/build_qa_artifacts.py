@@ -4,6 +4,8 @@
 from __future__ import annotations
 
 import argparse
+import copy
+import hashlib
 import json
 import sys
 import tempfile
@@ -67,6 +69,122 @@ def _record(stage: str, started: float, status: str, **extra: Any) -> dict[str, 
     }
 
 
+def _stage_evidence_snapshots(
+    root: Path,
+    output_dir: Path,
+    source_files: list[Path],
+) -> tuple[tempfile.TemporaryDirectory[str], Path, list[str], list[tuple[Path, str]]]:
+    """Create UTF-8 snapshots in a temporary mirror of their final bundle paths."""
+
+    temporary = tempfile.TemporaryDirectory(prefix="qa-evidence-stage-")
+    stage_root = Path(temporary.name)
+    output_relative = _relative(root, output_dir)
+    seen_names: set[str] = set()
+    staged: list[tuple[Path, str]] = []
+    snapshot_relatives: list[str] = []
+    try:
+        for source in source_files:
+            resolved = source.resolve()
+            if resolved != root and root not in resolved.parents:
+                raise BuildFailure(f"Evidence 来源必须位于仓库内：{source}")
+            if not resolved.is_file():
+                raise BuildFailure(f"Evidence 来源不存在：{source}")
+            name = resolved.name
+            if name in seen_names:
+                raise BuildFailure(f"Evidence 快照文件名冲突：{name}")
+            seen_names.add(name)
+            try:
+                text = resolved.read_text(encoding="utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise BuildFailure(f"Evidence 来源不是 UTF-8：{source}") from exc
+            relative = f"{output_relative}/evidence/{name}"
+            staged_path = stage_root / Path(relative)
+            atomic_write_text(staged_path, text)
+            snapshot_relatives.append(relative)
+            staged.append((staged_path, relative))
+    except Exception:
+        temporary.cleanup()
+        raise
+    return temporary, stage_root, snapshot_relatives, staged
+
+
+def _rewrite_evidence_to_snapshots(
+    models: Any,
+    mapping: dict[str, str],
+) -> Any:
+    """Rewrite all in-memory Evidence paths after preflight, before first write."""
+
+    changes: list[dict[str, Any]] = []
+
+    def value_hash(value: Any) -> str:
+        payload = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+    def visit(value: Any, pointer: str) -> None:
+        if isinstance(value, dict):
+            for field in ("source_path", "snapshot_path"):
+                current = value.get(field)
+                if isinstance(current, str) and current in mapping:
+                    replacement = mapping[current]
+                    value[field] = replacement
+                    changes.append({
+                        "action_type": "deterministic_normalization",
+                        "stage": "snapshot_evidence",
+                        "artifact": pointer.strip("/").split("/", 1)[0] or "models",
+                        "json_pointer": f"{pointer}/{field}",
+                        "reason": "rewrote Evidence reference to self-contained bundle snapshot",
+                        "action": f"{current} -> {replacement}",
+                        "before_hash": value_hash(current),
+                        "after_hash": value_hash(replacement),
+                    })
+            for key, child in value.items():
+                visit(child, f"{pointer}/{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(child, f"{pointer}/{index}")
+
+    requirement = copy.deepcopy(models.requirement)
+    diff = copy.deepcopy(models.diff)
+    risk = copy.deepcopy(models.risk)
+    testcase = copy.deepcopy(models.testcase)
+    for name, model in (
+        ("requirement", requirement),
+        ("diff", diff),
+        ("risk", risk),
+        ("testcase", testcase),
+    ):
+        if model is not None:
+            visit(model, f"/{name}")
+    for fact in requirement.get("facts", []):
+        reference = fact.get("source_reference")
+        if not isinstance(reference, str):
+            continue
+        for original, snapshot in mapping.items():
+            if reference.startswith(original + ":"):
+                before = reference
+                fact["source_reference"] = snapshot + reference[len(original):]
+                changes.append({
+                    "action_type": "deterministic_normalization",
+                    "stage": "snapshot_evidence",
+                    "artifact": "requirement",
+                    "json_pointer": f"/requirement/facts/{fact.get('fact_id')}/source_reference",
+                    "reason": "rewrote Fact source_reference to bundle snapshot",
+                    "action": f"{before} -> {fact['source_reference']}",
+                    "before_hash": value_hash(before),
+                    "after_hash": value_hash(fact["source_reference"]),
+                })
+                break
+    return type(models)(
+        requirement,
+        diff,
+        risk,
+        testcase,
+        tuple([*models.normalization_log, *changes]),
+    )
+
+
 def _write_pipeline_audit(
     path: Path,
     root: Path,
@@ -101,7 +219,7 @@ def _write_blocked_build_audit(
     output_dir: Path,
     issues: list[dict[str, str]],
     stages: list[dict[str, Any]],
-    normalization_log: list[dict[str, str]] | tuple[dict[str, str], ...],
+    normalization_log: list[dict[str, Any]] | tuple[dict[str, Any], ...],
     build_audit_path: Path | None,
     diagnostic_path: Path | None,
 ) -> tuple[Path, Path]:
@@ -144,6 +262,10 @@ def _write_blocked_build_audit(
         "diagnostic_path": _relative(root, diagnostic),
         "written_artifact_count": 0,
         "index_updated": False,
+        "source_model_write_count": 0,
+        "source_model_patch_count": 0,
+        "formal_artifact_patch_count": 0,
+        "deterministic_normalization_count": len(normalization_log),
         "normalization_log": list(normalization_log),
         "stages": stages,
     })
@@ -301,6 +423,14 @@ def build_artifacts(
         "preflight", started, "passed", error_count=0, markdown_parse_count=1
     ))
 
+    evidence_stage, _, snapshot_relatives, staged_evidence = (
+        _stage_evidence_snapshots(root, output_dir, source_files)
+    )
+    models = _rewrite_evidence_to_snapshots(
+        models,
+        dict(zip(source_relatives, snapshot_relatives)),
+    )
+    source_relatives = snapshot_relatives
     output_dir.mkdir(parents=True, exist_ok=True)
     slug = re_safe_slug(artifact_id)
     paths = {
@@ -316,12 +446,17 @@ def build_artifacts(
     if models.diff is not None:
         paths["diff"] = output_dir / "diff-impact.json"
     published: list[Path] = []
+    evidence_dir = output_dir / "evidence"
     index_original = (
         index_path.read_text(encoding="utf-8-sig") if index_path.is_file() else None
     )
     index_updated = False
     try:
         started = time.perf_counter()
+        for staged_path, relative in staged_evidence:
+            target = root / Path(relative)
+            atomic_write_text(target, staged_path.read_text(encoding="utf-8"))
+            published.append(target)
         atomic_write_json(paths["requirement"], models.requirement)
         published.append(paths["requirement"])
         if models.diff is not None:
@@ -391,6 +526,11 @@ def build_artifacts(
         stages.append(_record(
             "publish", started, "passed",
             model_write_count=3 + int(models.diff is not None),
+            source_model_write_count=3 + int(models.diff is not None),
+            source_model_patch_count=0,
+            formal_artifact_patch_count=0,
+            deterministic_normalization_count=len(models.normalization_log),
+            evidence_snapshot_write_count=len(staged_evidence),
             markdown_file_write_count=1,
             json_patch_count=0,
             temporary_python_script_count=0,
@@ -442,12 +582,19 @@ def build_artifacts(
         # Only this invocation's new version directory is rolled back.
         for path in reversed(published):
             path.unlink(missing_ok=True)
+        if evidence_dir.exists():
+            try:
+                evidence_dir.rmdir()
+            except OSError:
+                pass
         try:
             if output_dir.exists() and not any(output_dir.iterdir()):
                 output_dir.rmdir()
         except OSError:
             pass
         raise
+    finally:
+        evidence_stage.cleanup()
 
 
 def re_safe_slug(value: str) -> str:

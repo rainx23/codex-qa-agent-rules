@@ -57,7 +57,6 @@
 - 需求分析和测试用例任务的聊天交付严格遵守 rules/core/conversation-delivery-contract.md；文件已写入不等于已完成交付说明，最终摘要由确定性渲染器生成。
 - 每次生成报告或用例后按 rules/core/artifact-governance-rules.md 校验 Manifest 并更新索引。
 - 规则相关同名文件在根目录与 codex-qa-agent-rules 中同步；历史索引行可不同，但编码和表结构必须一致。
-- 日常完整业务产物统一使用 `scripts/build_qa_artifacts.py` 从 Requirement/Risk/Testcase 单一模型链确定性生成报告、Markdown、Workbook、Manifest、Index 和摘要；该入口先执行内存预检，再仅运行一次 `validate_task.py`。不得创建 `_fix_indices.py`、`tmp_build_models.py`、`fix_hash.py`、`patch_models.py` 或其他一次性 Python 拼接/修补正式产物。修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时使用 `scripts/validate_release.py` 执行完整发布门禁。
-- 生成 Requirement/Risk/Testcase 源模型前必须读取 `rules/templates/qa-source-models.md`。源模型只填写业务语义；字段别名、Evidence 文件绑定和确定性默认值由共享规范化器处理。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 不得由字段名或旧字段机械猜测；缺少时预检阻断，并写 UTF-8 诊断和阻断审计，正式产物与 Index 写入次数保持 0。
+- 日常完整业务产物按 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md` 执行；统一使用 `scripts/build_qa_artifacts.py`，不重复读取 README、发布说明或完整 Schema。该清单集中约束单一模型源、入口覆盖、Evidence 自包含、一次预检/正式校验以及禁止历史 testcase、临时脚本和 Patch。修改规则仓库时仍使用 `scripts/validate_release.py`。
 - 严禁新增数据库连接、数据库探测或 SQL 自动执行；SQL 只能生成和静态校验，没有用户执行结果不得标记 executed/passed/failed。
 - 公共规则仓库只保存脱敏 `qa-knowledge/examples`；真实 DDL、指标和历史需求应保存在业务项目 `qa-knowledge/`，不得把推断自动持久化。

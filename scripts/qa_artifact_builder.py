@@ -22,7 +22,14 @@ from qa_contracts import (
     validate_schema_shape,
 )
 from qa_model_normalizer import normalize_source_models
-from qa_validation import Outline, validate_markdown_text, validate_traceability_mapping
+from qa_validation import (
+    SHARED_ENTRY_SCOPE_TITLE,
+    Outline,
+    shared_entry_scope_details,
+    testcase_details,
+    validate_markdown_text,
+    validate_traceability_mapping,
+)
 from validate_models import validate_loaded_models
 
 
@@ -53,7 +60,7 @@ class BuiltModels:
     diff: dict[str, Any] | None
     risk: dict[str, Any]
     testcase: dict[str, Any]
-    normalization_log: tuple[dict[str, str], ...] = ()
+    normalization_log: tuple[dict[str, Any], ...] = ()
 
 
 def _id_map(items: list[dict[str, Any]], field: str, prefix: str) -> dict[str, str]:
@@ -545,6 +552,219 @@ def render_xmind_markdown(testcase: dict[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+_ENTRY_ENVIRONMENT_RE = re.compile(
+    r"\s*[（(](模拟交易|正式交易)[）)]\s*$"
+)
+_DECLARED_ENTRY_COUNT_RE = re.compile(r"(?:全部|覆盖)\s*(\d+)\s*个入口")
+_DECLARED_ENVIRONMENT_COUNT_RE = re.compile(r"[×xX*]\s*(\d+)\s*个?交易环境")
+
+
+def _entry_identity(value: Any) -> tuple[str, str | None]:
+    text = str(value or "").strip()
+    match = _ENTRY_ENVIRONMENT_RE.search(text)
+    if match is None:
+        return text, None
+    return text[:match.start()].strip(), match.group(1)
+
+
+def _shared_scope_entry_names(testcase: dict[str, Any]) -> list[str]:
+    scope = testcase.get("shared_entry_scope")
+    if not isinstance(scope, dict):
+        return []
+    return [
+        str(entry.get("entry_name", "")).strip()
+        for group in scope.get("groups", [])
+        if isinstance(group, dict)
+        for subgroup in group.get("subgroups", [])
+        if isinstance(subgroup, dict)
+        for entry in subgroup.get("entries", [])
+        if isinstance(entry, dict) and str(entry.get("entry_name", "")).strip()
+    ]
+
+
+def validate_entry_coverage_consistency(
+    risk: dict[str, Any],
+    testcase: dict[str, Any],
+    outline: Outline | None,
+) -> list[dict[str, str]]:
+    """Validate declared Risk entries against structural TC and XMind coverage."""
+
+    issues: list[dict[str, str]] = []
+    cases = {
+        str(case.get("tc_id")): case
+        for case in testcase.get("cases", [])
+        if isinstance(case, dict)
+    }
+    scope = testcase.get("shared_entry_scope")
+    scope_id = str(scope.get("scope_id")) if isinstance(scope, dict) else None
+    scope_entries = _shared_scope_entry_names(testcase)
+
+    def add(code: str, pointer: str, message: str) -> None:
+        issues.append({
+            "artifact": "entry_coverage",
+            "json_pointer": pointer,
+            "error_code": code,
+            "message": message,
+        })
+
+    for index, item in enumerate(risk.get("risk_items", [])):
+        if not isinstance(item, dict):
+            continue
+        risk_id = str(item.get("risk_id"))
+        pointer = f"/risk/risk_items/{index}"
+        raw_declared = [
+            str(value).strip() for value in item.get("business_entries", [])
+            if str(value).strip()
+        ]
+        declared = {_entry_identity(value)[0] for value in raw_declared}
+        if item.get("business_entry") not in raw_declared:
+            add(
+                "BUSINESS_ENTRY_COUNT_MISMATCH",
+                f"{pointer}/business_entry",
+                f"Risk {risk_id} 主入口不在 business_entries：{item.get('business_entry')}",
+            )
+        if len(raw_declared) != len(declared):
+            add(
+                "BUSINESS_ENTRY_COUNT_MISMATCH",
+                f"{pointer}/business_entries",
+                f"Risk {risk_id} business_entries 存在重复或仅环境后缀不同的入口；"
+                f"声明={raw_declared}",
+            )
+        reason = str(item.get("disposition_reason", ""))
+        stated_counts = {
+            int(match) for match in _DECLARED_ENTRY_COUNT_RE.findall(reason)
+        }
+        if stated_counts and stated_counts != {len(declared)}:
+            add(
+                "BUSINESS_ENTRY_COUNT_MISMATCH",
+                f"{pointer}/disposition_reason",
+                f"Risk {risk_id} 文本声明入口数={sorted(stated_counts)}，"
+                f"结构化 business_entries={len(declared)}",
+            )
+        linked_cases = [
+            cases[tc_id] for tc_id in item.get("testcase_ids", [])
+            if tc_id in cases
+        ]
+        actual_by_base: dict[str, set[str]] = {}
+        uses_scope = False
+        actual_raw: list[str] = []
+        for case in linked_cases:
+            if case.get("shared_entry_scope_id"):
+                if scope_id and str(case.get("shared_entry_scope_id")) == scope_id:
+                    uses_scope = True
+                    names = scope_entries
+                else:
+                    names = []
+            elif isinstance(case.get("entry_branches"), list):
+                names = [
+                    str(branch.get("entry_name", "")).strip()
+                    for branch in case["entry_branches"]
+                    if isinstance(branch, dict)
+                    and str(branch.get("entry_name", "")).strip()
+                ]
+            else:
+                names = [str(case.get("common_entry", "")).strip()]
+            for name in names:
+                if not name:
+                    continue
+                actual_raw.append(name)
+                base, environment = _entry_identity(name)
+                actual_by_base.setdefault(base, set()).add(environment or "unspecified")
+        if "shared_entry_scope" in reason and not uses_scope:
+            add(
+                "SHARED_ENTRY_SCOPE_DECLARED_BUT_MISSING",
+                f"{pointer}/disposition_reason",
+                f"Risk {risk_id} 文本声明 shared_entry_scope，但关联 TC 未引用真实共享范围",
+            )
+        missing = sorted(declared - actual_by_base.keys())
+        expected_environments = {
+            int(match) for match in _DECLARED_ENVIRONMENT_COUNT_RE.findall(reason)
+        }
+        environment_missing: list[str] = []
+        if expected_environments:
+            expected = max(expected_environments)
+            environment_missing = sorted(
+                entry for entry in declared
+                if len(actual_by_base.get(entry, set()) - {"unspecified"}) < expected
+            )
+        if missing or environment_missing:
+            add(
+                "RISK_ENTRY_NOT_COVERED",
+                f"{pointer}/business_entries",
+                f"Risk {risk_id} 缺失入口={missing}；"
+                f"环境覆盖不足={environment_missing}；"
+                f"实际覆盖={sorted(set(actual_raw))}",
+            )
+
+    declared_by_risk = {
+        str(item.get("risk_id")): {
+            _entry_identity(value)[0]
+            for value in item.get("business_entries", [])
+        }
+        for item in risk.get("risk_items", [])
+        if isinstance(item, dict)
+    }
+    for index, case in enumerate(testcase.get("cases", [])):
+        if not isinstance(case, dict):
+            continue
+        allowed = set().union(*(
+            declared_by_risk.get(str(risk_id), set())
+            for risk_id in case.get("risk_ids", [])
+        ))
+        for branch_index, branch in enumerate(case.get("entry_branches", [])):
+            if not isinstance(branch, dict):
+                continue
+            name = str(branch.get("entry_name", "")).strip()
+            if _entry_identity(name)[0] not in allowed:
+                add(
+                    "TESTCASE_ENTRY_NOT_DECLARED",
+                    f"/testcase/cases/{index}/entry_branches/{branch_index}/entry_name",
+                    f"{case.get('tc_id')} 入口未在关联 Risk.business_entries 声明：{name}",
+                )
+
+    if outline is not None:
+        rendered_scope = shared_entry_scope_details(outline)
+        if isinstance(scope, dict):
+            expected_scope = {
+                "scope_title": SHARED_ENTRY_SCOPE_TITLE,
+                "groups": scope.get("groups", []),
+            }
+            if rendered_scope != expected_scope:
+                add(
+                    "SHARED_ENTRY_SCOPE_NOT_RENDERED",
+                    "/testcase/shared_entry_scope",
+                    "Testcase shared_entry_scope 未在 XMind Markdown 完整渲染",
+                )
+        elif rendered_scope is not None:
+            add(
+                "XMIND_ENTRY_SCOPE_MISMATCH",
+                "/xmind/shared_entry_scope",
+                "XMind 展示了模型中不存在的 shared_entry_scope",
+            )
+        rendered_cases = testcase_details(outline)
+        for index, case in enumerate(testcase.get("cases", [])):
+            if not isinstance(case, dict):
+                continue
+            expected_names = [
+                str(branch.get("entry_name"))
+                for branch in case.get("entry_branches", [])
+                if isinstance(branch, dict)
+            ]
+            actual_names = [
+                str(branch.get("entry_name"))
+                for branch in rendered_cases.get(str(case.get("tc_id")), {}).get(
+                    "entry_branches", []
+                )
+            ]
+            if expected_names != actual_names:
+                add(
+                    "XMIND_ENTRY_SCOPE_MISMATCH",
+                    f"/testcase/cases/{index}/entry_branches",
+                    f"{case.get('tc_id')} 模型入口={expected_names}，XMind入口={actual_names}",
+                )
+    return issues
+
+
 def preflight_models_and_rendering(
     root: Path,
     models: BuiltModels,
@@ -575,6 +795,9 @@ def preflight_models_and_rendering(
             "error_code": "XMIND_MARKDOWN_PREFLIGHT_FAILED",
             "message": str(exc),
         })
+    issues.extend(validate_entry_coverage_consistency(
+        models.risk, models.testcase, outline
+    ))
     required_sections = [
         "报告模式：", "Schema Version:", "Rule Version:", "# 本次分析范围",
         "## 规则拆解", "## 证据来源", "## 待确认点", "## 风险点",
