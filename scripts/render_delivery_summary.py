@@ -24,7 +24,6 @@ from qa_validation import (
     validate_xmind_archive,
 )
 from validate_manifest import artifact_workspace_root, validate_manifest_data
-from validate_testcase_index import validate_index
 
 
 class DeliverySummaryError(ValueError):
@@ -213,7 +212,12 @@ def _validation_results(
     results["Manifest"] = "通过" if not validate_manifest_data(manifest, manifest_path) else "失败"
     index = root / "testcases/index.md"
     if manifest.get("validation_status") == "passed" and index.is_file():
-        results["Index"] = "通过" if not validate_index(index) else "失败"
+        from validate_task import validate_current_index_entry
+        results["Index"] = (
+            "通过"
+            if not validate_current_index_entry(index, manifest_path, manifest)
+            else "失败"
+        )
     else:
         results["Index"] = "不适用"
     results["正式产物统一扫描"] = "本轮未运行"
@@ -222,7 +226,10 @@ def _validation_results(
     return results
 
 
-def render_delivery_summary(manifest_path: Path) -> str:
+def render_delivery_summary(
+    manifest_path: Path,
+    validation_results: dict[str, str] | None = None,
+) -> str:
     manifest_path = manifest_path.resolve()
     manifest = load_json(manifest_path)
     status = manifest.get("validation_status")
@@ -345,7 +352,9 @@ def render_delivery_summary(manifest_path: Path) -> str:
             lines.append(f"- {dimension}：{status_label}，{suffix}")
         lines.append("")
 
-    results = _validation_results(manifest, manifest_path, requirement, risk, testcase, resolved_paths)
+    results = validation_results or _validation_results(
+        manifest, manifest_path, requirement, risk, testcase, resolved_paths
+    )
     lines.extend(["## 校验结果", ""] + [f"- {label}：{value}" for label, value in results.items()])
     if status == "failed":
         lines.append(f"- 失败校验：{manifest.get('failure_reason') or 'Manifest 未提供具体失败原因'}")

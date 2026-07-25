@@ -1,0 +1,99 @@
+{
+  "workflow_stage": "formal_generation",
+  "report_mode": "requirement",
+  "source_type": "requirement",
+  "source_ids": ["REQ-STYLE-001"],
+  "analysis_scope": "桌面端订单摘要卡片字段样式与布局",
+  "business_goal": "突出已完成数量且保持字段完整可读",
+  "acceptance_basis": "已完成数量字重为 600，且不截断或覆盖相邻字段",
+  "facts": [
+    {
+      "fact_id": "F-DRAFT-01",
+      "category": "confirmed",
+      "statement": "桌面端订单摘要卡片的已完成数量使用 font-weight: 600",
+      "source_type": "requirement",
+      "source_reference": "待构建器绑定",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "evidence_references": [{
+        "source_type": "requirement",
+        "storage_type": "file",
+        "source_path": "tests/fixtures/one_pass_real_style/source.md",
+        "snapshot_path": null,
+        "source_record_id": "REQ-STYLE-001",
+        "line_start": 3,
+        "line_end": 3,
+        "commit_sha": null,
+        "content_hash": null,
+        "excerpt": "由构建器重建",
+        "captured_at": "2026-07-24T10:00:00+08:00",
+        "captured_timezone": "Asia/Shanghai",
+        "evidence_status": "current"
+      }]
+    },
+    {
+      "fact_id": "F-DRAFT-02",
+      "category": "confirmed",
+      "statement": "加粗后字段不得截断或覆盖相邻金额字段",
+      "source_type": "requirement",
+      "source_reference": "待构建器绑定",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "evidence_references": [{
+        "source_type": "requirement",
+        "storage_type": "file",
+        "source_path": "tests/fixtures/one_pass_real_style/source.md",
+        "snapshot_path": null,
+        "source_record_id": "REQ-STYLE-001",
+        "line_start": 4,
+        "line_end": 4,
+        "commit_sha": null,
+        "content_hash": null,
+        "excerpt": "由构建器重建",
+        "captured_at": "2026-07-24T10:00:00+08:00",
+        "captured_timezone": "Asia/Shanghai",
+        "evidence_status": "current"
+      }]
+    }
+  ],
+  "confirmation_points": [],
+  "risks": [],
+  "acceptance_criteria": [
+    {
+      "criterion_id": "AC-DRAFT-01",
+      "statement": "已完成数量的计算样式 font-weight 等于 600",
+      "fact_ids": ["F-DRAFT-01"],
+      "risk_ids": ["R-DRAFT-01"],
+      "evidence_references": []
+    },
+    {
+      "criterion_id": "AC-DRAFT-02",
+      "statement": "已完成数量完整显示且不覆盖相邻金额字段",
+      "fact_ids": ["F-DRAFT-02"],
+      "risk_ids": ["R-DRAFT-02"],
+      "evidence_references": []
+    }
+  ],
+  "regression_scope": ["核心回归", "关联回归"],
+  "matched_profiles": [],
+  "test_dimension_assessment": [
+    {"dimension": "功能测试", "status": "covered", "reason": "验证明确字重"},
+    {"dimension": "数据测试", "status": "not_applicable", "reason": "不涉及数据计算", "fact_ids": ["F-DRAFT-01"]},
+    {"dimension": "异常测试", "status": "not_applicable", "reason": "没有独立异常处理规则", "fact_ids": ["F-DRAFT-01"]},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "没有权限差异", "fact_ids": ["F-DRAFT-01"]},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "不涉及导出", "fact_ids": ["F-DRAFT-01"]},
+    {"dimension": "兼容性测试", "status": "not_applicable", "reason": "没有浏览器兼容规则", "fact_ids": ["F-DRAFT-01"]},
+    {"dimension": "回归测试", "status": "covered", "reason": "验证布局不受影响"},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "不涉及数据层", "fact_ids": ["F-DRAFT-01"]}
+  ],
+  "condition_matrix_applicability": {
+    "status": "not_required",
+    "reason": "只有一个样式规则，没有两个独立业务条件维度"
+  },
+  "condition_matrix_required": false,
+  "data_validation_required": "not_required",
+  "data_validation_reason": "纯展示样式变更",
+  "recommended_validation_method": "not_applicable",
+  "sql_generation_status": "not_required",
+  "validation_missing_information": []
+}

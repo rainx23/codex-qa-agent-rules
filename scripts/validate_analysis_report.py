@@ -12,7 +12,7 @@ from typing import Any
 
 from heading_utils import MarkdownSection, heading_key, parse_markdown_sections
 from qa_contracts import build_model_id_index, load_json
-from qa_validation import ValidationError, parse_traceability_records, validate_markdown_file
+from qa_validation import Outline, ValidationError, parse_traceability_records, validate_markdown_file
 
 
 MODE_REQUIREMENT = "requirement"
@@ -299,6 +299,7 @@ def validate(
     strict: bool = True,
     validation_status: str | None = None,
     require_dimension_assessment: bool = False,
+    xmind_outline: Outline | None = None,
 ) -> list[str]:
     text = path.read_text(encoding="utf-8-sig")
     _, bodies = _section_map(text)
@@ -382,7 +383,7 @@ def validate(
 
     if xmind_md is not None:
         try:
-            outline = validate_markdown_file(xmind_md)
+            outline = xmind_outline or validate_markdown_file(xmind_md)
             existing = {node.title for node in outline.tc_nodes}
             missing_tc = sorted(mapped_tc - existing)
             if missing_tc:

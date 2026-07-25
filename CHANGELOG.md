@@ -6,6 +6,30 @@
 
 ## [Unreleased]
 
+### Added
+
+- 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
+- 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
+- 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
+- 新增三类当前语义源模型模板、安全规范化器、真实 Evidence 绑定、UTF-8 分组诊断、追加式阻断审计和真实风格脱敏回归 Fixture。
+- 新增低冗余正式生成运行契约、Risk/TC/shared scope/XMind 入口集合预检、Bundle Evidence 快照和可移植性回归。
+
+### Changed
+
+- 首次源模型现在严格分离稳定业务入口、`environment_refs` 环境和正式条件字段；环境/场景后缀不再被接受为入口。
+- 六入口以上的无歧义公共集合统一使用既有 `shared_entry_scope`，包括只服务一个 TC 的范围，并保持 Markdown、XMind 和入口覆盖共同识别。
+- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次 blocked 后默认停止，显式受控重试要求源模型 Hash 发生变化。
+- 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
+- Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。
+- Requirement、Testcase 与 Artifact Skills 统一读取同一份源模型模板；无歧义旧字段由共享入口迁移，不可猜测 Risk 业务语义在正式写入前阻断。
+- 正式 audit 区分确定性规范化、源模型 Patch 和正式产物 Patch；CodeBuddy 日常生成不再重复加载 README、发布说明和完整生成 Schema。
+
+### Fixed
+
+- 修复确定性字段、条件覆盖定位、Risk Evidence、计数和表现层数据在生成后才暴露并依赖临时脚本修补的问题。
+- 修复 Evidence 占位 Hash/时间/行摘录、空入口分支、共享范围标题、模糊预期以及预检失败缺少可审计诊断的问题。
+- 修复 Risk 文本声称覆盖全部入口但 TC/XMind 实际缺失仍可通过，以及 passed Bundle 依赖外部 smoke-inputs 的问题。
+
 ## [2.17.0] - 2026-07-23
 
 ### Added

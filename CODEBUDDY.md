@@ -17,6 +17,8 @@
 5. 执行脚本时继续使用仓库根目录的 `scripts/`，不得在 `.codebuddy/` 下复制脚本、Schema 或正式规则。
 6. CodeBuddy 包装 Skill 与原始 Skill 冲突时，始终以根目录 `AGENTS.md`、`skills/` 和 `rules/` 为准。
 
+正式产物生成阶段只追加读取 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md`。首次源模型必须将稳定业务入口、`environment_refs` 环境和正式条件字段分开，六个及以上同规则入口直接使用现有 `shared_entry_scope`。不要重复读取根 README、测试 README、发布检查清单或完整生成 Schema；Schema 由正式脚本加载。首次 preflight blocked 后必须停止；不得修改源模型并自动再次调用。人工受控重试只能显式使用 builder 的 `--allow-retry --retry-reason`。
+
 ## CodeBuddy Skill
 
 CodeBuddy 原生 Skill 入口位于：
@@ -31,7 +33,9 @@ CodeBuddy 原生 Skill 入口位于：
 
 `rules/core/repository-documentation-rules.md`
 
-日常业务产物使用：
+日常测试用例生成只校验本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook，不生成 Manifest，不读取或更新 `testcases/index.md`，也不扫描历史 testcase。
+
+只有用户明确要求归档、登记历史产物或更新 Index 时，才使用：
 
 `python scripts/validate_task.py --manifest <current-manifest>`
 

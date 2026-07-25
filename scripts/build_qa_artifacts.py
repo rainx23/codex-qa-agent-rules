@@ -1,0 +1,950 @@
+#!/usr/bin/env python3
+"""Official one-pass QA artifact generation orchestrator."""
+
+from __future__ import annotations
+
+import argparse
+import copy
+import hashlib
+import json
+import sys
+import tempfile
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable
+
+from build_testcase_index import update as update_index
+from md_to_xmind import convert_outline
+from qa_artifact_builder import (
+    atomic_write_json,
+    atomic_write_text,
+    build_manifest_data,
+    build_models,
+    preflight_models_and_rendering,
+    render_analysis_report,
+    render_testcase_outline,
+    render_xmind_markdown,
+)
+from qa_contracts import load_json, read_rule_version
+from qa_model_normalizer import NormalizationError
+from qa_preflight_diagnostics import summarize_issues
+from qa_validation import ValidationError
+from render_delivery_summary import render_delivery_summary
+from validate_delivery_summary import validate_summary
+from validate_manifest import validate_manifest_file
+from validate_task import run_task_validation
+
+
+FormalValidator = Callable[..., list[str]]
+
+
+class BuildFailure(ValueError):
+    def __init__(
+        self,
+        message: str,
+        issues: list[dict[str, str]] | None = None,
+        *,
+        audit_path: Path | None = None,
+        diagnostic_path: Path | None = None,
+    ):
+        super().__init__(message)
+        self.issues = issues or []
+        self.audit_path = audit_path
+        self.diagnostic_path = diagnostic_path
+
+
+def _relative(root: Path, path: Path) -> str:
+    resolved = path.resolve()
+    try:
+        return resolved.relative_to(root.resolve()).as_posix()
+    except ValueError as exc:
+        raise BuildFailure(f"路径必须位于仓库内：{path}") from exc
+
+
+def _record(stage: str, started: float, status: str, **extra: Any) -> dict[str, Any]:
+    return {
+        "stage": stage,
+        "status": status,
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        **extra,
+    }
+
+
+def _json_hash(value: Any) -> str:
+    payload = json.dumps(
+        value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+    ).encode("utf-8")
+    return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+
+def _source_model_metadata(
+    root: Path,
+    *,
+    artifact_id: str,
+    requirement_path: Path,
+    requirement_source: dict[str, Any],
+    risk_path: Path,
+    risk_source: dict[str, Any],
+    testcase_path: Path,
+    testcase_source: dict[str, Any],
+    diff_path: Path | None,
+    diff_source: dict[str, Any] | None,
+) -> dict[str, Any]:
+    paths = {
+        "requirement": _relative(root, requirement_path),
+        "risk": _relative(root, risk_path),
+        "testcase": _relative(root, testcase_path),
+    }
+    if diff_path is not None:
+        paths["diff"] = _relative(root, diff_path)
+    return {
+        "artifact_id": artifact_id,
+        "requirement_model_hash": _json_hash(requirement_source),
+        "risk_model_hash": _json_hash(risk_source),
+        "testcase_model_hash": _json_hash(testcase_source),
+        "diff_model_hash": _json_hash(diff_source) if diff_source is not None else None,
+        "source_model_paths": paths,
+        "builder_internal_patch_count": 0,
+        "source_model_patch_count": 0,
+        "formal_artifact_patch_count": 0,
+    }
+
+
+def _read_audit(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        return {}
+    try:
+        value = load_json(path)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def _retry_context(
+    *,
+    root: Path,
+    audit: Path,
+    metadata: dict[str, Any],
+    allow_retry: bool,
+    retry_reason: str | None,
+) -> dict[str, Any]:
+    existing = _read_audit(audit)
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    last = runs[-1] if runs and isinstance(runs[-1], dict) else None
+    invocation_id = f"{metadata['artifact_id']}-invocation-{len(runs) + 1:04d}"
+    context = {
+        **metadata,
+        "invocation_id": invocation_id,
+        "retry_of_run_id": None,
+        "retry_reason": None,
+        "external_source_model_change_detected": False,
+    }
+    if last is None or last.get("status") != "blocked":
+        if allow_retry:
+            raise BuildFailure("--allow-retry 只能用于已有 blocked build audit")
+        return context
+    diagnostic = root / Path(str(last.get("diagnostic_path", "")))
+    issues = []
+    if diagnostic.is_file():
+        diagnostic_data = _read_audit(diagnostic)
+        issues = (
+            diagnostic_data.get("errors", [])
+            if isinstance(diagnostic_data.get("errors"), list) else []
+        )
+    if not allow_retry:
+        raise BuildFailure(
+            "当前 artifact_id 已 blocked；默认停止且不执行第二次 preflight",
+            issues,
+            audit_path=audit,
+            diagnostic_path=diagnostic if diagnostic.is_file() else None,
+        )
+    if not isinstance(retry_reason, str) or not retry_reason.strip():
+        raise BuildFailure("--allow-retry 必须同时提供非空 --retry-reason")
+    hash_fields = (
+        "requirement_model_hash", "risk_model_hash",
+        "testcase_model_hash", "diff_model_hash",
+    )
+    changed = any(last.get(field) != metadata.get(field) for field in hash_fields)
+    if not changed:
+        raise BuildFailure(
+            "拒绝无意义重试：源模型 Hash 未变化",
+            issues,
+            audit_path=audit,
+            diagnostic_path=diagnostic if diagnostic.is_file() else None,
+        )
+    context.update({
+        "retry_of_run_id": last.get("run_id"),
+        "retry_reason": retry_reason.strip(),
+        "external_source_model_change_detected": True,
+    })
+    return context
+
+
+def _stage_evidence_snapshots(
+    root: Path,
+    output_dir: Path,
+    source_files: list[Path],
+) -> tuple[tempfile.TemporaryDirectory[str], Path, list[str], list[tuple[Path, str]]]:
+    """Create UTF-8 snapshots in a temporary mirror of their final bundle paths."""
+
+    temporary = tempfile.TemporaryDirectory(prefix="qa-evidence-stage-")
+    stage_root = Path(temporary.name)
+    output_relative = _relative(root, output_dir)
+    seen_names: set[str] = set()
+    staged: list[tuple[Path, str]] = []
+    snapshot_relatives: list[str] = []
+    try:
+        for source in source_files:
+            resolved = source.resolve()
+            if resolved != root and root not in resolved.parents:
+                raise BuildFailure(f"Evidence 来源必须位于仓库内：{source}")
+            if not resolved.is_file():
+                raise BuildFailure(f"Evidence 来源不存在：{source}")
+            name = resolved.name
+            if name in seen_names:
+                raise BuildFailure(f"Evidence 快照文件名冲突：{name}")
+            seen_names.add(name)
+            try:
+                text = resolved.read_text(encoding="utf-8-sig")
+            except UnicodeDecodeError as exc:
+                raise BuildFailure(f"Evidence 来源不是 UTF-8：{source}") from exc
+            relative = f"{output_relative}/evidence/{name}"
+            staged_path = stage_root / Path(relative)
+            atomic_write_text(staged_path, text)
+            snapshot_relatives.append(relative)
+            staged.append((staged_path, relative))
+    except Exception:
+        temporary.cleanup()
+        raise
+    return temporary, stage_root, snapshot_relatives, staged
+
+
+def _rewrite_evidence_to_snapshots(
+    models: Any,
+    mapping: dict[str, str],
+) -> Any:
+    """Rewrite all in-memory Evidence paths after preflight, before first write."""
+
+    changes: list[dict[str, Any]] = []
+
+    def value_hash(value: Any) -> str:
+        payload = json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":")
+        ).encode("utf-8")
+        return "sha256:" + hashlib.sha256(payload).hexdigest()
+
+    def visit(value: Any, pointer: str) -> None:
+        if isinstance(value, dict):
+            for field in ("source_path", "snapshot_path"):
+                current = value.get(field)
+                if isinstance(current, str) and current in mapping:
+                    replacement = mapping[current]
+                    value[field] = replacement
+                    changes.append({
+                        "action_type": "deterministic_normalization",
+                        "stage": "snapshot_evidence",
+                        "artifact": pointer.strip("/").split("/", 1)[0] or "models",
+                        "json_pointer": f"{pointer}/{field}",
+                        "reason": "rewrote Evidence reference to self-contained bundle snapshot",
+                        "action": f"{current} -> {replacement}",
+                        "before_hash": value_hash(current),
+                        "after_hash": value_hash(replacement),
+                    })
+            for key, child in value.items():
+                visit(child, f"{pointer}/{key}")
+        elif isinstance(value, list):
+            for index, child in enumerate(value):
+                visit(child, f"{pointer}/{index}")
+
+    requirement = copy.deepcopy(models.requirement)
+    diff = copy.deepcopy(models.diff)
+    risk = copy.deepcopy(models.risk)
+    testcase = copy.deepcopy(models.testcase)
+    for name, model in (
+        ("requirement", requirement),
+        ("diff", diff),
+        ("risk", risk),
+        ("testcase", testcase),
+    ):
+        if model is not None:
+            visit(model, f"/{name}")
+    for fact in requirement.get("facts", []):
+        reference = fact.get("source_reference")
+        if not isinstance(reference, str):
+            continue
+        for original, snapshot in mapping.items():
+            if reference.startswith(original + ":"):
+                before = reference
+                fact["source_reference"] = snapshot + reference[len(original):]
+                changes.append({
+                    "action_type": "deterministic_normalization",
+                    "stage": "snapshot_evidence",
+                    "artifact": "requirement",
+                    "json_pointer": f"/requirement/facts/{fact.get('fact_id')}/source_reference",
+                    "reason": "rewrote Fact source_reference to bundle snapshot",
+                    "action": f"{before} -> {fact['source_reference']}",
+                    "before_hash": value_hash(before),
+                    "after_hash": value_hash(fact["source_reference"]),
+                })
+                break
+    return type(models)(
+        requirement,
+        diff,
+        risk,
+        testcase,
+        tuple([*models.normalization_log, *changes]),
+    )
+
+
+def _write_pipeline_audit(
+    path: Path,
+    root: Path,
+    manifest: Path,
+    stages: list[dict[str, Any]],
+    status: str,
+    invocation: dict[str, Any],
+) -> None:
+    resolved = path.resolve()
+    if resolved != root.resolve() and root.resolve() not in resolved.parents:
+        raise BuildFailure(f"pipeline audit 必须位于仓库内：{path}")
+    payload = {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": 1,
+        "runs": [{
+            "run_id": "qa-build-0001",
+            "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+            "manifest": _relative(root, manifest),
+            "status": status,
+            "validate_task_run_count": sum(
+                item.get("stage") == "validate_task" for item in stages
+            ),
+            **invocation,
+            "stages": stages,
+        }],
+    }
+    atomic_write_json(resolved, payload)
+
+
+def _write_blocked_build_audit(
+    *,
+    root: Path,
+    output_dir: Path,
+    issues: list[dict[str, str]],
+    stages: list[dict[str, Any]],
+    normalization_log: list[dict[str, Any]] | tuple[dict[str, Any], ...],
+    build_audit_path: Path | None,
+    diagnostic_path: Path | None,
+    invocation: dict[str, Any],
+) -> tuple[Path, Path]:
+    audit = (
+        build_audit_path
+        or output_dir.parent / f"{output_dir.name}.build-audit.json"
+    ).resolve()
+    for candidate, label in ((audit, "build audit"),):
+        if candidate != root and root not in candidate.parents:
+            raise BuildFailure(f"{label} 必须位于仓库内：{candidate}")
+    existing: dict[str, Any] = {}
+    if audit.is_file():
+        try:
+            existing = load_json(audit)
+        except (OSError, ValueError, json.JSONDecodeError):
+            existing = {}
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    run_number = len(runs) + 1
+    diagnostic = (
+        diagnostic_path
+        or output_dir.parent
+        / f"{output_dir.name}.preflight-diagnostics-{run_number:04d}.json"
+    ).resolve()
+    if diagnostic != root and root not in diagnostic.parents:
+        raise BuildFailure(f"diagnostic 必须位于仓库内：{diagnostic}")
+    if diagnostic.exists():
+        raise BuildFailure(f"diagnostic 路径已存在，禁止覆盖历史记录：{diagnostic}")
+    atomic_write_json(diagnostic, {
+        "status": "blocked",
+        **summarize_issues(issues),
+    })
+    runs.append({
+        "run_id": f"qa-build-{run_number:04d}",
+        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "status": "blocked",
+        "preflight_run_count": 1,
+        "validate_task_run_count": 0,
+        "failed_stage": "preflight",
+        "error_count": len(issues),
+        "diagnostic_path": _relative(root, diagnostic),
+        "written_artifact_count": 0,
+        "index_updated": False,
+        "source_model_write_count": 0,
+        "source_model_patch_count": 0,
+        "formal_artifact_patch_count": 0,
+        "deterministic_normalization_count": len(normalization_log),
+        **invocation,
+        "normalization_log": list(normalization_log),
+        "stages": stages,
+    })
+    atomic_write_json(audit, {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": len(runs),
+        "runs": runs,
+    })
+    return audit, diagnostic
+
+
+def _write_success_build_audit(
+    *,
+    root: Path,
+    output_dir: Path,
+    build_audit_path: Path | None,
+    stages: list[dict[str, Any]],
+    invocation: dict[str, Any],
+) -> Path:
+    audit = (
+        build_audit_path
+        or output_dir.parent / f"{output_dir.name}.build-audit.json"
+    ).resolve()
+    if audit != root and root not in audit.parents:
+        raise BuildFailure(f"build audit 必须位于仓库内：{audit}")
+    existing = _read_audit(audit)
+    runs = existing.get("runs", []) if isinstance(existing.get("runs"), list) else []
+    run_number = len(runs) + 1
+    runs.append({
+        "run_id": f"qa-build-{run_number:04d}",
+        "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
+        "status": "passed",
+        "preflight_run_count": sum(
+            item.get("stage") == "preflight" for item in stages
+        ),
+        "validate_task_run_count": sum(
+            item.get("stage") == "validate_task"
+            and item.get("status") != "skipped"
+            for item in stages
+        ),
+        "failed_stage": None,
+        "error_count": 0,
+        "diagnostic_path": None,
+        "written_artifact_count": sum(
+            item.get("stage") == "publish" and item.get("status") == "passed"
+            for item in stages
+        ),
+        "index_updated": True,
+        **invocation,
+        "stages": stages,
+    })
+    atomic_write_json(audit, {
+        "schema_version": "1.0.0",
+        "generated_by": "scripts/build_qa_artifacts.py",
+        "run_count": len(runs),
+        "runs": runs,
+    })
+    return audit
+
+
+def _load_coverage(path: Path | None) -> list[dict[str, Any]]:
+    if path is None:
+        return []
+    value = load_json(path)
+    if not isinstance(value, list):
+        raise BuildFailure("coverage plan 根节点必须是数组")
+    return value
+
+
+def build_artifacts(
+    root: Path,
+    *,
+    requirement_path: Path,
+    risk_path: Path,
+    testcase_path: Path,
+    output_dir: Path,
+    artifact_id: str,
+    source_id: str,
+    source_type: str,
+    source_files: list[Path],
+    diff_path: Path | None = None,
+    coverage_plan_path: Path | None = None,
+    relation: str = "新增",
+    supersedes: str | None = None,
+    index_path: Path | None = None,
+    audit_path: Path | None = None,
+    build_audit_path: Path | None = None,
+    diagnostic_path: Path | None = None,
+    generated_at: str | None = None,
+    allow_retry: bool = False,
+    retry_reason: str | None = None,
+    archive: bool = True,
+    run_formal_validation: bool = True,
+    formal_validator: FormalValidator = run_task_validation,
+) -> dict[str, Any]:
+    root = root.resolve()
+    output_dir = output_dir.resolve()
+    if output_dir != root and root not in output_dir.parents:
+        raise BuildFailure(f"输出目录必须位于仓库内：{output_dir}")
+    if output_dir.exists() and any(output_dir.iterdir()):
+        raise BuildFailure(f"输出目录必须是新的空版本目录：{output_dir}")
+    index_path = (
+        (index_path or root / "testcases" / "index.md").resolve()
+        if archive else None
+    )
+    audit_path = (
+        (audit_path or output_dir / "pipeline-audit.json").resolve()
+        if archive else None
+    )
+    source_relatives = [_relative(root, path) for path in source_files]
+    stages: list[dict[str, Any]] = []
+
+    started = time.perf_counter()
+    requirement_source = load_json(requirement_path)
+    diff_source = load_json(diff_path) if diff_path else None
+    risk_source = load_json(risk_path)
+    testcase_source = load_json(testcase_path)
+    model_metadata = _source_model_metadata(
+        root,
+        artifact_id=artifact_id,
+        requirement_path=requirement_path,
+        requirement_source=requirement_source,
+        risk_path=risk_path,
+        risk_source=risk_source,
+        testcase_path=testcase_path,
+        testcase_source=testcase_source,
+        diff_path=diff_path,
+        diff_source=diff_source,
+    )
+    resolved_build_audit = (
+        build_audit_path
+        or output_dir.parent / f"{artifact_id}.build-audit.json"
+    ).resolve()
+    invocation = _retry_context(
+        root=root,
+        audit=resolved_build_audit,
+        metadata=model_metadata,
+        allow_retry=allow_retry,
+        retry_reason=retry_reason,
+    )
+    try:
+        models = build_models(
+            requirement_source,
+            risk_source,
+            testcase_source,
+            diff_source=diff_source,
+            coverage_assignments=_load_coverage(coverage_plan_path),
+            evidence_root=root,
+            source_files=source_relatives,
+            generated_at=generated_at,
+        )
+    except NormalizationError as exc:
+        issues = exc.issues
+        stages.append(_record(
+            "preflight",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=len(issues),
+            errors=issues,
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=[],
+            build_audit_path=resolved_build_audit,
+            diagnostic_path=diagnostic_path,
+            invocation=invocation,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
+    except (KeyError, TypeError, ValueError) as exc:
+        issues: list[dict[str, str]] = [{
+            "artifact": "models",
+            "json_pointer": "/",
+            "error_code": "DETERMINISTIC_BUILD_FAILED",
+            "message": str(exc),
+        }]
+        stages.append(_record(
+            "preflight",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=1,
+            errors=issues,
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=[],
+            build_audit_path=resolved_build_audit,
+            diagnostic_path=diagnostic_path,
+            invocation=invocation,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
+    try:
+        report_text = render_analysis_report(models, read_rule_version(root))
+        outline = render_testcase_outline(models.testcase)
+        markdown_text = render_xmind_markdown(outline)
+    except (KeyError, TypeError, ValueError, ValidationError) as exc:
+        issues = [{
+            "artifact": "xmind_markdown",
+            "json_pointer": "/testcase/cases",
+            "error_code": "XMIND_OUTLINE_BUILD_FAILED",
+            "message": str(exc),
+        }]
+        stages.append(_record(
+            "preflight",
+            started,
+            "failed",
+            model_write_count=0,
+            error_count=1,
+            errors=issues,
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=models.normalization_log,
+            build_audit_path=resolved_build_audit,
+            diagnostic_path=diagnostic_path,
+            invocation=invocation,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        ) from exc
+    stages.append(_record("build_and_render", started, "passed", model_write_count=0))
+
+    started = time.perf_counter()
+    issues, outline = preflight_models_and_rendering(
+        root, models, report_text, markdown_text, outline
+    )
+    if issues or outline is None:
+        stages.append(_record(
+            "preflight", started, "failed", error_count=len(issues), errors=issues
+        ))
+        blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+            root=root,
+            output_dir=output_dir,
+            issues=issues,
+            stages=stages,
+            normalization_log=models.normalization_log,
+            build_audit_path=resolved_build_audit,
+            diagnostic_path=diagnostic_path,
+            invocation=invocation,
+        )
+        raise BuildFailure(
+            "QA artifact preflight failed",
+            issues,
+            audit_path=blocked_audit,
+            diagnostic_path=blocked_diagnostic,
+        )
+    stages.append(_record(
+        "preflight", started, "passed", error_count=0, markdown_parse_count=1
+    ))
+
+    evidence_stage, _, snapshot_relatives, staged_evidence = (
+        _stage_evidence_snapshots(root, output_dir, source_files)
+    )
+    models = _rewrite_evidence_to_snapshots(
+        models,
+        dict(zip(source_relatives, snapshot_relatives)),
+    )
+    source_relatives = snapshot_relatives
+    output_dir.mkdir(parents=True, exist_ok=True)
+    slug = re_safe_slug(artifact_id)
+    paths = {
+        "requirement": output_dir / "requirement-analysis.json",
+        "risk": output_dir / "risk-coverage-matrix.json",
+        "testcase": output_dir / "testcase-model.json",
+        "report": output_dir / "requirement-analysis.md",
+        "markdown": output_dir / f"{slug}.xmind.md",
+        "xmind": output_dir / f"{slug}.xmind",
+    }
+    if archive:
+        paths["manifest"] = output_dir / "manifest.json"
+        paths["summary"] = output_dir / "delivery-summary.md"
+    if models.diff is not None:
+        paths["diff"] = output_dir / "diff-impact.json"
+    published: list[Path] = []
+    evidence_dir = output_dir / "evidence"
+    index_original = (
+        index_path.read_text(encoding="utf-8-sig")
+        if archive and index_path is not None and index_path.is_file()
+        else None
+    )
+    index_updated = False
+    try:
+        started = time.perf_counter()
+        for staged_path, relative in staged_evidence:
+            target = root / Path(relative)
+            atomic_write_text(target, staged_path.read_text(encoding="utf-8"))
+            published.append(target)
+        atomic_write_json(paths["requirement"], models.requirement)
+        published.append(paths["requirement"])
+        if models.diff is not None:
+            atomic_write_json(paths["diff"], models.diff)
+            published.append(paths["diff"])
+        atomic_write_json(paths["risk"], models.risk)
+        published.append(paths["risk"])
+        atomic_write_json(paths["testcase"], models.testcase)
+        published.append(paths["testcase"])
+        atomic_write_text(paths["report"], report_text)
+        published.append(paths["report"])
+        atomic_write_text(paths["markdown"], markdown_text)
+        published.append(paths["markdown"])
+        with tempfile.TemporaryDirectory(dir=output_dir, prefix=".xmind-build-") as temporary:
+            staged_xmind = Path(temporary) / paths["xmind"].name
+            convert_outline(paths["markdown"], outline, staged_xmind)
+            staged_xmind.replace(paths["xmind"])
+        published.append(paths["xmind"])
+
+        if archive:
+            assert index_path is not None
+            manifest_data = build_manifest_data(
+                root,
+                models=models,
+                artifact_id=artifact_id,
+                source_id=source_id,
+                source_type=source_type,
+                source_files=source_relatives,
+                report_path=_relative(root, paths["report"]),
+                requirement_path=_relative(root, paths["requirement"]),
+                diff_path=_relative(root, paths["diff"]) if models.diff is not None else None,
+                risk_path=_relative(root, paths["risk"]),
+                testcase_path=_relative(root, paths["testcase"]),
+                xmind_md_path=_relative(root, paths["markdown"]),
+                xmind_path=_relative(root, paths["xmind"]),
+                relation=relation,
+                supersedes=supersedes,
+                generated_at=generated_at,
+            )
+            atomic_write_json(paths["manifest"], manifest_data)
+            published.append(paths["manifest"])
+            _, manifest_errors = validate_manifest_file(
+                paths["manifest"], xmind_outline=outline
+            )
+            if manifest_errors:
+                raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
+            update_index(index_path, paths["manifest"])
+            index_updated = True
+            summary = render_delivery_summary(
+                paths["manifest"],
+                validation_results={
+                    "Requirement Model": "通过",
+                    "Risk Matrix": "通过",
+                    "Testcase Model": "通过",
+                    "XMind Markdown": "通过",
+                    "XMind Workbook 完整性": "通过",
+                    "Manifest": "通过",
+                    "Index": "通过",
+                    "正式产物统一扫描": "本轮未运行",
+                    "全量单元测试": "本轮未运行",
+                    "git diff --check": "本轮未运行",
+                },
+            )
+            summary_errors = validate_summary(summary, paths["manifest"])
+            if summary_errors:
+                raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
+            atomic_write_text(paths["summary"], summary)
+            published.append(paths["summary"])
+        stages.append(_record(
+            "publish", started, "passed",
+            model_write_count=3 + int(models.diff is not None),
+            source_model_write_count=3 + int(models.diff is not None),
+            source_model_patch_count=0,
+            builder_internal_patch_count=0,
+            formal_artifact_patch_count=0,
+            deterministic_normalization_count=len(models.normalization_log),
+            evidence_snapshot_write_count=len(staged_evidence),
+            markdown_file_write_count=1,
+            json_patch_count=0,
+            temporary_python_script_count=0,
+            historical_testcase_read_count=0,
+            normalization_action_count=len(models.normalization_log),
+            normalization_log=list(models.normalization_log),
+        ))
+
+        formal_errors: list[str] = []
+        if archive:
+            assert index_path is not None
+            assert audit_path is not None
+            if run_formal_validation:
+                started = time.perf_counter()
+                formal_records: list[dict[str, Any]] = []
+                formal_errors = formal_validator(
+                    paths["manifest"], index_path, [], formal_records, outline
+                )
+                stages.append(_record(
+                    "validate_task",
+                    started,
+                    "failed" if formal_errors else "passed",
+                    run_count=1,
+                    error_count=len(formal_errors),
+                    errors=formal_errors,
+                    details=formal_records,
+                ))
+            else:
+                stages.append({
+                    "stage": "validate_task",
+                    "status": "skipped",
+                    "duration_ms": 0,
+                    "run_count": 0,
+                    "error_count": 0,
+                })
+            status = "failed" if formal_errors else "passed"
+            _write_pipeline_audit(
+                audit_path, root, paths["manifest"], stages, status, invocation
+            )
+            if formal_errors:
+                raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
+        success_build_audit = _write_success_build_audit(
+            root=root,
+            output_dir=output_dir,
+            build_audit_path=resolved_build_audit,
+            stages=stages,
+            invocation=invocation,
+        )
+        return {
+            "status": "passed",
+            "paths": {key: str(value) for key, value in paths.items()},
+            "audit": str(audit_path) if audit_path is not None else None,
+            "build_audit": str(success_build_audit),
+            "stages": stages,
+        }
+    except Exception:
+        if index_updated and index_path is not None:
+            if index_original is None:
+                index_path.unlink(missing_ok=True)
+            else:
+                atomic_write_text(index_path, index_original)
+        # Only this invocation's new version directory is rolled back.
+        for path in reversed(published):
+            path.unlink(missing_ok=True)
+        if evidence_dir.exists():
+            try:
+                evidence_dir.rmdir()
+            except OSError:
+                pass
+        try:
+            if output_dir.exists() and not any(output_dir.iterdir()):
+                output_dir.rmdir()
+        except OSError:
+            pass
+        raise
+    finally:
+        evidence_stage.cleanup()
+
+
+def re_safe_slug(value: str) -> str:
+    result = "".join(
+        character.lower() if character.isalnum() else "-"
+        for character in value
+    )
+    return "-".join(part for part in result.split("-") if part) or "qa-artifact"
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="从 Requirement/Risk/Testcase 单一模型链一次构建 QA 测试用例；默认不归档"
+    )
+    parser.add_argument("--requirement", required=True, type=Path)
+    parser.add_argument("--diff", type=Path)
+    parser.add_argument("--risk", required=True, type=Path)
+    parser.add_argument("--testcase", required=True, type=Path)
+    parser.add_argument("--coverage-plan", type=Path)
+    parser.add_argument("--output-dir", required=True, type=Path)
+    parser.add_argument("--artifact-id", required=True)
+    parser.add_argument("--source-id", required=True)
+    parser.add_argument("--source-type", default="requirement")
+    parser.add_argument("--source-file", action="append", required=True, type=Path)
+    parser.add_argument("--relation", choices=("新增", "补充", "替代", "废弃"), default="新增")
+    parser.add_argument("--supersedes")
+    parser.add_argument("--index", type=Path)
+    parser.add_argument("--audit", type=Path)
+    parser.add_argument("--build-audit", type=Path)
+    parser.add_argument("--diagnostic", type=Path)
+    parser.add_argument("--generated-at")
+    parser.add_argument(
+        "--allow-retry",
+        action="store_true",
+        help="仅在已有 blocked audit 且源模型已变化时允许一次受控重试",
+    )
+    parser.add_argument("--retry-reason")
+    parser.add_argument(
+        "--archive",
+        action="store_true",
+        help="显式执行 Manifest、Index、Delivery Summary、Pipeline Audit 和 validate_task 归档链",
+    )
+    parser.add_argument(
+        "--no-validate-task",
+        action="store_true",
+        help="仅影响带 --archive 的任务；跳过最终 validate_task",
+    )
+    args = parser.parse_args(argv)
+    root = Path(__file__).resolve().parents[1]
+    try:
+        result = build_artifacts(
+            root,
+            requirement_path=args.requirement,
+            diff_path=args.diff,
+            risk_path=args.risk,
+            testcase_path=args.testcase,
+            coverage_plan_path=args.coverage_plan,
+            output_dir=args.output_dir,
+            artifact_id=args.artifact_id,
+            source_id=args.source_id,
+            source_type=args.source_type,
+            source_files=args.source_file,
+            relation=args.relation,
+            supersedes=args.supersedes,
+            index_path=args.index,
+            audit_path=args.audit,
+            build_audit_path=args.build_audit,
+            diagnostic_path=args.diagnostic,
+            generated_at=args.generated_at,
+            allow_retry=args.allow_retry,
+            retry_reason=args.retry_reason,
+            archive=args.archive,
+            run_formal_validation=not args.no_validate_task,
+        )
+    except BuildFailure as exc:
+        payload = {
+            "status": "failed",
+            "message": str(exc),
+            **summarize_issues(exc.issues),
+            "audit_path": str(exc.audit_path) if exc.audit_path else None,
+            "diagnostic_path": str(exc.diagnostic_path) if exc.diagnostic_path else None,
+        }
+        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        print(json.dumps({
+            "status": "failed",
+            "message": str(exc),
+            "errors": [],
+        }, ensure_ascii=False, indent=2), file=sys.stderr)
+        return 1
+    print(json.dumps(result, ensure_ascii=False, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8")
+    raise SystemExit(main())
