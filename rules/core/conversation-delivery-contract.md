@@ -5,8 +5,8 @@
 ## 通用门禁
 
 - 最终回复不得只写“已完成”“已生成”“校验通过”“产物见目录”或其他无法定位文件的模糊结论。
-- 文件、状态、数量、版本关系和 Confirmation 必须由 Manifest、Requirement Analysis Model、Risk Coverage Matrix 和 Testcase Model 确定性读取；不得从自然语言报告或 XMind 文本猜测、重算或补写。
-- 所有路径必须来自 Manifest，统一显示仓库相对 `/` 路径。路径为 null、不存在、为绝对路径或越界时不得虚构替代路径。
+- 普通测试用例任务的状态、数量和 Confirmation 从 Requirement Analysis Model、Risk Coverage Matrix 和 Testcase Model 确定性读取；Markdown 和 Workbook 路径使用本次真实生成路径，不得猜测或补写。
+- 只有显式归档任务的版本关系、Manifest、Index 和归档路径从 Manifest 读取。普通测试用例任务不要求 Manifest。
 - `validation_status` 描述测试设计产物，`sql_status` 描述 SQL 生命周期，必须分开显示。`passed + sql_status=blocked` 是合法组合，不能改写为测试设计 pending 或失败。
 - pending 的草稿不得描述成正式用例；failed 不得描述成完整交付；passed 必须标明主要可用文件。
 - 只有实际运行过的校验才能写“通过”。未运行时明确写“未执行”“本轮未运行”或“不适用”。
@@ -43,22 +43,22 @@
 
 ## 最终摘要固定结构
 
-需求分析或完整用例任务结束时，使用 `scripts/render_delivery_summary.py --manifest <manifest.json> --check` 生成稳定 Markdown。不得自由删减固定章节：
+普通需求分析或测试用例任务结束时，使用简短固定结构：
 
-1. `处理结果`：需求、风险、用例、`validation_status`、`sql_status`、版本关系、正式 XMind 和真实页面/接口/SQL 执行状态。
-2. `待确认点`：blocking、nonblocking、suggested 分组；无记录也逐组写“无”。每项显示状态、影响和当前处理；resolved 标“已解决”，skipped 必须显示跳过原因；同时显示各组待确认数、已解决数和已跳过数。
-3. `主要交付文件`：优先显示用户直接使用的文件。passed 首项为正式 `.xmind`，其后是 `.xmind.md` 和 `requirement-analysis.md`；pending 使用准确的草稿名称；requirement-only 不显示不存在的用例文件。
-4. `追踪和校验文件`：Requirement Model、Risk Matrix、Testcase Model、Manifest 和 Index，各自显示仓库相对路径、固定类型用途与状态。
-5. `用例摘要`：完整用例任务显示 TC、P0 TC、P0 Risk、Risk、入口分支、条件组合、行为覆盖、blocked、excluded、uncovered、relation 和 supersedes。数量只从结构化模型和 Manifest 读取；`entry_branches` 不得当作 TC，`covered_by_tc_ids` 不得当作行为覆盖。
-6. `测试维度覆盖`：从 Requirement Model 的 `test_dimension_assessment` 固定展示八类状态；covered 的 TC 数按主维度与辅助维度集合计算，同一 TC 不重复计数，未生成 TC 的维度仍展示处置原因。
-7. `校验结果`：Requirement Model、Risk Matrix、Testcase Model、XMind Markdown、Workbook 完整树、Manifest、Index、正式产物统一扫描、全量单元测试和 `git diff --check` 的真实执行状态。
-8. `未执行事项`：明确未连接的页面、接口、SQL、自动化和 Git 操作，防止把产物校验误解为业务功能执行通过。
+1. `处理结果`：说明 Requirement、Risk、Testcase、Markdown 和 XMind 是否完成。
+2. `待确认点`：显示仍未解决的 blocking、nonblocking 和 suggested；无记录时明确写“无”。
+3. `主要交付文件`：优先显示 `.xmind`、`.xmind.md` 和必要的需求分析报告或结构化模型路径。
+4. `用例摘要`：显示 TC 数量、P0 TC 数量、P0 Risk 数量、入口覆盖和关键风险。
+5. `校验结果`：显示本次模型、Markdown 和 Workbook 的真实校验状态。
+6. `未执行事项`：明确页面、接口、SQL 和自动化未被真实执行。
+
+普通测试用例任务不得因为未生成 Manifest 或未登记 Index 而显示失败。只有显式归档任务才使用 `scripts/render_delivery_summary.py --manifest <manifest.json> --check` 输出完整归档摘要。
 
 ## 三种状态
 
 ### passed
 
-必须列出正式 XMind、XMind Markdown、报告、结构化模型、Manifest、Index、Confirmation Summary、用例摘要、校验结果和未执行事项。不得引用 draft 路径。
+普通测试用例任务必须列出 XMind、XMind Markdown、必要的报告与结构化模型、Confirmation Summary、用例摘要、当前质量校验结果和未执行事项。只有显式归档任务才列出 Manifest 和 Index。不得引用 draft 路径。
 
 ### pending
 
@@ -71,6 +71,8 @@
 必须列出 `failure_reason`、失败校验、仍可用文件和不可置信文件；不得写“校验通过”或建议直接使用失败的 Workbook。
 
 ## 固定文件类型与用途
+
+Manifest 和 `testcases/index.md` 仅适用于显式归档任务，不属于普通测试用例生成的必需文件。
 
 | Manifest 字段或文件 | 类型 | 用途 |
 | --- | --- | --- |
@@ -89,6 +91,6 @@
 
 - `scripts/render_delivery_summary.py` 默认输出中文 Markdown 到 stdout，可选 `--output <path>`；不得调用 LLM、输出 ANSI 控制字符或维护另一份业务计数。
 - `scripts/validate_delivery_summary.py --manifest <manifest> --summary <summary.md>` 校验章节、顺序、状态禁语、路径、计数和 Confirmation Summary；渲染器的 `--check` 使用同一校验入口。
-- Manifest 与 Requirement Model 的 Confirmation 数、Manifest 与 Risk/Testcase 模型的 P0/TC/分支数不一致时，必须失败，不得生成成功摘要。
+模型校验职责分离：`validate_schemas.py` 只用于规则发布和 CI；普通测试用例生成只校验本次 Requirement/Diff Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和 Workbook。只有用户明确要求归档、登记历史产物或更新 Index 时，才运行一次 `validate_task.py`，由 Manifest 复验归档链。
 - 当前路径不存在时必须失败或明确标“未生成/不适用/被阻塞”，不得补写一个看似合理的路径。
 - 默认正式任务结束后不执行知识检索或候选提取。只有正式模型校验通过且存在明显可复用 confirmed/resolved 规则时，才可在最终回复末尾提示一次“本次发现 N 条可能可复用的已确认规则”，列出最多必要的简短规则摘要并询问“是否提取为知识候选？”。提示不得展示 JSON/Evidence，也不得执行 search、compare、extract 或 persist；只有该提示仍 pending 时，用户回复“提取/提取这些”才触发候选提取。

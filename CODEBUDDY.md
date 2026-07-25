@@ -33,7 +33,9 @@ CodeBuddy 原生 Skill 入口位于：
 
 `rules/core/repository-documentation-rules.md`
 
-日常业务产物使用：
+日常测试用例生成只校验本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook，不生成 Manifest，不读取或更新 `testcases/index.md`，也不扫描历史 testcase。
+
+只有用户明确要求归档、登记历史产物或更新 Index 时，才使用：
 
 `python scripts/validate_task.py --manifest <current-manifest>`
 

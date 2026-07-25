@@ -474,6 +474,7 @@ def build_artifacts(
     generated_at: str | None = None,
     allow_retry: bool = False,
     retry_reason: str | None = None,
+    archive: bool = True,
     run_formal_validation: bool = True,
     formal_validator: FormalValidator = run_task_validation,
 ) -> dict[str, Any]:
@@ -483,8 +484,14 @@ def build_artifacts(
         raise BuildFailure(f"输出目录必须位于仓库内：{output_dir}")
     if output_dir.exists() and any(output_dir.iterdir()):
         raise BuildFailure(f"输出目录必须是新的空版本目录：{output_dir}")
-    index_path = (index_path or root / "testcases" / "index.md").resolve()
-    audit_path = (audit_path or output_dir / "pipeline-audit.json").resolve()
+    index_path = (
+        (index_path or root / "testcases" / "index.md").resolve()
+        if archive else None
+    )
+    audit_path = (
+        (audit_path or output_dir / "pipeline-audit.json").resolve()
+        if archive else None
+    )
     source_relatives = [_relative(root, path) for path in source_files]
     stages: list[dict[str, Any]] = []
 
@@ -666,15 +673,18 @@ def build_artifacts(
         "report": output_dir / "requirement-analysis.md",
         "markdown": output_dir / f"{slug}.xmind.md",
         "xmind": output_dir / f"{slug}.xmind",
-        "manifest": output_dir / "manifest.json",
-        "summary": output_dir / "delivery-summary.md",
     }
+    if archive:
+        paths["manifest"] = output_dir / "manifest.json"
+        paths["summary"] = output_dir / "delivery-summary.md"
     if models.diff is not None:
         paths["diff"] = output_dir / "diff-impact.json"
     published: list[Path] = []
     evidence_dir = output_dir / "evidence"
     index_original = (
-        index_path.read_text(encoding="utf-8-sig") if index_path.is_file() else None
+        index_path.read_text(encoding="utf-8-sig")
+        if archive and index_path is not None and index_path.is_file()
+        else None
     )
     index_updated = False
     try:
@@ -702,53 +712,55 @@ def build_artifacts(
             staged_xmind.replace(paths["xmind"])
         published.append(paths["xmind"])
 
-        manifest_data = build_manifest_data(
-            root,
-            models=models,
-            artifact_id=artifact_id,
-            source_id=source_id,
-            source_type=source_type,
-            source_files=source_relatives,
-            report_path=_relative(root, paths["report"]),
-            requirement_path=_relative(root, paths["requirement"]),
-            diff_path=_relative(root, paths["diff"]) if models.diff is not None else None,
-            risk_path=_relative(root, paths["risk"]),
-            testcase_path=_relative(root, paths["testcase"]),
-            xmind_md_path=_relative(root, paths["markdown"]),
-            xmind_path=_relative(root, paths["xmind"]),
-            relation=relation,
-            supersedes=supersedes,
-            generated_at=generated_at,
-        )
-        atomic_write_json(paths["manifest"], manifest_data)
-        published.append(paths["manifest"])
-        _, manifest_errors = validate_manifest_file(
-            paths["manifest"], xmind_outline=outline
-        )
-        if manifest_errors:
-            raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
-        update_index(index_path, paths["manifest"])
-        index_updated = True
-        summary = render_delivery_summary(
-            paths["manifest"],
-            validation_results={
-                "Requirement Model": "通过",
-                "Risk Matrix": "通过",
-                "Testcase Model": "通过",
-                "XMind Markdown": "通过",
-                "XMind Workbook 完整性": "通过",
-                "Manifest": "通过",
-                "Index": "通过",
-                "正式产物统一扫描": "本轮未运行",
-                "全量单元测试": "本轮未运行",
-                "git diff --check": "本轮未运行",
-            },
-        )
-        summary_errors = validate_summary(summary, paths["manifest"])
-        if summary_errors:
-            raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
-        atomic_write_text(paths["summary"], summary)
-        published.append(paths["summary"])
+        if archive:
+            assert index_path is not None
+            manifest_data = build_manifest_data(
+                root,
+                models=models,
+                artifact_id=artifact_id,
+                source_id=source_id,
+                source_type=source_type,
+                source_files=source_relatives,
+                report_path=_relative(root, paths["report"]),
+                requirement_path=_relative(root, paths["requirement"]),
+                diff_path=_relative(root, paths["diff"]) if models.diff is not None else None,
+                risk_path=_relative(root, paths["risk"]),
+                testcase_path=_relative(root, paths["testcase"]),
+                xmind_md_path=_relative(root, paths["markdown"]),
+                xmind_path=_relative(root, paths["xmind"]),
+                relation=relation,
+                supersedes=supersedes,
+                generated_at=generated_at,
+            )
+            atomic_write_json(paths["manifest"], manifest_data)
+            published.append(paths["manifest"])
+            _, manifest_errors = validate_manifest_file(
+                paths["manifest"], xmind_outline=outline
+            )
+            if manifest_errors:
+                raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
+            update_index(index_path, paths["manifest"])
+            index_updated = True
+            summary = render_delivery_summary(
+                paths["manifest"],
+                validation_results={
+                    "Requirement Model": "通过",
+                    "Risk Matrix": "通过",
+                    "Testcase Model": "通过",
+                    "XMind Markdown": "通过",
+                    "XMind Workbook 完整性": "通过",
+                    "Manifest": "通过",
+                    "Index": "通过",
+                    "正式产物统一扫描": "本轮未运行",
+                    "全量单元测试": "本轮未运行",
+                    "git diff --check": "本轮未运行",
+                },
+            )
+            summary_errors = validate_summary(summary, paths["manifest"])
+            if summary_errors:
+                raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
+            atomic_write_text(paths["summary"], summary)
+            published.append(paths["summary"])
         stages.append(_record(
             "publish", started, "passed",
             model_write_count=3 + int(models.diff is not None),
@@ -767,35 +779,38 @@ def build_artifacts(
         ))
 
         formal_errors: list[str] = []
-        if run_formal_validation:
-            started = time.perf_counter()
-            formal_records: list[dict[str, Any]] = []
-            formal_errors = formal_validator(
-                paths["manifest"], index_path, [], formal_records, outline
+        if archive:
+            assert index_path is not None
+            assert audit_path is not None
+            if run_formal_validation:
+                started = time.perf_counter()
+                formal_records: list[dict[str, Any]] = []
+                formal_errors = formal_validator(
+                    paths["manifest"], index_path, [], formal_records, outline
+                )
+                stages.append(_record(
+                    "validate_task",
+                    started,
+                    "failed" if formal_errors else "passed",
+                    run_count=1,
+                    error_count=len(formal_errors),
+                    errors=formal_errors,
+                    details=formal_records,
+                ))
+            else:
+                stages.append({
+                    "stage": "validate_task",
+                    "status": "skipped",
+                    "duration_ms": 0,
+                    "run_count": 0,
+                    "error_count": 0,
+                })
+            status = "failed" if formal_errors else "passed"
+            _write_pipeline_audit(
+                audit_path, root, paths["manifest"], stages, status, invocation
             )
-            stages.append(_record(
-                "validate_task",
-                started,
-                "failed" if formal_errors else "passed",
-                run_count=1,
-                error_count=len(formal_errors),
-                errors=formal_errors,
-                details=formal_records,
-            ))
-        else:
-            stages.append({
-                "stage": "validate_task",
-                "status": "skipped",
-                "duration_ms": 0,
-                "run_count": 0,
-                "error_count": 0,
-            })
-        status = "failed" if formal_errors else "passed"
-        _write_pipeline_audit(
-            audit_path, root, paths["manifest"], stages, status, invocation
-        )
-        if formal_errors:
-            raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
+            if formal_errors:
+                raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
         success_build_audit = _write_success_build_audit(
             root=root,
             output_dir=output_dir,
@@ -806,12 +821,12 @@ def build_artifacts(
         return {
             "status": "passed",
             "paths": {key: str(value) for key, value in paths.items()},
-            "audit": str(audit_path),
+            "audit": str(audit_path) if audit_path is not None else None,
             "build_audit": str(success_build_audit),
             "stages": stages,
         }
     except Exception:
-        if index_updated:
+        if index_updated and index_path is not None:
             if index_original is None:
                 index_path.unlink(missing_ok=True)
             else:
@@ -844,7 +859,7 @@ def re_safe_slug(value: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="从 Requirement/Risk/Testcase 单一模型链一次构建正式 QA 产物"
+        description="从 Requirement/Risk/Testcase 单一模型链一次构建 QA 测试用例；默认不归档"
     )
     parser.add_argument("--requirement", required=True, type=Path)
     parser.add_argument("--diff", type=Path)
@@ -869,7 +884,16 @@ def main(argv: list[str] | None = None) -> int:
         help="仅在已有 blocked audit 且源模型已变化时允许一次受控重试",
     )
     parser.add_argument("--retry-reason")
-    parser.add_argument("--no-validate-task", action="store_true")
+    parser.add_argument(
+        "--archive",
+        action="store_true",
+        help="显式执行 Manifest、Index、Delivery Summary、Pipeline Audit 和 validate_task 归档链",
+    )
+    parser.add_argument(
+        "--no-validate-task",
+        action="store_true",
+        help="仅影响带 --archive 的任务；跳过最终 validate_task",
+    )
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     try:
@@ -894,6 +918,7 @@ def main(argv: list[str] | None = None) -> int:
             generated_at=args.generated_at,
             allow_retry=args.allow_retry,
             retry_reason=args.retry_reason,
+            archive=args.archive,
             run_formal_validation=not args.no_validate_task,
         )
     except BuildFailure as exc:

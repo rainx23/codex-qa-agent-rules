@@ -5,7 +5,7 @@
 - 用户要求修改仓库结构、规则、Skill、脚本、测试、README、版本或发布内容时，先加载 `rules/core/repository-documentation-rules.md`。
 - 完成规则、Skill、脚本、测试或目录修改前，必须进行文档与版本影响判断；需要更新 README、CHANGELOG 或 RULE_VERSION 时不得遗漏。
 - 小内容修改仅可按正式规则中的豁免条件处理；不得在本文件复制完整版本判定规则。
-- 生成真实结构化模型后运行 `scripts/validate_models.py`；最终交付仍必须由 `validate_manifest.py` 全链路复验。
+- 生成真实结构化模型后运行 `scripts/validate_models.py`；测试用例任务继续校验 XMind Markdown 并转换、复验 Workbook。只有用户明确要求归档、登记历史产物或更新索引时，才生成 Manifest、更新 Index 并执行归档链校验。
 
 ## 角色与边界
 
@@ -39,10 +39,11 @@
 ## 输出模式
 
 - 只分析：分析报告、风险、待确认点和回归范围。
-- 生成用例：统一格式的 XMind Markdown，必要时附最少上下文。
-- 完整输出（默认）：分析报告、XMind Markdown、经校验的 .xmind、Manifest 和 testcases/index.md 记录。
+- 生成用例（默认）：生成 Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和经完整树复验的 `.xmind` Workbook。
+- 用例归档：只有用户明确要求归档、登记历史产物、更新 Index 或生成正式产物清单时，才额外生成 Manifest、更新 `testcases/index.md`、执行 Audit 和归档校验。
+- 是否将测试用例产物提交 Git 由用户自行决定；提交、不提交、删除或保留上一次测试用例产物，都不得影响下一次测试用例生成。
 - 用例范围支持只列 P0 或完整用例；完整用例只覆盖有证据命中的 P0/P1/P2，不引入 P3。
-- 对话中输出分析范围、理解、待确认点、风险、测试点摘要、P0 重点、回归范围和路径；本地保存完整产物。
+- 对话中输出分析范围、待确认点、风险、测试点摘要、P0 重点、回归范围、Markdown 和 XMind 路径。
 - 用户一次请求同时要求需求分析和测试用例时，视为一次完整授权并按两阶段执行：先 `confirmation_only` 集中确认，再生成正式测试产物。无 blocking 时自动进入第二阶段；用户回答后自动续跑原始范围，不要求重复规则路径、需求或授权。
 
 ## 全局门禁
@@ -55,9 +56,10 @@
 - 仓库行为由 rules-repository.json 显式区分 standalone 与 integrated；只有 integrated 模式执行双目录一致性门禁。
 - 最终用例严格遵守 rules/core/testcase-quality-rules.md；转换或校验失败不得宣称产物完成。
 - 需求分析和测试用例任务的聊天交付严格遵守 rules/core/conversation-delivery-contract.md；文件已写入不等于已完成交付说明，最终摘要由确定性渲染器生成。
-- 每次生成报告或用例后按 rules/core/artifact-governance-rules.md 校验 Manifest 并更新索引。
+- 每次生成报告或用例后，只校验本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook。只有用户明确要求归档、登记或更新索引时，才按 `rules/core/artifact-governance-rules.md` 生成 Manifest 并更新 Index。
 - 规则相关同名文件在根目录与 codex-qa-agent-rules 中同步；历史索引行可不同，但编码和表结构必须一致。
-- 日常完整业务产物按 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md` 执行；统一使用 `scripts/build_qa_artifacts.py`，不重复读取 README、发布说明或完整 Schema。该清单集中约束单一模型/Outline、入口与 expected_results 一致性、Evidence 自包含、blocked 后默认停止、一次预检/正式校验以及禁止历史 testcase、临时脚本和 Patch。修改规则仓库时仍使用 `scripts/validate_release.py`。
+- 日常测试用例生成按 `rules/templates/qa-generation-runtime-contract.md`、`rules/templates/qa-source-models.md` 执行，统一使用 `scripts/build_qa_artifacts.py`；只处理本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook，首次质量校验失败后立即停止。普通生成不得生成或校验 Manifest、不得读取或更新 `testcases/index.md`、不得扫描历史 testcase、不得生成 Pipeline Audit，也不得使用临时脚本、JSON Patch、`replace_in_file` 或自动修复重跑。只有用户明确要求归档时才继续完整归档链。修改规则仓库时仍使用 `scripts/validate_release.py`。
 - 首次源模型必须将稳定业务入口、环境和条件分开：入口名称不得带环境/状态/场景后缀，环境使用 `environment_refs`，条件使用正式条件字段；六个及以上同规则真实入口直接使用现有 `shared_entry_scope`。
 - 严禁新增数据库连接、数据库探测或 SQL 自动执行；SQL 只能生成和静态校验，没有用户执行结果不得标记 executed/passed/failed。
 - 公共规则仓库只保存脱敏 `qa-knowledge/examples`；真实 DDL、指标和历史需求应保存在业务项目 `qa-knowledge/`，不得把推断自动持久化。
+- 日常任务只读取用户本轮明确提供的需求、确认、Diff 和规则文件；不得默认读取以前生成的 testcase、Manifest、Index、Audit、Markdown 或 XMind。历史用例只有用户明确要求复用、对比或回归时才允许读取。

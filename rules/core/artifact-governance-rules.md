@@ -4,9 +4,15 @@
 
 ## 产物集合
 
-完整输出必须包含分析报告、Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown、经复验的 .xmind Workbook、Manifest 和 testcases/index.md 记录；存在 Diff 输入时额外包含 Diff 分析报告与 Diff Impact Model。Testcase Value Assessment 仅在用户明确要求时生成，不属于默认必需链。新版本不得覆盖历史文件。
+日常测试用例生成必须包含 Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和经复验的 `.xmind` Workbook；需要人工阅读需求分析时同时生成分析报告。存在 Diff 输入时额外生成 Diff Impact Model 和对应分析内容。
+
+Manifest、`testcases/index.md`、Pipeline Audit、历史版本关系和正式 Bundle 属于可选归档产物，只有用户明确要求归档、登记、更新索引或长期保存时才生成。是否提交 Git 由用户自行决定，不影响产物有效性或下一次任务。
+
+Testcase Value Assessment 仅在用户明确要求时生成，不属于默认必需链。日常产物不得覆盖当前任务已有文件，也不得默认读取历史任务产物。
 
 ## Manifest
+
+本节只适用于用户明确要求执行归档链的任务；普通测试用例生成不得因缺少 Manifest 而失败。
 
 Manifest 至少记录：
 
@@ -36,25 +42,35 @@ Manifest 至少记录：
 
 ## 流程
 
-1. 从 Requirement/Risk/Testcase 单一模型链确定性生成完整内存结果，并执行 `scripts/preflight_qa_artifacts.py` 等价预检；预检失败不得写正式产物或调用正式校验。
-   - 输入先经过共享安全规范化：只迁移无歧义别名、绑定真实 Evidence 和派生确定性默认值，不猜测 Risk 业务语义。失败诊断必须为 UTF-8，保留完整错误列表及按产物、错误码、重复 JSON Pointer 模式的汇总。
-2. 预检通过后将每个模型、报告和 Markdown 各写一次；JSON Patch 必须为 0，不得读取历史 testcase 作为修补输入。
-   - 输入 Evidence 先绑定真实来源；通过预检后以 UTF-8 快照写入当前产物目录 `evidence/`，并在首次模型序列化前确定性改写所有 Evidence 路径。外部输入目录不得成为 passed Bundle 的运行时依赖。
-3. 使用预检得到的唯一 Markdown outline 转换并复验 Workbook；Markdown 与 `content.json` 必须递归比较根标题、每个节点标题、子节点数量、顺序和父子层级。
-4. 生成并校验 Manifest，原子更新当前索引记录，确定性渲染 Delivery Summary。
-5. 最终只运行一次 `scripts/validate_task.py`；由真实执行代码记录阶段、耗时、次数和状态到 `pipeline-audit.json`。
-   - audit 分别记录 `source_model_write_count`、`source_model_patch_count`、`formal_artifact_patch_count` 和 `deterministic_normalization_count`。后两类 Patch 计数必须为 0；内存规范化不是文本替换或重试。
-6. 只有业务语义错误允许修正语义模型并再执行一次有针对性的完整重建；确定性字段错误必须修复共享构建器，不得用一次性脚本修补业务产物。
-   - 正式构建在预检失败时必须追加独立阻断审计和唯一诊断文件，明确记录预检一次、正式校验零次、模型/报告/Markdown/Workbook/Manifest 写入零次且 Index 未更新；不得创建输出目录中的半成品冒充失败产物。
-7. 全量 `validate_testcase_index.py` 和历史正式产物扫描只在发布/CI 门禁执行。
+### 默认测试用例生成
+
+1. 读取本次明确输入的需求、用户确认和可选 Diff。
+2. 一次生成并校验 Requirement Analysis Model、Risk Coverage Matrix 和 Testcase Model。
+3. 从 Testcase Model 一次生成 XMind Markdown。
+4. 只解析一次 Markdown，并复用同一个 Outline 完成结构、质量和追踪校验。
+5. 转换并复验 Workbook；Markdown 与 `content.json` 必须递归比较根标题、全部节点、顺序和父子层级。
+6. 全部当前用例质量校验通过后结束，不生成 Manifest，不更新 Index，不扫描历史 testcase，不执行归档 Audit。
+7. 任一必需检查首次失败后立即停止，不允许 JSON Patch、`replace_in_file`、源模型 patch、正式产物 patch 或自动修复后重跑。
+
+### 可选归档流程
+
+只有用户明确要求归档、登记历史产物或更新 Index 时，才在默认测试用例生成全部通过后继续：
+
+1. 生成并校验 Manifest。
+2. 原子更新 `testcases/index.md`。
+3. 运行当前 Manifest、Index 和 Bundle 校验。
+4. 记录新增、补充、替代或废弃关系。
+5. 是否执行 Git add、commit 和 push 由用户自行决定，自动流程不得默认提交。
 
 CI 和发布前校验统一调用 `scripts/validate_formal_artifacts.py` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
 
-任一步失败都不得宣称完整产物完成。失败时保留可用的 Markdown 和报告，不伪造 Workbook 路径。
+默认用例链中的模型、Markdown 或 Workbook 任一步失败，都不得宣称测试用例完成。归档链未执行时只标记“本轮未归档”，不得把缺少 Manifest 或 Index 视为测试用例质量失败。失败时保留可用的 Markdown 和报告，不伪造 Workbook 路径。
 
-原始任务同时要求需求分析和测试用例时，缺少 Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown、Workbook 或 Manifest 任一项均不得宣称完整交付；正式索引只能在 passed Manifest 全链路复验后更新。
+原始任务同时要求需求分析和测试用例时，缺少 Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 或 Workbook 任一项均不得宣称测试用例完成。Manifest 和 Index 仅在明确要求归档时才属于完成条件；正式索引只能在 passed Manifest 全链路复验后更新。
 
 ## 索引
+
+本节只适用于显式归档任务。普通测试用例生成不得创建、修改、读取或校验 `testcases/index.md`。
 
 索引保留历史记录，统一 UTF-8，表头固定。校验状态只表达 `待校验/已校验/校验失败`，产物关系只表达新增、补充、替代、废弃；原业务状态写入备注，不能混入校验状态。旧记录必须标记 `legacy_rule_version=unknown`（无法确认时）、`current_validation_status=未按当前规则校验` 和 `migration_status=未迁移`。不同项目副本可保留各自历史行，但规则、脚本和表结构必须一致。乱码历史行应进行可逆编码修复，无法可靠修复时原样保留并在备注标记。
 

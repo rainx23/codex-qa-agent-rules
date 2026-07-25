@@ -93,9 +93,12 @@ class OnePassPipelineTests(unittest.TestCase):
 
     def test_daily_skill_excludes_release_only_full_scans(self):
         text = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("日常业务交付最终只运行一次", text)
+        self.assertIn("普通测试用例生成只校验本次", text)
         self.assertIn("validate_schemas.py` 只用于规则发布和 CI", text)
-        self.assertIn("不得执行 `validate_testcase_index.py` 全量扫描历史 Manifest", text)
+        self.assertIn("普通测试用例任务不得生成 Manifest", text)
+        self.assertIn("不得更新或校验 `testcases/index.md`", text)
+        self.assertIn("不得读取历史 testcase", text)
+        self.assertIn("只有用户明确要求归档", text)
 
 
 if __name__ == "__main__":

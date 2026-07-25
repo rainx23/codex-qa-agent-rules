@@ -6,7 +6,7 @@ CodeBuddy 与 Codex 在生成源模型前必须读取本文件，不得凭历史
 
 模型必须首次正确提供的语义字段包括：Fact 陈述与分类、验收陈述、Risk 的业务对象/条件/数据形态/核心动作/核心断言/业务影响、TC 的真实入口、测试点、步骤和可观察预期。
 
-构建器负责：`schema_version`、分析/风险/TC 稳定编号、Evidence Hash/时间/真实路径/物理行/excerpt、空 Diff/历史缺陷引用、去重键、分支编号、固定共享范围标题、覆盖索引、汇总、Manifest 和 Delivery Summary。
+构建器负责：`schema_version`、分析/风险/TC 稳定编号、Evidence Hash/时间/真实路径/物理行/excerpt、空 Diff/历史缺陷引用、去重键、分支编号、固定共享范围标题、覆盖索引和汇总。只有用户明确要求归档时，构建器才额外负责 Manifest 和归档 Delivery Summary。
 
 ## Requirement 源模型
 
