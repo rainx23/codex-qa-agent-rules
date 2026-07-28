@@ -16,7 +16,6 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_qa_artifacts
 from build_qa_artifacts import BuildFailure, build_artifacts
-from file_hash_utils import stable_file_content_hash
 from preflight_qa_artifacts import run_preflight
 from qa_artifact_builder import build_models
 from qa_model_normalizer import NormalizationError, normalize_source_models
@@ -80,7 +79,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
             raised.exception.issues[0]["error_code"],
         )
 
-    def test_evidence_hash_time_excerpt_and_line_range_are_code_bound(self):
+    def test_evidence_content_hash_mismatch_is_rejected(self):
         requirement, risk, testcase = self.real_style_models()
         reference = requirement["facts"][0]["evidence_references"][0]
         reference.update({
@@ -88,15 +87,11 @@ class SourceModelNormalizationTests(unittest.TestCase):
             "captured_at": "2026-07-24T10:00:00+08:00",
             "excerpt": "模型填写的错误 excerpt",
         })
-        normalized, _, _, _ = self.normalize(requirement, risk, testcase)
-        actual = normalized["facts"][0]["evidence_references"][0]
-        self.assertEqual(stable_file_content_hash(REAL_STYLE / "source.md"), actual["content_hash"])
-        self.assertEqual("2026-07-24 10:00:00", actual["captured_at"])
-        self.assertEqual(3, actual["line_start"])
-        self.assertEqual(3, actual["line_end"])
-        self.assertEqual(
-            "桌面端订单摘要卡片的“已完成数量”使用 `font-weight: 600`。",
-            actual["excerpt"],
+        with self.assertRaises(NormalizationError) as raised:
+            self.normalize(requirement, risk, testcase)
+        self.assertIn(
+            "SOURCE_CONTENT_MISMATCH",
+            {item["error_code"] for item in raised.exception.issues},
         )
 
     def test_acceptance_and_risk_evidence_are_derived_from_confirmed_fact(self):
@@ -337,6 +332,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
                     source_type="requirement",
                     source_files=[REAL_STYLE / "source.md"],
                     index_path=index,
+                    profile="formal",
                     generated_at="2026-07-24 10:00:00",
                     formal_validator=formal,
                 )

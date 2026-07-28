@@ -38,13 +38,14 @@ Evidence Reference 必须显式区分 `file` 与 `snapshot`，并统一通过 `s
 
 Evidence 不是可自由复制的说明文字：Acceptance Criteria 必须从关联 Fact 派生证据，Risk 必须从关联 Fact/Acceptance Criteria 派生证据，confirmed TC 的整条 Risk → Acceptance → Fact 链均须为 confirmed/current。字段结构证据不得越权确认运行时业务行为。
 文件 Evidence 的路径、物理行闭区间、excerpt、规范化内容 Hash 和生成时间由共享规范化器从真实 UTF-8 来源绑定；用户确认使用 snapshot 记录。语义模型不得提供占位 Hash、伪造行号或无法在来源中定位的摘录。
+同一 invocation 的全部原始输入必须先进入 Source Registry，每个来源使用稳定 `source_id`，独立保存路径、内容 Hash、记录 ID 和采集时间。Requirement、Confirmation、Risk 与 Testcase 的所有 Evidence 容器统一递归规范化并引用该 Registry；历史 `testcases/`、当前输出目录和未登记来源均不得作为本轮原始输入。
 正式 passed Bundle 必须在 `evidence/` 保存输入快照；模型、Manifest 和 Fact source_reference 使用 Bundle 内仓库相对路径。复制 `testcases/<artifact-id>/` 到同结构的新工作区后，不保留原输入目录也必须可复验。
 
 ## Confirmation 与交付状态
 
 `workflow_stage` 可为 `pre_review`、`confirmation_only`、`formal_generation` 或 `completed`，对历史模型为可选字段。`pre_review` 必须填写问题清单与 `ready / conditionally_ready / not_ready` 结论，正式 Risk 为空，不保存正式流程 Checkpoint，也不得进入下游生成。`confirmation_only` 必须保存 `original_task_scope`、完整扫描 Checkpoint、八类测试维度和条件矩阵适用性；Confirmation 还必须保存问题、当前证据、不确定点、影响范围、可选答案和当前处理。该阶段的正式 Risk 列表为空，仅允许 `risk_directions`，且不得存在任何下游产物声明。
 
-Requirement Model 校验只判断结构、Fact/Confirmation 引用、核心 missing Fact 的 blocking 关联，以及 resolved/skipped 的证据完整性。未解决的 blocking Confirmation 本身不构成模型结构错误；它通过统一 Confirmation Summary 影响 Manifest 状态。
+Requirement Model 校验结构、Fact/Confirmation 引用、核心 missing Fact 的 blocking 关联，以及 resolved/skipped 的真实用户证据。Confirmation 使用 source namespace、requirement source hash 和 question hash 绑定当前问题；问题不匹配或关闭后重开必须失败。blocking pending/skipped 均阻止 Risk、Testcase、Markdown 与 XMind。
 
 统一 Summary 必须计算 `pending_count`、`blocking_pending_count`、`nonblocking_pending_count`、`suggested_pending_count`、`skipped_core_count` 和 `unresolved_core_fact_count`。其中 skipped 且关联核心 Fact 同时计入 pending_count、blocking_pending_count 和 skipped_core_count；核心 missing/conflicting Fact 只有在存在有效 resolved Confirmation 且 Fact 已更新后才视为解决。Manifest 和报告不得自行实现另一套统计口径。
 
@@ -59,13 +60,14 @@ Requirement Model 校验只判断结构、Fact/Confirmation 引用、核心 miss
 - Testcase Model 可选 `entry_branches`；它只用于 2 至 5 个真实入口，每个分支严格包含 `entry_name`、`steps`、`expected_results`，可附带需求、Diff 和风险关联字段。
 - 单入口时 `entry_branches` 缺省或为空，顶层 `steps`、`expected_results` 必须非空；多入口时至少两个分支，顶层步骤和预期必须为空，禁止两种表达混用。
 - 分支顺序、入口名称、步骤和预期必须与 XMind Markdown 一一对应；校验器比较分支数量、顺序、名称、步骤和预期，不以分支数量替代 TC 数量。
-- 同一组步骤和预期适用于不少于 6 个完整入口时，Testcase Model 必须使用唯一 `shared_entry_scope`。范围包含稳定 `scope_id`、固定 `scope_title`、`applies_to_tc_ids` 以及“一级分组 → 二级分组 → 完整入口”的 `groups`；引用 TC 填写同名 `shared_entry_scope_id`、保留顶层公共 `steps`/`expected_results`，不得再填写 `entry_branches`。
+- 同一组步骤和预期适用于不少于 6 个完整入口时，Testcase Model 必须使用唯一 `shared_entry_scope`。范围包含稳定 `scope_id`、固定 `scope_title`、`applies_to_tc_ids` 以及带稳定 `group_id`、`applies_to_tc_ids` 的“一级分组 → 二级分组 → 完整入口”；引用 TC 同时填写 `shared_entry_scope_id` 与 `shared_scope_group_id`、保留顶层公共 `steps`/`expected_results`，不得再填写 `entry_branches` 或继承未绑定分组。
 - `shared_entry_scope` 的完整入口叶子少于 6 个时校验失败；单个 TC 出现 6 个及以上 `entry_branches` 时同样失败。叶子只列稳定真实入口，模拟/正式等环境写入引用 TC 的 `environment_refs`，不得复制入口扩大范围；禁止“上述”“同上”“前述”“等入口”“其余入口”“其他入口”“同前”和省略号。
 - XMind 根节点下允许唯一 `适用入口（以下全部TC均需逐项执行）` 范围节点；其分组、顺序和入口叶子必须与 Testcase Model 完全一致。范围树不是 TC、步骤或预期，不改变 TC 数量；所有 `applies_to_tc_ids` 必须真实存在且与 TC 的范围引用双向一致。
 - 共享范围下的条件组合使用 `condition_coverage.scope_path` 定位完整或分组路径，并引用 TC 顶层 `step_index`/`expected_index`；普通入口分支继续使用 `branch_id`。两种定位方式不得混用。
 - 可选 `execution_instances` 只建立执行契约，不改变 XMind 展示。每个实例使用稳定 `execution_instance_id`、`tc_id`、`branch_id`、执行状态、执行人/时间、缺陷引用、重跑引用和执行证据。
 - `execution_status` 仅允许 `not_run`、`passed`、`failed`、`blocked`、`skipped`；没有用户提供的实际执行证据时只能为 `not_run`。
 - `case_count` 只统计 TC；`branch_count` 与 `execution_instance_count` 独立统计，执行实例不得增加 TC 数量。
+- TC ID 按最终 Ordered Outline 的深度优先遍历顺序统一分配，Requirement/Risk/Testcase 引用同步重写；Markdown 与 XMind 只消费同一 Outline，所有 Renderer 禁止二次排序。
 
 ## 条件矩阵与核心去重契约
 

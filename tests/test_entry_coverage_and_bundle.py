@@ -409,6 +409,7 @@ class BundleAndAuditTests(unittest.TestCase):
                 source_type="requirement",
                 source_files=[source],
                 index_path=index,
+                profile="formal",
                 generated_at="2026-07-24 10:00:00",
                 formal_validator=validator,
             )

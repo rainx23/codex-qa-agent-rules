@@ -39,6 +39,9 @@ ENTRY_PLACEHOLDER_RE = re.compile(r"^(?:入口|页面|弹窗)[A-Z一二三四五
 TRUNCATION_MARKERS = ("...", "……")
 AMBIGUOUS_BOOLEAN_RE = re.compile(r"(?<![A-Za-z0-9_])AND(?![A-Za-z0-9_]).*(?<![A-Za-z0-9_])OR(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])OR(?![A-Za-z0-9_]).*(?<![A-Za-z0-9_])AND(?![A-Za-z0-9_])", re.IGNORECASE)
 SHARED_ENTRY_SCOPE_TITLE = "适用入口（以下全部TC均需逐项执行）"
+SHARED_SCOPE_GROUP_RE = re.compile(
+    r"^\[GROUP:(?P<group_id>[^;\]]+);TC:(?P<tc_ids>[^\]]*)\]\s*(?P<name>.+)$"
+)
 SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
 SHARED_ENTRY_ABBREVIATIONS = ("上述", "同上", "前述", "等入口", "其余入口", "其他入口", "同前")
 
@@ -720,7 +723,13 @@ def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
         "scope_title": scope.title,
         "groups": [
             {
-                "group_name": group.title,
+                **({
+                    "group_id": match.group("group_id"),
+                    "applies_to_tc_ids": [
+                        value for value in match.group("tc_ids").split(",") if value
+                    ],
+                } if (match := SHARED_SCOPE_GROUP_RE.fullmatch(group.title)) else {}),
+                "group_name": match.group("name") if match else group.title,
                 "subgroups": [
                     {
                         "subgroup_name": subgroup.title,
@@ -1025,3 +1034,29 @@ def validate_xmind_archive(
     if expected_tree is not None:
         compare_topic_trees(expected_tree, actual_tree)
     return {"root": root.get("title"), "tc_count": actual_tc, "node_count": len(titles), "tree": actual_tree}
+
+
+def navigation_details_from_xmind(path: Path) -> dict[str, Any]:
+    """Reverse the workbook topic tree into the same navigation model as Markdown."""
+
+    tree = validate_xmind_archive(path)["tree"]
+    nodes: list[Node] = []
+
+    def build(value: dict[str, Any], level: int) -> Node:
+        node = Node(str(value["title"]), len(nodes) + 1, level)
+        nodes.append(node)
+        node.children = [build(child, level + 1) for child in value["children"]]
+        return node
+
+    root = build(tree, 0)
+    outline = Outline(
+        root=root,
+        nodes=nodes,
+        tc_nodes=[node for node in nodes if TC_RE.fullmatch(node.title)],
+        expected_nodes=[],
+    )
+    return {
+        "testcases": testcase_details(outline),
+        "shared_entry_scope": shared_entry_scope_details(outline),
+        "tc_order": [node.title for node in outline.tc_nodes],
+    }

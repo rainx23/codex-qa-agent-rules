@@ -15,7 +15,7 @@ from qa_artifact_builder import (
     render_testcase_outline,
     render_xmind_markdown,
 )
-from qa_contracts import load_json, read_rule_version
+from qa_contracts import load_json, load_json_value, read_rule_version
 from qa_model_normalizer import NormalizationError
 from qa_preflight_diagnostics import summarize_issues
 
@@ -35,7 +35,7 @@ def run_preflight(
     risk = load_json(risk_path)
     testcase = load_json(testcase_path)
     diff = load_json(diff_path) if diff_path else None
-    coverage = load_json(coverage_plan_path) if coverage_plan_path else []
+    coverage = load_json_value(coverage_plan_path) if coverage_plan_path else []
     if not isinstance(coverage, list):
         raise ValueError("coverage plan 根节点必须是数组")
     try:

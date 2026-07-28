@@ -173,6 +173,37 @@ def _renumber_models(
     return maps, requirement, diff, risk, testcase
 
 
+def _order_cases_for_outline(testcase: dict[str, Any]) -> None:
+    """Make model order authoritative for every renderer and TC allocation."""
+
+    cases = testcase.get("cases", [])
+    dimension_rank = {value: index for index, value in enumerate(DIMENSIONS)}
+    entry_rank: dict[tuple[str, str], int] = {}
+    for case in cases:
+        dimension = str(case.get("dimension", ""))
+        navigation = str(
+            case.get("common_entry")
+            or f"{case.get('module_level_1', '')}/{case.get('module_level_2', '')}"
+        )
+        entry_rank.setdefault(
+            (dimension, navigation),
+            sum(1 for key in entry_rank if key[0] == dimension),
+        )
+    indexed = list(enumerate(cases))
+    indexed.sort(key=lambda item: (
+        dimension_rank.get(str(item[1].get("dimension", "")), len(DIMENSIONS)),
+        entry_rank.get((
+            str(item[1].get("dimension", "")),
+            str(
+                item[1].get("common_entry")
+                or f"{item[1].get('module_level_1', '')}/{item[1].get('module_level_2', '')}"
+            ),
+        ), 0),
+        item[0],
+    ))
+    testcase["cases"] = [case for _, case in indexed]
+
+
 def _coverage_location(
     case: dict[str, Any],
     assignment: dict[str, Any],
@@ -312,7 +343,10 @@ def build_models(
     coverage_assignments: list[dict[str, Any]] | None = None,
     evidence_root: Path | None = None,
     source_files: list[str] | None = None,
+    source_ids: list[str] | None = None,
     generated_at: str | None = None,
+    output_dir: Path | None = None,
+    profile: str = "local",
 ) -> BuiltModels:
     requirement, risk, testcase, normalization_log = normalize_source_models(
         requirement_source,
@@ -320,12 +354,16 @@ def build_models(
         testcase_source,
         root=evidence_root,
         source_files=source_files,
+        source_ids=source_ids,
         generated_at=generated_at,
+        output_dir=output_dir,
+        profile=profile,
     )
     diff = copy.deepcopy(diff_source)
     for model in (requirement, risk, testcase, diff):
         if model is not None:
             model["schema_version"] = SCHEMA_VERSION
+    _order_cases_for_outline(testcase)
     maps, requirement, diff, risk, testcase = _renumber_models(
         requirement, diff, risk, testcase
     )
@@ -531,7 +569,10 @@ def _render_testcase_markdown_source(testcase: dict[str, Any]) -> str:
     if isinstance(scope, dict):
         lines.append("    - 适用入口（以下全部TC均需逐项执行）")
         for group in scope.get("groups", []):
-            lines.append(f"        - {group['group_name']}")
+            group_id = str(group.get("group_id", ""))
+            applies = ",".join(str(value) for value in group.get("applies_to_tc_ids", []))
+            marker = f"[GROUP:{group_id};TC:{applies}] " if group_id else ""
+            lines.append(f"        - {marker}{group['group_name']}")
             for subgroup in group.get("subgroups", []):
                 lines.append(f"            - {subgroup['subgroup_name']}")
                 for entry in subgroup.get("entries", []):
@@ -646,7 +687,9 @@ def _looks_like_condition_entry(value: Any, conditions: set[str]) -> bool:
     )
 
 
-def _shared_scope_entry_names(testcase: dict[str, Any]) -> list[str]:
+def _shared_scope_entry_names(
+    testcase: dict[str, Any], group_id: str | None = None,
+) -> list[str]:
     scope = testcase.get("shared_entry_scope")
     if not isinstance(scope, dict):
         return []
@@ -654,6 +697,7 @@ def _shared_scope_entry_names(testcase: dict[str, Any]) -> list[str]:
         str(entry.get("entry_name", "")).strip()
         for group in scope.get("groups", [])
         if isinstance(group, dict)
+        and (group_id is None or str(group.get("group_id")) == group_id)
         for subgroup in group.get("subgroups", [])
         if isinstance(subgroup, dict)
         for entry in subgroup.get("entries", [])
@@ -676,7 +720,6 @@ def validate_entry_coverage_consistency(
     }
     scope = testcase.get("shared_entry_scope")
     scope_id = str(scope.get("scope_id")) if isinstance(scope, dict) else None
-    scope_entries = _shared_scope_entry_names(testcase)
 
     def add(code: str, pointer: str, message: str) -> None:
         issues.append({
@@ -750,7 +793,11 @@ def validate_entry_coverage_consistency(
             if case.get("shared_entry_scope_id"):
                 if scope_id and str(case.get("shared_entry_scope_id")) == scope_id:
                     uses_scope = True
-                    names = scope_entries
+                    names = _shared_scope_entry_names(
+                        testcase,
+                        str(case["shared_scope_group_id"])
+                        if case.get("shared_scope_group_id") else None,
+                    )
                 else:
                     names = []
             elif isinstance(case.get("entry_branches"), list):
@@ -930,6 +977,19 @@ def preflight_models_and_rendering(
         models.risk, models.testcase, outline
     ))
     if outline is not None:
+        model_order = [
+            str(case.get("tc_id"))
+            for case in models.testcase.get("cases", [])
+            if isinstance(case, dict)
+        ]
+        outline_order = [node.title for node in outline.tc_nodes]
+        if outline_order != model_order:
+            issues.append({
+                "artifact": "xmind_markdown",
+                "json_pointer": "/testcase/cases",
+                "error_code": "TESTCASE_ORDER_MISMATCH",
+                "message": f"Model TC 顺序={model_order}，Ordered Outline={outline_order}",
+            })
         issues.extend(validate_expected_results_consistency(
             models.testcase, outline
         ))

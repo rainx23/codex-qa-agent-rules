@@ -101,6 +101,7 @@ class QaArtifactPreflightTests(unittest.TestCase):
                     source_type="requirement",
                     source_files=[ROOT / "tests/fixtures/sources/requirement.md"],
                     index_path=index,
+                    profile="formal",
                     generated_at="2026-07-24 00:00:00",
                     formal_validator=formal,
                 )

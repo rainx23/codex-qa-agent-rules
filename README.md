@@ -243,7 +243,7 @@ flowchart TD
 
 ## 快速校验与发布校验
 
-- 日常完整生成：按 [最小运行契约](rules/templates/qa-generation-runtime-contract.md) 和 [当前源模型模板](rules/templates/qa-source-models.md) 一次生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。构建器在内存预检 Risk/TC/XMind 入口集合，随后把 Evidence 快照到当前 Bundle，再各写一次模型和 Markdown并只执行一次 `validate_task.py`。成功 audit 明确区分确定性规范化和源模型/正式产物 Patch，后两者必须为 0。
+- 日常完整生成：按 [最小运行契约](rules/templates/qa-generation-runtime-contract.md) 和 [当前源模型模板](rules/templates/qa-source-models.md) 一次生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。默认 Local，只生成并校验核心 Model、报告、Markdown 和唯一 XMind；“正式 XMind”仍是 Local。只有明确正式归档时增加 `--profile formal`，在同一核心产物上追加 Manifest、Index、Evidence Bundle、Delivery Summary 和完整 Audit。
 - 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

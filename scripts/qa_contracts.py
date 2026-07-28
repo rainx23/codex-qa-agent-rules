@@ -196,6 +196,24 @@ def compute_core_deduplication_key(factors: dict[str, Any]) -> str:
     return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def confirmation_question_hash(
+    source_namespace: str,
+    confirmation_id: str,
+    requirement_source_hash: str,
+    question: str,
+) -> str:
+    """Bind a confirmation question to the current task source namespace."""
+
+    payload = "\n".join(
+        (
+            source_namespace.strip(),
+            requirement_source_hash.strip(),
+            re.sub(r"\s+", " ", question).strip(),
+        )
+    )
+    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def read_rule_version(root: Path) -> str:
     version = (root / "RULE_VERSION").read_text(encoding="utf-8-sig").strip()
     if not re.fullmatch(SEMVER_PATTERN, version):
@@ -229,6 +247,9 @@ def _evidence_reference() -> dict[str, Any]:
             "captured_timezone", "evidence_status",
         ],
         {
+            "source_id": _string(),
+            "confirmation_id": _string(),
+            "question_hash": _string(pattern=r"^sha256:[0-9a-fA-F]{64}$"),
             "source_type": {"enum": list(SOURCE_TYPES)}, "storage_type": {"enum": ["file", "snapshot"]},
             "source_path": {"type": ["string", "null"]}, "snapshot_path": {"type": ["string", "null"]},
             "source_record_id": {"type": ["string", "null"]},
@@ -316,6 +337,17 @@ def validate_schema_shape(value: Any, schema: dict[str, Any], path: str = "$") -
 
 
 def requirement_schema(version: str) -> dict[str, Any]:
+    source_registry_entry = _object(
+        ["source_id", "source_path", "content_hash", "source_record_id"],
+        {
+            "source_id": _string(), "source_path": _string(),
+            "snapshot_path": {"type": ["string", "null"]},
+            "content_hash": _string(pattern=r"^sha256:[0-9a-fA-F]{64}$"),
+            "source_record_id": _string(),
+            "captured_at": _string(pattern=CAPTURED_AT_PATTERN),
+            "captured_timezone": {"enum": list(ALLOWED_TIMEZONES)},
+        },
+    )
     original_task_scope = _object(
         [
             "request_id", "request_text", "rule_paths", "source_ids",
@@ -460,6 +492,9 @@ def requirement_schema(version: str) -> dict[str, Any]:
             "resolution": {"type": ["string", "null"]}, "resolution_evidence_references": {"type": "array", "items": _evidence_reference()},
             "resolved_at": {"type": ["string", "null"], "pattern": CAPTURED_AT_PATTERN}, "skip_reason": {"type": ["string", "null"]},
             "decision_evidence": {"type": "array", "items": _evidence_reference()},
+            "question_hash": _string(pattern=r"^sha256:[0-9a-fA-F]{64}$"),
+            "source_namespace": _string(),
+            "requirement_source_hash": _string(pattern=r"^sha256:[0-9a-fA-F]{64}$"),
             "question": _string(), "current_evidence": _string(), "uncertainty": _string(),
             "impact_scope": _strings(1), "answer_options": _strings(), "current_handling": _string(),
         },
@@ -487,6 +522,7 @@ def requirement_schema(version: str) -> dict[str, Any]:
             "report_mode": {"enum": ["requirement", "combined"]},
             "source_type": {"enum": list(SOURCE_TYPES)},
             "source_ids": _strings(1), "analysis_scope": _string(), "business_goal": _string(),
+            "source_registry": {"type": "array", "items": source_registry_entry, "minItems": 1},
             "acceptance_basis": _string(), "facts": {"type": "array", "items": fact, "minItems": 1},
             "confirmation_points": {"type": "array", "items": confirmation},
             "risks": {"type": "array", "items": risk}, "acceptance_criteria": {"type": "array", "items": criterion},
@@ -832,6 +868,8 @@ def testcase_schema(version: str) -> dict[str, Any]:
     shared_scope_group = _object(
         ["group_name", "subgroups"],
         {
+            "group_id": _string(),
+            "applies_to_tc_ids": {"type": "array", "items": _string(pattern=TC_PATTERN), "uniqueItems": True},
             "group_name": _string(),
             "subgroups": {"type": "array", "items": shared_scope_subgroup, "minItems": 1},
         },
@@ -873,6 +911,8 @@ def testcase_schema(version: str) -> dict[str, Any]:
             "split_reason": {"enum": list(TC_SPLIT_REASONS)}, "split_reason_detail": _string(),
             "condition_coverage": {"type": "array", "items": condition_coverage, "uniqueItems": True},
             "shared_entry_scope_id": _string(),
+            "shared_scope_group_id": _string(),
+            "evidence_references": {"type": "array", "items": _evidence_reference()},
         },
     )
     execution_instance = _object(
@@ -1105,7 +1145,7 @@ def summarize_confirmations(requirement_model: dict[str, Any]) -> dict[str, int]
         status = point.get("status")
         severity = point.get("severity")
         linked_core = bool(set(point.get("fact_ids", [])) & core_fact_ids)
-        skipped_core = status == "skipped" and linked_core
+        skipped_core = status == "skipped" and (linked_core or severity == "blocking")
         if status == "pending" or skipped_core:
             pending_count += 1
         if severity == "blocking" and (status == "pending" or skipped_core):
@@ -1202,8 +1242,101 @@ def _generate_expected_condition_combinations(
     return generated, errors
 
 
+def _iter_evidence_references(value: Any, pointer: str = ""):
+    evidence_keys = {
+        "evidence_references", "decision_evidence",
+        "decision_evidence_references", "resolution_evidence_references",
+        "merge_evidence_references", "scope_evidence_references",
+    }
+    if isinstance(value, dict):
+        for key, child in value.items():
+            child_pointer = f"{pointer}/{key}"
+            if key in evidence_keys and isinstance(child, list):
+                for index, item in enumerate(child):
+                    if isinstance(item, dict):
+                        yield f"{child_pointer}/{index}", item
+            else:
+                yield from _iter_evidence_references(child, child_pointer)
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            yield from _iter_evidence_references(child, f"{pointer}/{index}")
+
+
+def _validate_current_source_registry(
+    data: dict[str, Any],
+    *,
+    evidence_root: Path | None,
+) -> list[str]:
+    registry = data.get("source_registry")
+    if not isinstance(registry, list):
+        return []
+    errors: list[str] = []
+    by_id: dict[str, dict[str, Any]] = {}
+    for entry in registry:
+        if not isinstance(entry, dict):
+            continue
+        source_id = entry.get("source_id")
+        if not isinstance(source_id, str) or not source_id:
+            continue
+        if source_id in by_id:
+            errors.append(f"SOURCE_NOT_IN_CURRENT_INVOCATION: source_id 重复：{source_id}")
+        by_id[source_id] = entry
+        source_path = str(entry.get("source_path", ""))
+        snapshot_path = str(entry.get("snapshot_path", ""))
+        path = source_path
+        if path.replace("\\", "/").startswith("testcases/"):
+            errors.append(f"SOURCE_NOT_IN_CURRENT_INVOCATION: 禁止历史 testcase 来源：{path}")
+        if evidence_root is not None:
+            resolved, path_errors = _resolve_evidence_path(
+                path, root=evidence_root, label=f"Source Registry {source_id}"
+            )
+            if resolved is None and snapshot_path:
+                resolved, snapshot_errors = _resolve_evidence_path(
+                    snapshot_path,
+                    root=evidence_root,
+                    label=f"Source Registry {source_id} snapshot",
+                )
+                if resolved is not None:
+                    path_errors = []
+                else:
+                    path_errors.extend(snapshot_errors)
+            errors.extend(path_errors)
+            if resolved is not None:
+                actual = stable_file_content_hash(resolved)
+                if entry.get("content_hash") != actual:
+                    errors.append(
+                        f"SOURCE_CONTENT_MISMATCH: {source_id} registry={entry.get('content_hash')} actual={actual}"
+                    )
+    declared = set(data.get("source_ids", []))
+    if declared != set(by_id):
+        errors.append(
+            "SOURCE_NOT_IN_CURRENT_INVOCATION: "
+            f"source_ids={sorted(declared)} registry={sorted(by_id)}"
+        )
+    for pointer, evidence in _iter_evidence_references(data):
+        source_id = evidence.get("source_id")
+        if source_id not in by_id:
+            errors.append(
+                f"SOURCE_NOT_IN_CURRENT_INVOCATION: {pointer} source_id={source_id}"
+            )
+            continue
+        entry = by_id[source_id]
+        evidence_path = evidence.get("source_path") or evidence.get("snapshot_path")
+        allowed_paths = {entry.get("source_path"), entry.get("snapshot_path")}
+        if evidence_path not in allowed_paths:
+            errors.append(
+                f"EVIDENCE_SOURCE_UNRESOLVED: {pointer} 路径不属于 source_id={source_id}"
+            )
+        if evidence.get("content_hash") != entry.get("content_hash"):
+            errors.append(
+                f"SOURCE_CONTENT_MISMATCH: {pointer} source_id={source_id}"
+            )
+    return list(dict.fromkeys(errors))
+
+
 def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | None = None) -> list[str]:
     errors = validate_schema_shape(data, requirement_schema("0.0.0"))
+    errors.extend(_validate_current_source_registry(data, evidence_root=evidence_root))
     workflow_stage = data.get("workflow_stage")
     facts = data.get("facts", []) if isinstance(data.get("facts"), list) else []
     confirmations = data.get("confirmation_points", []) if isinstance(data.get("confirmation_points"), list) else []
@@ -1476,12 +1609,36 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
         unknown = set(linked) - fact_ids
         if unknown:
             errors.append(f"Confirmation {point_id} 引用不存在 Fact: {sorted(unknown)}")
+        binding_fields = (
+            point.get("source_namespace"),
+            point.get("requirement_source_hash"),
+            point.get("question") or point.get("statement"),
+        )
+        if point.get("question_hash") and all(isinstance(value, str) and value for value in binding_fields):
+            expected_question_hash = confirmation_question_hash(
+                str(point["source_namespace"]),
+                str(point_id),
+                str(point["requirement_source_hash"]),
+                str(point.get("question") or point.get("statement")),
+            )
+            if point.get("question_hash") != expected_question_hash:
+                errors.append(f"CONFIRMATION_QUESTION_MISMATCH: {point_id}")
         if point.get("status") == "resolved":
             if not point.get("resolution") or not point.get("resolved_at") or not point.get("resolution_evidence_references"):
                 errors.append(f"Confirmation {point_id} resolved 必须提供 resolution、resolution_evidence_references 和 resolved_at")
             if point.get("resolved_at") and not valid_generated_at(point.get("resolved_at")):
                 errors.append(f"Confirmation {point_id} resolved_at 格式非法")
             errors.extend(_validate_evidence_references(point.get("resolution_evidence_references"), f"Confirmation {point_id} resolution", True, evidence_root=evidence_root))
+            resolution_evidence = [
+                item for item in point.get("resolution_evidence_references", [])
+                if isinstance(item, dict)
+            ]
+            if not resolution_evidence or any(
+                item.get("source_type") != "user_confirmation"
+                or (item.get("confirmation_id") not in {None, point_id})
+                for item in resolution_evidence
+            ):
+                errors.append(f"CONFIRMATION_DECISION_WITHOUT_SOURCE: {point_id} resolved")
             unresolved_linked = [
                 fact_id for fact_id in linked
                 if facts_by_id.get(fact_id, {}).get("affects_core_expectation") is True
@@ -1491,11 +1648,45 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
                 errors.append(
                     f"Confirmation {point_id} 已 resolved，但关联核心 Fact 仍为 missing/conflicting：{unresolved_linked}"
                 )
+            applied_evidence = {
+                evidence_reference_identity(item)
+                for fact_id in linked
+                for item in facts_by_id.get(fact_id, {}).get("evidence_references", [])
+                if isinstance(item, dict)
+            }
+            if resolution_evidence and not any(
+                evidence_reference_identity(item) in applied_evidence
+                for item in resolution_evidence
+            ):
+                errors.append(f"CONFIRMATION_NOT_APPLIED: {point_id}")
         if point.get("status") == "skipped":
             if not point.get("skip_reason") or not point.get("decision_evidence"):
                 errors.append(f"Confirmation {point_id} skipped 必须提供 skip_reason 和 decision_evidence")
             errors.extend(_validate_evidence_references(point.get("decision_evidence"), f"Confirmation {point_id} decision", evidence_root=evidence_root))
+            decision_evidence = [
+                item for item in point.get("decision_evidence", [])
+                if isinstance(item, dict)
+            ]
+            if not decision_evidence or any(
+                item.get("source_type") != "user_confirmation"
+                or (item.get("confirmation_id") not in {None, point_id})
+                for item in decision_evidence
+            ):
+                errors.append(f"UNAUTHORIZED_CONFIRMATION_SKIP: {point_id}")
+        if point.get("severity") == "blocking" and point.get("status") == "skipped":
+            errors.append(f"CONFIRMATION_STATE_CONFLICT: blocking {point_id} skipped 仍阻止下游")
     for fact_id, category in categories.items():
+        fact = facts_by_id.get(fact_id, {})
+        if (
+            category == "confirmed"
+            and fact.get("affects_core_expectation") is False
+            and any(token in str(fact.get("statement", "")) for token in ("未明确", "未确认", "未知"))
+            and any(
+                point.get("severity") == "blocking" and fact_id in point.get("fact_ids", [])
+                for point in confirmations
+            )
+        ):
+            errors.append(f"CONFIRMATION_STATE_CONFLICT: 确定事实 {fact_id} 状态互相矛盾")
         if category == "conflicting" and fact_id not in confirmation_fact_ids:
             errors.append(f"冲突事实 {fact_id} 未关联待确认点")
         if category == "missing" and facts and next((fact for fact in facts if fact.get("fact_id") == fact_id), {}).get("affects_core_expectation"):
@@ -1690,11 +1881,27 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
     shared_scope = data.get("shared_entry_scope") if isinstance(data.get("shared_entry_scope"), dict) else None
     shared_scope_id = shared_scope.get("scope_id") if shared_scope else None
     shared_scope_paths: set[tuple[str, str, str]] = set()
+    shared_groups: dict[str, dict[str, Any]] = {}
+    strict_scope_bindings = bool(
+        shared_scope
+        and (
+            any(
+                isinstance(group, dict) and group.get("group_id")
+                for group in shared_scope.get("groups", [])
+            )
+            or any(case.get("shared_scope_group_id") for case in cases)
+        )
+    )
     if shared_scope:
         group_names: list[str] = []
         abbreviated_markers = ("上述", "同上", "前述", "等入口", "其余入口", "其他入口", "同前")
         for group in shared_scope.get("groups", []):
             group_name = str(group.get("group_name", ""))
+            group_id = str(group.get("group_id", ""))
+            if strict_scope_bindings and (not group_id or group_id in shared_groups):
+                errors.append(f"SHARED_SCOPE_GROUP_ID_INVALID: {group_id or '<missing>'}")
+            elif group_id:
+                shared_groups[group_id] = group
             group_names.append(group_name)
             subgroup_names: list[str] = []
             for subgroup in group.get("subgroups", []):
@@ -1737,12 +1944,12 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
         for dimension in secondary:
             if dimension not in DIMENSIONS:
                 errors.append(f"UNKNOWN_SECONDARY_DIMENSION: {tc_id} {dimension}")
+        scope_reference = case.get("shared_entry_scope_id")
         common = case.get("common_entry")
         modules = bool(case.get("module_level_1") and case.get("module_level_2"))
-        if bool(common) == modules:
+        if not scope_reference and bool(common) == modules:
             errors.append(f"{tc_id} 必须在 common_entry 与两级模块结构中二选一")
         branches = case.get("entry_branches", [])
-        scope_reference = case.get("shared_entry_scope_id")
         if branches and len(branches) >= SHARED_ENTRY_SCOPE_MIN_ENTRIES:
             errors.append(
                 f"SIX_OR_MORE_ENTRIES_REQUIRE_SHARED_SCOPE: {tc_id} 有 {len(branches)} 个入口，必须使用 shared_entry_scope 公共步骤结构"
@@ -1752,6 +1959,19 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
                 errors.append(f"SHARED_ENTRY_SCOPE_REFERENCE_INVALID: {tc_id} 引用不存在的 {scope_reference}")
             if branches:
                 errors.append(f"SHARED_ENTRY_SCOPE_MIXED_WITH_BRANCHES: {tc_id} 不得同时使用 shared_entry_scope 与 entry_branches")
+            if strict_scope_bindings:
+                group_id = str(case.get("shared_scope_group_id", ""))
+                group = shared_groups.get(group_id)
+                if group is None:
+                    errors.append(
+                        f"TESTCASE_INHERITS_UNRELATED_SCOPE: {tc_id} 未绑定有效 shared_scope_group_id"
+                    )
+                elif str(tc_id) not in {
+                    str(value) for value in group.get("applies_to_tc_ids", [])
+                }:
+                    errors.append(
+                        f"TESTCASE_INHERITS_UNRELATED_SCOPE: {tc_id} 不在 {group_id} 的适用范围"
+                    )
         if branches:
             if case.get("steps") or case.get("expected_results"):
                 errors.append(f"{tc_id} 多入口模型顶层 steps 和 expected_results 必须为空")
@@ -1827,6 +2047,14 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
         unknown_scope_tcs = expected_scope_tcs - tc_ids
         if unknown_scope_tcs:
             errors.append(f"SHARED_ENTRY_SCOPE_UNKNOWN_TC: {sorted(unknown_scope_tcs)}")
+        for group_id, group in shared_groups.items():
+            unknown_group_tcs = {
+                str(value) for value in group.get("applies_to_tc_ids", [])
+            } - tc_ids
+            if unknown_group_tcs:
+                errors.append(
+                    f"SHARED_SCOPE_GROUP_UNKNOWN_TC: {group_id} {sorted(unknown_group_tcs)}"
+                )
     branches = {branch.get("branch_id") for case in cases for branch in case.get("entry_branches", [])}
     actual_branch_count = len(branches)
     if "branch_count" in data and data.get("branch_count") != actual_branch_count:
@@ -2194,6 +2422,30 @@ def validate_model_links(
     """Validate IDs and reverse mappings across all structured handoff models."""
 
     errors: list[str] = []
+    registry_ids = {
+        str(item.get("source_id"))
+        for item in (requirement or {}).get("source_registry", [])
+        if isinstance(item, dict)
+    }
+    if registry_ids:
+        for model_name, model in (("risk", risk_matrix), ("testcase", testcase_model)):
+            for pointer, evidence in _iter_evidence_references(model, f"/{model_name}"):
+                if str(evidence.get("source_id")) not in registry_ids:
+                    errors.append(
+                        f"SOURCE_NOT_IN_CURRENT_INVOCATION: {pointer} "
+                        f"source_id={evidence.get('source_id')}"
+                    )
+    confirmation_summary = summarize_confirmations(requirement or {})
+    if (
+        (
+            confirmation_summary["blocking_pending_count"] > 0
+            or confirmation_summary["skipped_core_count"] > 0
+        )
+        and (risk_matrix.get("risk_items") or testcase_model.get("cases"))
+    ):
+        errors.append(
+            "CONFIRMATION_STATE_CONFLICT: blocking Confirmation 未关闭时不得生成下游 Risk/Testcase"
+        )
     criteria_by_id = {
         item.get("criterion_id"): item for item in (requirement or {}).get("acceptance_criteria", [])
     }
@@ -3295,8 +3547,14 @@ def valid_generated_at(value: Any) -> bool:
     return True
 
 
+def load_json_value(path: Path) -> Any:
+    """Load JSON without constraining the root type."""
+
+    return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
 def load_json(path: Path) -> dict[str, Any]:
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    data = load_json_value(path)
     if not isinstance(data, dict):
         raise ValueError(f"{path} 根对象必须是 JSON object")
     return data

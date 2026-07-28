@@ -148,7 +148,7 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
 
         skipped = self.completed_model()
         skipped["confirmation_points"] = [self.blocking_confirmation(status="skipped", severity="nonblocking")]
-        with self.assertRaisesRegex(ModeError, "skipped_core_count=1"):
+        with self.assertRaisesRegex(ModeError, "UNAUTHORIZED_CONFIRMATION_SKIP"):
             extract_candidates(skipped, [self.candidate_spec()], explicitly_requested=True)
 
         unresolved = self.completed_model()
@@ -190,7 +190,7 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
         spec = self.candidate_spec()
         spec["source_fact_ids"] = []
         spec["source_confirmation_ids"] = ["CONF-009"]
-        with self.assertRaisesRegex(ModeError, "不得仅由 code_context"):
+        with self.assertRaisesRegex(ModeError, "CONFIRMATION_DECISION_WITHOUT_SOURCE"):
             extract_candidates(model, [spec], explicitly_requested=True, evidence_root=ROOT)
 
     def test_prompt_is_suppressed_for_pre_review_blocking_or_no_reusable_rule(self):

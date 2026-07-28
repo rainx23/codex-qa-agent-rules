@@ -1,0 +1,54 @@
+{
+  "fixture_id": "main_20260725_ad_hoc_build",
+  "source": "untracked failure scene migrated from main",
+  "files": [
+    {
+      "fixture_path": "run_build.py.txt",
+      "original_path": "temp-sources/run_build.py",
+      "size": 6587,
+      "sha256": "b4ae372997366e69764de9eabfdbec59e101c9fd51a139c3b4fcf3099a12c714"
+    },
+    {
+      "fixture_path": "gen_xmind.py.txt",
+      "original_path": "temp-sources/gen_xmind.py",
+      "size": 3450,
+      "sha256": "787d43457a65845212f4b8ad301c5abc1596655c79cd67b819f66f798cbef69c"
+    },
+    {
+      "fixture_path": "manifest.json",
+      "original_path": "testcases/stock-t0-base-share-20260725/manifest.json",
+      "size": 1798,
+      "sha256": "91780215487fa7b327a2a9b65b13e88acf5302eb7cc1229f60e2c063252a2f42"
+    },
+    {
+      "fixture_path": "delivery-summary.json",
+      "original_path": "testcases/stock-t0-base-share-20260725/delivery-summary.json",
+      "size": 3890,
+      "sha256": "ab1f0b676be6418d2a4913e7953b5145259bd7aee7cbc9fa982e937df3903ab6"
+    },
+    {
+      "fixture_path": "requirement-analysis.json",
+      "original_path": "testcases/stock-t0-base-share-20260725/requirement-analysis.json",
+      "size": 77769,
+      "sha256": "1d371901bb7c19106838d264890942a2c5576809a0542e7efd428ce71c521229"
+    },
+    {
+      "fixture_path": "artifact.xmind.md",
+      "original_path": "testcases/stock-t0-base-share-20260725/stock-t0-base-share-20260725.xmind.md",
+      "size": 9731,
+      "sha256": "6f3544d5645e11f90b1c718d2383cd71981ebd750f624d4ed874a5c5c87d37e2"
+    },
+    {
+      "fixture_path": "manifest-target.xmind",
+      "original_path": "testcases/stock-t0-base-share-20260725/stock-t0-base-share-20260725.xmind",
+      "size": 1212,
+      "sha256": "32c74960a6cb913b5e0a2426a0877096cc789ffb99482f68583c9e137ce917f1"
+    },
+    {
+      "fixture_path": "duplicate-workbook.xmind",
+      "original_path": "testcases/stock-t0-base-share-20260725/stock-t0-base-share-20260725.xmind_workbook.xmind",
+      "size": 5284,
+      "sha256": "d57d7d683dba8c92b802f25c233fd041717426518c949e21469c5443669ee60b"
+    }
+  ]
+}

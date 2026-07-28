@@ -238,6 +238,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -377,6 +390,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -537,6 +563,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -694,6 +733,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -827,6 +879,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -969,6 +1034,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",

@@ -7,6 +7,7 @@ import argparse
 import copy
 import hashlib
 import json
+import shutil
 import sys
 import tempfile
 import time
@@ -26,7 +27,7 @@ from qa_artifact_builder import (
     render_testcase_outline,
     render_xmind_markdown,
 )
-from qa_contracts import load_json, read_rule_version
+from qa_contracts import load_json, load_json_value, read_rule_version
 from qa_model_normalizer import NormalizationError
 from qa_preflight_diagnostics import summarize_issues
 from qa_validation import ValidationError
@@ -37,6 +38,18 @@ from validate_task import run_task_validation
 
 
 FormalValidator = Callable[..., list[str]]
+PROFILE_LOCAL = "local"
+PROFILE_FORMAL = "formal"
+FORMAL_REQUEST_MARKERS = (
+    "正式归档",
+    "formal 模式",
+    "formal模式",
+    "生成 manifest",
+    "更新 index",
+    "更新 testcases/index.md",
+    "生成 evidence bundle",
+    "执行完整归档 audit",
+)
 
 
 class BuildFailure(ValueError):
@@ -52,6 +65,25 @@ class BuildFailure(ValueError):
         self.issues = issues or []
         self.audit_path = audit_path
         self.diagnostic_path = diagnostic_path
+
+
+def resolve_profile(
+    request_text: str | None = None,
+    explicit_profile: str | None = None,
+) -> str:
+    """Route ordinary generation to Local and only explicit archive intent to Formal."""
+
+    if explicit_profile is not None:
+        normalized = explicit_profile.strip().lower()
+        if normalized not in {PROFILE_LOCAL, PROFILE_FORMAL}:
+            raise BuildFailure(f"未知 profile：{explicit_profile}")
+        return normalized
+    normalized_request = " ".join((request_text or "").lower().split())
+    return (
+        PROFILE_FORMAL
+        if any(marker in normalized_request for marker in FORMAL_REQUEST_MARKERS)
+        else PROFILE_LOCAL
+    )
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -185,39 +217,35 @@ def _stage_evidence_snapshots(
     root: Path,
     output_dir: Path,
     source_files: list[Path],
-) -> tuple[tempfile.TemporaryDirectory[str], Path, list[str], list[tuple[Path, str]]]:
+    work_dir: Path,
+) -> tuple[list[str], list[tuple[Path, str]]]:
     """Create UTF-8 snapshots in a temporary mirror of their final bundle paths."""
 
-    temporary = tempfile.TemporaryDirectory(prefix="qa-evidence-stage-")
-    stage_root = Path(temporary.name)
+    stage_root = work_dir / "evidence-stage"
     output_relative = _relative(root, output_dir)
     seen_names: set[str] = set()
     staged: list[tuple[Path, str]] = []
     snapshot_relatives: list[str] = []
-    try:
-        for source in source_files:
-            resolved = source.resolve()
-            if resolved != root and root not in resolved.parents:
-                raise BuildFailure(f"Evidence 来源必须位于仓库内：{source}")
-            if not resolved.is_file():
-                raise BuildFailure(f"Evidence 来源不存在：{source}")
-            name = resolved.name
-            if name in seen_names:
-                raise BuildFailure(f"Evidence 快照文件名冲突：{name}")
-            seen_names.add(name)
-            try:
-                text = resolved.read_text(encoding="utf-8-sig")
-            except UnicodeDecodeError as exc:
-                raise BuildFailure(f"Evidence 来源不是 UTF-8：{source}") from exc
-            relative = f"{output_relative}/evidence/{name}"
-            staged_path = stage_root / Path(relative)
-            atomic_write_text(staged_path, text)
-            snapshot_relatives.append(relative)
-            staged.append((staged_path, relative))
-    except Exception:
-        temporary.cleanup()
-        raise
-    return temporary, stage_root, snapshot_relatives, staged
+    for source in source_files:
+        resolved = source.resolve()
+        if resolved != root and root not in resolved.parents:
+            raise BuildFailure(f"Evidence 来源必须位于仓库内：{source}")
+        if not resolved.is_file():
+            raise BuildFailure(f"Evidence 来源不存在：{source}")
+        name = resolved.name
+        if name in seen_names:
+            raise BuildFailure(f"Evidence 快照文件名冲突：{name}")
+        seen_names.add(name)
+        try:
+            text = resolved.read_text(encoding="utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise BuildFailure(f"Evidence 来源不是 UTF-8：{source}") from exc
+        relative = f"{output_relative}/evidence/{name}"
+        staged_path = stage_root / Path(relative)
+        atomic_write_text(staged_path, text)
+        snapshot_relatives.append(relative)
+        staged.append((staged_path, relative))
+    return snapshot_relatives, staged
 
 
 def _rewrite_evidence_to_snapshots(
@@ -236,9 +264,18 @@ def _rewrite_evidence_to_snapshots(
 
     def visit(value: Any, pointer: str) -> None:
         if isinstance(value, dict):
+            if pointer.startswith("/requirement/source_registry/"):
+                current = value.get("source_path")
+                if isinstance(current, str) and current in mapping:
+                    value["snapshot_path"] = mapping[current]
             for field in ("source_path", "snapshot_path"):
                 current = value.get(field)
                 if isinstance(current, str) and current in mapping:
+                    if (
+                        pointer.startswith("/requirement/source_registry/")
+                        and field == "source_path"
+                    ):
+                        continue
                     replacement = mapping[current]
                     value[field] = replacement
                     changes.append({
@@ -366,13 +403,27 @@ def _write_blocked_build_audit(
         "status": "blocked",
         **summarize_issues(issues),
     })
+    event_counts = invocation.get("event_counts", {})
+    failed_stage = next(
+        (
+            str(item.get("stage"))
+            for item in stages
+            if item.get("status") == "failed"
+        ),
+        "unknown",
+    )
+    if isinstance(event_counts, dict):
+        event_counts["first_failure_stage"] = failed_stage
+        event_counts["total_duration_ms"] = sum(
+            int(item.get("duration_ms", 0) or 0) for item in stages
+        )
     runs.append({
         "run_id": f"qa-build-{run_number:04d}",
         "recorded_at": datetime.now(timezone.utc).isoformat(timespec="milliseconds"),
         "status": "blocked",
         "preflight_run_count": 1,
         "validate_task_run_count": 0,
-        "failed_stage": "preflight",
+        "failed_stage": failed_stage,
         "error_count": len(issues),
         "diagnostic_path": _relative(root, diagnostic),
         "written_artifact_count": 0,
@@ -430,7 +481,9 @@ def _write_success_build_audit(
             item.get("stage") == "publish" and item.get("status") == "passed"
             for item in stages
         ),
-        "index_updated": True,
+        "index_updated": bool(
+            invocation.get("event_counts", {}).get("index_update_count")
+        ),
         **invocation,
         "stages": stages,
     })
@@ -446,10 +499,99 @@ def _write_success_build_audit(
 def _load_coverage(path: Path | None) -> list[dict[str, Any]]:
     if path is None:
         return []
-    value = load_json(path)
+    value = load_json_value(path)
     if not isinstance(value, list):
         raise BuildFailure("coverage plan 根节点必须是数组")
     return value
+
+
+def _validate_output_profile(output_dir: Path, profile: str, paths: dict[str, Path]) -> None:
+    files = [path for path in output_dir.rglob("*") if path.is_file()]
+    python_files = [path for path in files if path.suffix.lower() == ".py"]
+    if python_files:
+        raise BuildFailure(
+            "TEMPORARY_SCRIPT_CREATED: 正式输出目录禁止 Python 脚本："
+            + ", ".join(path.name for path in python_files)
+        )
+    xmind_files = [path for path in files if path.suffix.lower() == ".xmind"]
+    if len(xmind_files) != 1:
+        raise BuildFailure(
+            f"DUPLICATE_XMIND_ARTIFACT: 最终必须且只能有一个 .xmind，实际 {len(xmind_files)}"
+        )
+    if any(path.name.endswith("_workbook.xmind") for path in xmind_files):
+        raise BuildFailure("DUPLICATE_XMIND_ARTIFACT: 禁止残留 *_workbook.xmind")
+
+    allowed = {
+        paths[key].resolve()
+        for key in ("requirement", "diff", "risk", "testcase", "report", "markdown", "xmind")
+        if key in paths
+    }
+    if profile == PROFILE_FORMAL:
+        allowed.update(
+            paths[key].resolve()
+            for key in ("manifest", "summary", "audit")
+            if key in paths
+        )
+        unexpected = [
+            path for path in files
+            if path.resolve() not in allowed and "evidence" not in path.relative_to(output_dir).parts
+        ]
+    else:
+        unexpected = [path for path in files if path.resolve() not in allowed]
+    if unexpected:
+        raise BuildFailure(
+            f"OUTPUT_FILE_NOT_ALLOWED_FOR_PROFILE: profile={profile} 禁止输出："
+            + ", ".join(path.relative_to(output_dir).as_posix() for path in unexpected)
+        )
+
+
+def _formal_validation_results(
+    records: list[dict[str, Any]],
+    *,
+    preflight_passed: bool,
+    manifest_passed: bool,
+    index_passed: bool,
+) -> dict[str, str]:
+    stage_status = {
+        str(item.get("stage")): item.get("status")
+        for item in records
+        if isinstance(item, dict)
+    }
+    passed = "通过"
+    failed = "失败"
+    return {
+        "Requirement Model": passed if preflight_passed else failed,
+        "Risk Matrix": passed if preflight_passed else failed,
+        "Testcase Model": passed if preflight_passed else failed,
+        "XMind Markdown": passed if preflight_passed else failed,
+        "XMind Workbook 完整性": passed if preflight_passed else failed,
+        "Manifest": passed if manifest_passed else failed,
+        "Index": passed if index_passed else failed,
+        "正式产物统一扫描": (
+            passed if stage_status.get("validate_formal_artifacts") == "passed"
+            else "本轮未运行"
+        ),
+        "全量单元测试": (
+            failed if any(
+                name.startswith("unittest:") and status == "failed"
+                for name, status in stage_status.items()
+            ) else "本轮未运行"
+        ),
+        "git diff --check": (
+            passed if stage_status.get("git_diff_check") == "passed"
+            else failed if stage_status.get("git_diff_check") == "failed"
+            else "本轮未运行"
+        ),
+    }
+
+
+def _cleanup_workdir(root: Path, task_work_root: Path, work_dir: Path) -> None:
+    shutil.rmtree(work_dir, ignore_errors=True)
+    try:
+        task_work_root.rmdir()
+        (root / ".qa-work").rmdir()
+    except OSError:
+        pass
 
 
 def build_artifacts(
@@ -460,7 +602,7 @@ def build_artifacts(
     testcase_path: Path,
     output_dir: Path,
     artifact_id: str,
-    source_id: str,
+    source_id: str | list[str],
     source_type: str,
     source_files: list[Path],
     diff_path: Path | None = None,
@@ -474,12 +616,48 @@ def build_artifacts(
     generated_at: str | None = None,
     allow_retry: bool = False,
     retry_reason: str | None = None,
-    archive: bool = True,
-    run_formal_validation: bool = True,
+    profile: str = PROFILE_LOCAL,
+    archive: bool | None = None,
+    keep_workdir: bool = False,
     formal_validator: FormalValidator = run_task_validation,
+    failure_injector: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
+    pipeline_started = time.perf_counter()
     root = root.resolve()
     output_dir = output_dir.resolve()
+    profile = resolve_profile(explicit_profile=profile)
+    if archive is not None:
+        compatibility_profile = PROFILE_FORMAL if archive else PROFILE_LOCAL
+        if profile != PROFILE_LOCAL and profile != compatibility_profile:
+            raise BuildFailure("profile 与 archive 参数冲突")
+        profile = compatibility_profile
+    archive = profile == PROFILE_FORMAL
+    event_counts: dict[str, Any] = {
+        "profile": profile,
+        "build_invocation_count": 1,
+        "preflight_count": 0,
+        "validate_task_count": 0,
+        "pipeline_audit_run_count": 0,
+        "requirement_model_read_count": 0,
+        "requirement_model_write_count": 0,
+        "risk_matrix_read_count": 0,
+        "risk_matrix_write_count": 0,
+        "testcase_model_read_count": 0,
+        "testcase_model_write_count": 0,
+        "markdown_write_count": 0,
+        "markdown_parse_count": 0,
+        "xmind_generation_count": 0,
+        "manifest_generation_count": 0,
+        "index_update_count": 0,
+        "temporary_python_script_count": 0,
+        "json_patch_count": 0,
+        "replace_in_file_count": 0,
+        "formal_model_patch_count": 0,
+        "automatic_retry_count": 0,
+        "created_files": [],
+        "first_failure_stage": None,
+        "total_duration_ms": 0,
+    }
     if output_dir != root and root not in output_dir.parents:
         raise BuildFailure(f"输出目录必须位于仓库内：{output_dir}")
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -493,13 +671,19 @@ def build_artifacts(
         if archive else None
     )
     source_relatives = [_relative(root, path) for path in source_files]
+    source_ids = [source_id] if isinstance(source_id, str) else list(source_id)
+    if len(source_ids) != len(source_relatives):
+        raise BuildFailure("source_id 必须与 source_file 一一对应")
     stages: list[dict[str, Any]] = []
 
     started = time.perf_counter()
     requirement_source = load_json(requirement_path)
+    event_counts["requirement_model_read_count"] += 1
     diff_source = load_json(diff_path) if diff_path else None
     risk_source = load_json(risk_path)
+    event_counts["risk_matrix_read_count"] += 1
     testcase_source = load_json(testcase_path)
+    event_counts["testcase_model_read_count"] += 1
     model_metadata = _source_model_metadata(
         root,
         artifact_id=artifact_id,
@@ -523,6 +707,47 @@ def build_artifacts(
         allow_retry=allow_retry,
         retry_reason=retry_reason,
     )
+    invocation["profile"] = profile
+    invocation["event_counts"] = event_counts
+
+    def inject_failure(stage: str) -> None:
+        if failure_injector is None:
+            return
+        try:
+            failure_injector(stage)
+        except Exception as exc:
+            issues = [{
+                "artifact": stage,
+                "json_pointer": "/",
+                "error_code": "INJECTED_STAGE_FAILURE",
+                "message": str(exc),
+            }]
+            stages.append(_record(
+                stage, time.perf_counter(), "failed",
+                error_count=1, errors=issues,
+            ))
+            blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+                root=root,
+                output_dir=output_dir,
+                issues=issues,
+                stages=stages,
+                normalization_log=[],
+                build_audit_path=resolved_build_audit,
+                diagnostic_path=diagnostic_path,
+                invocation=invocation,
+            )
+            raise BuildFailure(
+                f"{stage} injected failure",
+                issues,
+                audit_path=blocked_audit,
+                diagnostic_path=blocked_diagnostic,
+            ) from exc
+
+    event_counts["preflight_count"] += 1
+    inject_failure("requirement")
+    inject_failure("risk")
+    inject_failure("testcase")
+    inject_failure("normalizer")
     try:
         models = build_models(
             requirement_source,
@@ -532,7 +757,10 @@ def build_artifacts(
             coverage_assignments=_load_coverage(coverage_plan_path),
             evidence_root=root,
             source_files=source_relatives,
+            source_ids=source_ids,
             generated_at=generated_at,
+            output_dir=output_dir,
+            profile=profile,
         )
     except NormalizationError as exc:
         issues = exc.issues
@@ -592,9 +820,13 @@ def build_artifacts(
             diagnostic_path=blocked_diagnostic,
         ) from exc
     try:
+        inject_failure("markdown")
         report_text = render_analysis_report(models, read_rule_version(root))
         outline = render_testcase_outline(models.testcase)
+        event_counts["markdown_parse_count"] += 1
         markdown_text = render_xmind_markdown(outline)
+    except BuildFailure:
+        raise
     except (KeyError, TypeError, ValueError, ValidationError) as exc:
         issues = [{
             "artifact": "xmind_markdown",
@@ -629,6 +861,7 @@ def build_artifacts(
     stages.append(_record("build_and_render", started, "passed", model_write_count=0))
 
     started = time.perf_counter()
+    inject_failure("preflight")
     issues, outline = preflight_models_and_rendering(
         root, models, report_text, markdown_text, outline
     )
@@ -656,15 +889,25 @@ def build_artifacts(
         "preflight", started, "passed", error_count=0, markdown_parse_count=1
     ))
 
-    evidence_stage, _, snapshot_relatives, staged_evidence = (
-        _stage_evidence_snapshots(root, output_dir, source_files)
-    )
-    models = _rewrite_evidence_to_snapshots(
-        models,
-        dict(zip(source_relatives, snapshot_relatives)),
-    )
-    source_relatives = snapshot_relatives
-    output_dir.mkdir(parents=True, exist_ok=True)
+    task_work_root = root / ".qa-work" / re_safe_slug(artifact_id)
+    task_work_root.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="run-", dir=task_work_root))
+    staged_evidence: list[tuple[Path, str]] = []
+    try:
+        if archive:
+            snapshot_relatives, staged_evidence = _stage_evidence_snapshots(
+                root, output_dir, source_files, work_dir
+            )
+            models = _rewrite_evidence_to_snapshots(
+                models,
+                dict(zip(source_relatives, snapshot_relatives)),
+            )
+            source_relatives = snapshot_relatives
+        output_dir.mkdir(parents=True, exist_ok=True)
+    except Exception as exc:
+        if not keep_workdir:
+            _cleanup_workdir(root, task_work_root, work_dir)
+        raise
     slug = re_safe_slug(artifact_id)
     paths = {
         "requirement": output_dir / "requirement-analysis.json",
@@ -677,6 +920,8 @@ def build_artifacts(
     if archive:
         paths["manifest"] = output_dir / "manifest.json"
         paths["summary"] = output_dir / "delivery-summary.md"
+        assert audit_path is not None
+        paths["audit"] = audit_path
     if models.diff is not None:
         paths["diff"] = output_dir / "diff-impact.json"
     published: list[Path] = []
@@ -695,30 +940,36 @@ def build_artifacts(
             published.append(target)
         atomic_write_json(paths["requirement"], models.requirement)
         published.append(paths["requirement"])
+        event_counts["requirement_model_write_count"] += 1
         if models.diff is not None:
             atomic_write_json(paths["diff"], models.diff)
             published.append(paths["diff"])
         atomic_write_json(paths["risk"], models.risk)
         published.append(paths["risk"])
+        event_counts["risk_matrix_write_count"] += 1
         atomic_write_json(paths["testcase"], models.testcase)
         published.append(paths["testcase"])
+        event_counts["testcase_model_write_count"] += 1
         atomic_write_text(paths["report"], report_text)
         published.append(paths["report"])
         atomic_write_text(paths["markdown"], markdown_text)
         published.append(paths["markdown"])
-        with tempfile.TemporaryDirectory(dir=output_dir, prefix=".xmind-build-") as temporary:
-            staged_xmind = Path(temporary) / paths["xmind"].name
-            convert_outline(paths["markdown"], outline, staged_xmind)
-            staged_xmind.replace(paths["xmind"])
+        event_counts["markdown_write_count"] += 1
+        staged_xmind = work_dir / paths["xmind"].name
+        inject_failure("xmind")
+        convert_outline(paths["markdown"], outline, staged_xmind)
+        event_counts["xmind_generation_count"] += 1
+        staged_xmind.replace(paths["xmind"])
         published.append(paths["xmind"])
 
         if archive:
             assert index_path is not None
+            inject_failure("formal_manifest")
             manifest_data = build_manifest_data(
                 root,
                 models=models,
                 artifact_id=artifact_id,
-                source_id=source_id,
+                source_id=source_ids[0],
                 source_type=source_type,
                 source_files=source_relatives,
                 report_path=_relative(root, paths["report"]),
@@ -734,33 +985,16 @@ def build_artifacts(
             )
             atomic_write_json(paths["manifest"], manifest_data)
             published.append(paths["manifest"])
+            event_counts["manifest_generation_count"] += 1
             _, manifest_errors = validate_manifest_file(
                 paths["manifest"], xmind_outline=outline
             )
             if manifest_errors:
                 raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
+            inject_failure("formal_index_audit")
             update_index(index_path, paths["manifest"])
             index_updated = True
-            summary = render_delivery_summary(
-                paths["manifest"],
-                validation_results={
-                    "Requirement Model": "通过",
-                    "Risk Matrix": "通过",
-                    "Testcase Model": "通过",
-                    "XMind Markdown": "通过",
-                    "XMind Workbook 完整性": "通过",
-                    "Manifest": "通过",
-                    "Index": "通过",
-                    "正式产物统一扫描": "本轮未运行",
-                    "全量单元测试": "本轮未运行",
-                    "git diff --check": "本轮未运行",
-                },
-            )
-            summary_errors = validate_summary(summary, paths["manifest"])
-            if summary_errors:
-                raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
-            atomic_write_text(paths["summary"], summary)
-            published.append(paths["summary"])
+            event_counts["index_update_count"] += 1
         stages.append(_record(
             "publish", started, "passed",
             model_write_count=3 + int(models.diff is not None),
@@ -778,39 +1012,80 @@ def build_artifacts(
             normalization_log=list(models.normalization_log),
         ))
 
-        formal_errors: list[str] = []
+        validation_errors: list[str] = []
+        validation_records: list[dict[str, Any]] = []
+        started = time.perf_counter()
+        event_counts["validate_task_count"] += 1
+        inject_failure("validate_task")
         if archive:
             assert index_path is not None
             assert audit_path is not None
-            if run_formal_validation:
-                started = time.perf_counter()
-                formal_records: list[dict[str, Any]] = []
-                formal_errors = formal_validator(
-                    paths["manifest"], index_path, [], formal_records, outline
-                )
-                stages.append(_record(
-                    "validate_task",
-                    started,
-                    "failed" if formal_errors else "passed",
-                    run_count=1,
-                    error_count=len(formal_errors),
-                    errors=formal_errors,
-                    details=formal_records,
-                ))
-            else:
-                stages.append({
-                    "stage": "validate_task",
-                    "status": "skipped",
-                    "duration_ms": 0,
-                    "run_count": 0,
-                    "error_count": 0,
-                })
-            status = "failed" if formal_errors else "passed"
-            _write_pipeline_audit(
-                audit_path, root, paths["manifest"], stages, status, invocation
+            validation_errors = formal_validator(
+                paths["manifest"], index_path, [], validation_records, outline
             )
-            if formal_errors:
-                raise BuildFailure("正式 validate_task 失败：" + "；".join(formal_errors))
+        else:
+            validation_errors = formal_validator(
+                None,
+                None,
+                [],
+                validation_records,
+                outline,
+                profile=PROFILE_LOCAL,
+                requirement=paths["requirement"],
+                diff=paths.get("diff"),
+                risk=paths["risk"],
+                testcase=paths["testcase"],
+                report=paths["report"],
+                xmind_markdown=paths["markdown"],
+                xmind=paths["xmind"],
+            )
+        stages.append(_record(
+            "validate_task",
+            started,
+            "failed" if validation_errors else "passed",
+            run_count=1,
+            error_count=len(validation_errors),
+            errors=validation_errors,
+            details=validation_records,
+        ))
+        if validation_errors:
+            raise BuildFailure(
+                f"{'正式' if archive else 'Local'} validate_task 失败："
+                + "；".join(validation_errors)
+            )
+        if archive:
+            summary = render_delivery_summary(
+                paths["manifest"],
+                validation_results=_formal_validation_results(
+                    validation_records,
+                    preflight_passed=True,
+                    manifest_passed=True,
+                    index_passed=True,
+                ),
+            )
+            summary_errors = validate_summary(summary, paths["manifest"])
+            if summary_errors:
+                raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
+            atomic_write_text(paths["summary"], summary)
+            published.append(paths["summary"])
+            event_counts["pipeline_audit_run_count"] += 1
+            event_counts["created_files"] = [
+                _relative(root, path) for path in published if path.is_file()
+            ]
+            event_counts["total_duration_ms"] = round(
+                (time.perf_counter() - pipeline_started) * 1000
+            )
+            _write_pipeline_audit(
+                audit_path, root, paths["manifest"], stages, "passed", invocation
+            )
+            published.append(audit_path)
+        _validate_output_profile(output_dir, profile, paths)
+        event_counts["created_files"] = [
+            _relative(root, path) for path in published if path.is_file()
+        ]
+        event_counts["total_duration_ms"] = round(
+            (time.perf_counter() - pipeline_started) * 1000
+        )
         success_build_audit = _write_success_build_audit(
             root=root,
             output_dir=output_dir,
@@ -820,9 +1095,11 @@ def build_artifacts(
         )
         return {
             "status": "passed",
+            "profile": profile,
             "paths": {key: str(value) for key, value in paths.items()},
             "audit": str(audit_path) if audit_path is not None else None,
             "build_audit": str(success_build_audit),
+            "workdir": str(work_dir) if keep_workdir else None,
             "stages": stages,
         }
     except Exception:
@@ -844,9 +1121,41 @@ def build_artifacts(
                 output_dir.rmdir()
         except OSError:
             pass
+        if not any(item.get("status") == "failed" for item in stages):
+            stages.append(_record(
+                "publish", started, "failed", error_count=1, errors=[str(exc)]
+            ))
+        event_counts["created_files"] = []
+        event_counts["total_duration_ms"] = round(
+            (time.perf_counter() - pipeline_started) * 1000
+        )
+        try:
+            if isinstance(exc, BuildFailure) and exc.audit_path is not None:
+                raise RuntimeError("audit already recorded")
+            blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
+                root=root,
+                output_dir=output_dir,
+                issues=[{
+                    "artifact": "pipeline",
+                    "json_pointer": "/",
+                    "error_code": "PIPELINE_STAGE_FAILED",
+                    "message": str(exc),
+                }],
+                stages=stages,
+                normalization_log=models.normalization_log,
+                build_audit_path=resolved_build_audit,
+                diagnostic_path=diagnostic_path,
+                invocation=invocation,
+            )
+            if isinstance(exc, BuildFailure):
+                exc.audit_path = blocked_audit
+                exc.diagnostic_path = blocked_diagnostic
+        except Exception:
+            pass
         raise
     finally:
-        evidence_stage.cleanup()
+        if not keep_workdir:
+            _cleanup_workdir(root, task_work_root, work_dir)
 
 
 def re_safe_slug(value: str) -> str:
@@ -868,7 +1177,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--coverage-plan", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)
     parser.add_argument("--artifact-id", required=True)
-    parser.add_argument("--source-id", required=True)
+    parser.add_argument("--source-id", action="append", required=True)
     parser.add_argument("--source-type", default="requirement")
     parser.add_argument("--source-file", action="append", required=True, type=Path)
     parser.add_argument("--relation", choices=("新增", "补充", "替代", "废弃"), default="新增")
@@ -885,18 +1194,29 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--retry-reason")
     parser.add_argument(
-        "--archive",
-        action="store_true",
-        help="显式执行 Manifest、Index、Delivery Summary、Pipeline Audit 和 validate_task 归档链",
+        "--profile",
+        choices=(PROFILE_LOCAL, PROFILE_FORMAL),
+        help="默认 local；只有明确归档请求才使用 formal",
     )
     parser.add_argument(
-        "--no-validate-task",
+        "--request-text",
+        help="可选原始请求文本；未显式 --profile 时仅按明确归档词路由",
+    )
+    parser.add_argument(
+        "--archive",
         action="store_true",
-        help="仅影响带 --archive 的任务；跳过最终 validate_task",
+        help="兼容参数，等价于 --profile formal",
+    )
+    parser.add_argument(
+        "--keep-workdir",
+        action="store_true",
+        help="保留 .qa-work/<task-id>/<run-id>/ 以便诊断；默认成功和失败均清理",
     )
     args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     try:
+        explicit_profile = args.profile or (PROFILE_FORMAL if args.archive else None)
+        profile = resolve_profile(args.request_text, explicit_profile)
         result = build_artifacts(
             root,
             requirement_path=args.requirement,
@@ -918,8 +1238,8 @@ def main(argv: list[str] | None = None) -> int:
             generated_at=args.generated_at,
             allow_retry=args.allow_retry,
             retry_reason=args.retry_reason,
-            archive=args.archive,
-            run_formal_validation=not args.no_validate_task,
+            profile=profile,
+            keep_workdir=args.keep_workdir,
         )
     except BuildFailure as exc:
         payload = {

@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 
 from file_hash_utils import stable_file_content_hash
-from qa_contracts import compute_core_deduplication_key
+from qa_contracts import compute_core_deduplication_key, confirmation_question_hash
 from qa_validation import SHARED_ENTRY_SCOPE_TITLE
 
 
@@ -139,11 +139,78 @@ def _find_excerpt(lines: list[str], excerpt: str) -> tuple[int, int] | None:
     return matches[0] if len(matches) == 1 else None
 
 
+def _build_source_registry(
+    requirement: dict[str, Any],
+    *,
+    root: Path,
+    source_files: list[str],
+    source_ids: list[str] | None,
+    generated_at: str | None,
+    output_dir: Path | None,
+    profile: str,
+    issues: list[dict[str, str]],
+) -> list[dict[str, Any]]:
+    ids = list(source_ids or requirement.get("source_ids") or [])
+    if not ids and len(source_files) == 1:
+        ids = ["SOURCE-001"]
+    if len(ids) != len(source_files) or len(set(ids)) != len(ids):
+        issues.append(_issue(
+            "/requirement/source_registry",
+            "SOURCE_REGISTRY_MISMATCH",
+            "source_id 必须与本次调用的 source_file 一一对应且不重复",
+        ))
+        return []
+    registry: list[dict[str, Any]] = []
+    output_dir = output_dir.resolve() if output_dir is not None else None
+    captured_at = _captured_at(
+        generated_at, datetime.now().astimezone().isoformat(timespec="seconds")
+    )
+    for index, (source_id, source_file) in enumerate(zip(ids, source_files)):
+        resolved = _safe_relative_path(root, source_file)
+        inside_output = (
+            resolved is not None
+            and output_dir is not None
+            and (resolved == output_dir or output_dir in resolved.parents)
+        )
+        if inside_output:
+            issues.append(_issue(
+                f"/requirement/source_registry/{index}",
+                "SOURCE_MODEL_INSIDE_OUTPUT_DIR",
+                f"输出目录中的文件不得登记为原始输入：{source_file}",
+            ))
+            continue
+        if (
+            resolved is None
+            or not resolved.is_file()
+            or PurePosixPath(source_file).parts[:1] == ("testcases",)
+        ):
+            issues.append(_issue(
+                f"/requirement/source_registry/{index}",
+                "SOURCE_NOT_IN_CURRENT_INVOCATION",
+                f"source_file 不是本次调用允许的真实输入：{source_file}",
+            ))
+            continue
+        relative = resolved.relative_to(root).as_posix()
+        entry: dict[str, Any] = {
+            "source_id": str(source_id),
+            "source_path": relative,
+            "content_hash": stable_file_content_hash(resolved),
+            "source_record_id": relative,
+        }
+        if captured_at is not None:
+            entry["captured_at"] = captured_at
+            entry["captured_timezone"] = "Asia/Shanghai"
+        registry.append(entry)
+    requirement["source_ids"] = ids
+    requirement["source_registry"] = registry
+    return registry
+
+
 def _bind_evidence(
     reference: dict[str, Any],
     *,
     root: Path,
-    source_files: list[str],
+    source_registry: list[dict[str, Any]],
     generated_at: str | None,
     pointer: str,
     log: list[dict[str, str]],
@@ -165,9 +232,36 @@ def _bind_evidence(
     field = "source_path" if storage == "file" else "snapshot_path"
     other = "snapshot_path" if storage == "file" else "source_path"
     path_value = result.get(field)
-    candidates = [str(path_value)] if isinstance(path_value, str) and path_value else []
-    if len(source_files) == 1:
-        candidates.append(source_files[0])
+    source_id = result.get("source_id")
+    registry_by_id = {item["source_id"]: item for item in source_registry}
+    if source_id is not None and source_id not in registry_by_id:
+        issues.append(_issue(
+            pointer,
+            "SOURCE_NOT_IN_CURRENT_INVOCATION",
+            f"Evidence source_id 未在本轮登记：{source_id}",
+        ))
+        return result
+    registry_candidates = (
+        [registry_by_id[source_id]]
+        if source_id in registry_by_id
+        else [
+            item for item in source_registry
+            if path_value in {item.get("source_path"), item.get("snapshot_path")}
+        ]
+    )
+    if not registry_candidates and len(source_registry) == 1:
+        registry_candidates = source_registry
+    if len(registry_candidates) != 1:
+        issues.append(_issue(
+            pointer,
+            "EVIDENCE_SOURCE_UNRESOLVED",
+            "Evidence 必须通过 source_id 或唯一源路径绑定 Source Registry",
+        ))
+        return result
+    registry_entry = registry_candidates[0]
+    candidates = [
+        str(registry_entry.get("snapshot_path") or registry_entry["source_path"])
+    ]
     resolved: Path | None = None
     relative: str | None = None
     for candidate in dict.fromkeys(candidates):
@@ -179,6 +273,16 @@ def _bind_evidence(
     if resolved is None or relative is None:
         issues.append(_issue(pointer, "EVIDENCE_SOURCE_UNRESOLVED", "无法绑定仓库内真实 Evidence 文件"))
         return result
+    actual_hash = stable_file_content_hash(resolved)
+    supplied_hash = result.get("content_hash")
+    if supplied_hash not in {None, "", actual_hash}:
+        issues.append(_issue(
+            pointer,
+            "SOURCE_CONTENT_MISMATCH",
+            f"Evidence content_hash 与当前源不一致：{relative}",
+        ))
+        return result
+    result["source_id"] = registry_entry["source_id"]
     result[field] = relative
     result[other] = None
     try:
@@ -205,8 +309,10 @@ def _bind_evidence(
     result["line_start"] = start
     result["line_end"] = end
     result["excerpt"] = "\n".join(lines[start - 1:end])
-    result["content_hash"] = stable_file_content_hash(resolved)
-    result["captured_at"] = _captured_at(result.get("captured_at"), generated_at)
+    result["content_hash"] = actual_hash
+    result["captured_at"] = _captured_at(
+        result.get("captured_at"), registry_entry.get("captured_at") or generated_at
+    )
     if result["captured_at"] is None:
         issues.append(_issue(pointer, "EVIDENCE_CAPTURE_TIME_MISSING", "captured_at 无法规范化"))
     result["captured_timezone"] = result.get("captured_timezone") or "Asia/Shanghai"
@@ -233,7 +339,7 @@ def _normalize_evidence_tree(
     value: Any,
     *,
     root: Path,
-    source_files: list[str],
+    source_registry: list[dict[str, Any]],
     generated_at: str | None,
     pointer: str,
     log: list[dict[str, str]],
@@ -245,13 +351,14 @@ def _normalize_evidence_tree(
             if key in {
                 "evidence_references", "resolution_evidence_references",
                 "merge_evidence_references", "decision_evidence_references",
+                "decision_evidence",
                 "scope_evidence_references",
             } and isinstance(child, list):
                 value[key] = [
                     _bind_evidence(
                         item,
                         root=root,
-                        source_files=source_files,
+                        source_registry=source_registry,
                         generated_at=generated_at,
                         pointer=f"{child_pointer}/{index}",
                         log=log,
@@ -263,7 +370,7 @@ def _normalize_evidence_tree(
                 _normalize_evidence_tree(
                     child,
                     root=root,
-                    source_files=source_files,
+                    source_registry=source_registry,
                     generated_at=generated_at,
                     pointer=child_pointer,
                     log=log,
@@ -274,12 +381,67 @@ def _normalize_evidence_tree(
             _normalize_evidence_tree(
                 child,
                 root=root,
-                source_files=source_files,
+                source_registry=source_registry,
                 generated_at=generated_at,
                 pointer=f"{pointer}/{index}",
                 log=log,
                 issues=issues,
             )
+
+
+def _normalize_evidence_aliases(
+    value: Any,
+    *,
+    pointer: str,
+    log: list[dict[str, Any]],
+    issues: list[dict[str, str]],
+) -> None:
+    if isinstance(value, dict):
+        old = "decision_evidence_references"
+        new = "decision_evidence"
+        if old in value:
+            if new in value and value[new] != value[old]:
+                issues.append(_issue(
+                    pointer, "NORMALIZATION_FIELD_CONFLICT",
+                    f"{old} 与 {new} 同时存在且值不一致",
+                ))
+            elif new not in value:
+                before = copy.deepcopy(value)
+                value[new] = value.pop(old)
+                _record(log, pointer, f"{old} -> {new}", before=before, after=value)
+        for key, child in value.items():
+            _normalize_evidence_aliases(
+                child, pointer=f"{pointer}/{key}", log=log, issues=issues
+            )
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _normalize_evidence_aliases(
+                child, pointer=f"{pointer}/{index}", log=log, issues=issues
+            )
+
+
+def _bind_confirmation_questions(
+    requirement: dict[str, Any],
+    registry: list[dict[str, Any]],
+) -> None:
+    namespace = ",".join(item["source_id"] for item in registry)
+    source_hash = registry[0]["content_hash"] if registry else ""
+    for point in requirement.get("confirmation_points", []):
+        if not isinstance(point, dict):
+            continue
+        point["source_namespace"] = namespace
+        point["requirement_source_hash"] = source_hash
+        point["question_hash"] = confirmation_question_hash(
+            namespace,
+            str(point.get("confirmation_id", "")),
+            source_hash,
+            str(point.get("question", "")),
+        )
+        for field in ("decision_evidence", "resolution_evidence_references"):
+            for reference in point.get(field, []):
+                if isinstance(reference, dict):
+                    reference["confirmation_id"] = point.get("confirmation_id")
+                    reference["question_hash"] = point["question_hash"]
 
 
 def _unique_evidence(values: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -346,7 +508,9 @@ def _derive_shared_entry_scope(
         "scope_title": SHARED_ENTRY_SCOPE_TITLE,
         "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked_cases],
         "groups": [{
+            "group_id": f"{scope_id}-G001",
             "group_name": "全部业务入口",
+            "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked_cases],
             "subgroups": [{
                 "subgroup_name": "共享入口",
                 "entries": [{"entry_name": name} for name in names],
@@ -356,6 +520,7 @@ def _derive_shared_entry_scope(
     for case in linked_cases:
         branches = case.pop("entry_branches")
         case["shared_entry_scope_id"] = scope_id
+        case["shared_scope_group_id"] = f"{scope_id}-G001"
         case["steps"] = copy.deepcopy(branches[0].get("steps", []))
         case["expected_results"] = copy.deepcopy(
             branches[0].get("expected_results", [])
@@ -372,6 +537,35 @@ def _derive_shared_entry_scope(
     )
 
 
+def _normalize_shared_scope_bindings(
+    testcase: dict[str, Any],
+    cases: list[dict[str, Any]],
+    log: list[dict[str, Any]],
+) -> None:
+    scope = testcase.get("shared_entry_scope")
+    if not isinstance(scope, dict):
+        return
+    scope_id = str(scope.get("scope_id", "SCOPE-001"))
+    linked = [
+        case for case in cases if str(case.get("shared_entry_scope_id", "")) == scope_id
+    ]
+    groups = [group for group in scope.get("groups", []) if isinstance(group, dict)]
+    for index, group in enumerate(groups, 1):
+        group.setdefault("group_id", f"{scope_id}-G{index:03d}")
+    if len(groups) == 1:
+        group = groups[0]
+        tc_ids = [str(case.get("tc_id")) for case in linked]
+        group.setdefault("applies_to_tc_ids", tc_ids)
+        for case in linked:
+            case.setdefault("shared_scope_group_id", group["group_id"])
+    _record(
+        log,
+        "/testcase/shared_entry_scope",
+        "bound shared scope groups to testcase ids",
+        after=scope,
+    )
+
+
 def normalize_source_models(
     requirement_source: dict[str, Any],
     risk_source: dict[str, Any],
@@ -379,7 +573,10 @@ def normalize_source_models(
     *,
     root: Path | None = None,
     source_files: list[str] | None = None,
+    source_ids: list[str] | None = None,
     generated_at: str | None = None,
+    output_dir: Path | None = None,
+    profile: str = "local",
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], list[dict[str, Any]]]:
     """Return normalized drafts, or fail before Schema validation on unsafe mappings."""
 
@@ -434,16 +631,39 @@ def normalize_source_models(
 
     if root is not None:
         root = root.resolve()
-        for model, name in ((requirement, "requirement"), (risk, "risk")):
-            _normalize_evidence_tree(
-                model,
+        invocation_sources = list(source_files or [])
+        registry = (
+            _build_source_registry(
+                requirement,
                 root=root,
-                source_files=list(source_files or []),
+                source_files=invocation_sources,
+                source_ids=source_ids,
                 generated_at=generated_at,
-                pointer=f"/{name}",
-                log=log,
+                output_dir=output_dir,
+                profile=profile,
                 issues=issues,
             )
+            if invocation_sources
+            else []
+        )
+        for model, name in (
+            (requirement, "requirement"), (risk, "risk"), (testcase, "testcase")
+        ):
+            _normalize_evidence_aliases(
+                model, pointer=f"/{name}", log=log, issues=issues
+            )
+            if registry:
+                _normalize_evidence_tree(
+                    model,
+                    root=root,
+                    source_registry=registry,
+                    generated_at=generated_at,
+                    pointer=f"/{name}",
+                    log=log,
+                    issues=issues,
+                )
+        if registry:
+            _bind_confirmation_questions(requirement, registry)
 
     criteria = {
         item.get("criterion_id"): item for item in requirement.get("acceptance_criteria", [])
@@ -543,6 +763,7 @@ def normalize_source_models(
     cases = [
         item for item in testcase.get("cases", []) if isinstance(item, dict)
     ]
+    _derive_shared_entry_scope(testcase, cases, log)
     for index, case in enumerate(cases):
         pointer = f"/testcase/cases/{index}"
         case.setdefault("secondary_dimensions", [])
@@ -583,7 +804,7 @@ def normalize_source_models(
             case["common_entry"] = entries[0] if len(entries) == 1 else None
         case.setdefault("module_level_1", None)
         case.setdefault("module_level_2", None)
-        if not case.get("common_entry") and not (
+        if not case.get("common_entry") and not case.get("shared_entry_scope_id") and not (
             case.get("module_level_1") and case.get("module_level_2")
         ):
             issues.append(_issue(
@@ -623,7 +844,7 @@ def normalize_source_models(
                         "FUZZY_EXPECTED_RESULT",
                         f"预期必须改为可观察断言，禁止使用：{expected}",
                     ))
-    _derive_shared_entry_scope(testcase, cases, log)
+    _normalize_shared_scope_bindings(testcase, cases, log)
     shared_scope = testcase.get("shared_entry_scope")
     if isinstance(shared_scope, dict):
         before_title = shared_scope.get("scope_title")

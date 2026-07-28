@@ -190,16 +190,14 @@ class ConfirmationWorkflowTests(unittest.TestCase):
         self.assertIn("### CONF-002", text)
         self.assertIn("状态以哪个口径为准？", text)
 
-    def test_skipped_confirmation_is_only_listed_in_processed_summary(self):
+    def test_skipped_blocking_confirmation_is_rejected_by_summary(self):
         updated, transition = apply_confirmation_answers(
             self.pending_model(), parse_confirmation_answers("CONF-001=跳过并保留风险"),
             reply_evidence=self.reply_evidence(), resolved_at="2026-07-22 10:05:00",
         )
-        text = render_confirmation_summary(updated)
         self.assertFalse(transition["auto_resume"])
-        self.assertIn("已处理确认 ID：CONF-001", text)
-        self.assertNotIn("### CONF-001", text)
-        self.assertIn("### CONF-002", text)
+        with self.assertRaisesRegex(ValueError, "CONFIRMATION_STATE_CONFLICT"):
+            render_confirmation_summary(updated)
 
     def test_answer_does_not_require_reauthorization(self):
         model = self.pending_model()

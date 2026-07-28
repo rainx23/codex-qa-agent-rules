@@ -1,0 +1,1885 @@
+{
+  "schema_version": "2.0.0",
+  "analysis_id": "AN-REQ-STOCK-T0-BASE-SHARE-20260725",
+  "report_mode": "requirement",
+  "source_type": "requirement",
+  "source_ids": [
+    "REQ-STOCK-T0-BASE-SHARE-20260725"
+  ],
+  "analysis_scope": "今共底仓取值逻辑优化：底仓股数与今共底仓两个字段在汇总-T0股/T0底仓弹窗、临底/固底-主列表-预选中股票弹窗的取值规则，覆盖历史日期与未来日期两个场景、退股/加仓/减仓/新股/中签约束以及做T明细已完T比间接影响",
+  "business_goal": "验证底仓股数和今共底仓在历史/未来日期、不同策略（先卖后买、先买后卖、其他）、不同入口（汇总弹窗与主列表预选中股票弹窗）的取值正确性，并保护做T明细的已完T比计算不被错算",
+  "acceptance_basis": "用户提供的需求文本+截图中的字段定义、计算逻辑、来源表与字段清单",
+  "facts": [
+    {
+      "fact_id": "FACT-001",
+      "category": "confirmed",
+      "statement": "本次优化字段为底仓股数和今共底仓；底仓股数取自底仓买卖关系表（dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily）的剩余持仓股数 latest_available_quantity 和退股股数 latest_bonus_quantity",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:16-18",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-002",
+      "category": "confirmed",
+      "statement": "底仓股数查当天/历史日期时，取交易日前一天的剩余持仓股数之和（编码+合约=股票）",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:24-25",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 24,
+          "line_end": 25,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天/历史日期\n1、取交易日前一天的剩余持仓股数（即【底仓买卖关系表】的\"剩余持仓股数\" > 0 的符合编码+合约(id)=股票，关联 底仓买卖关系表-买卖日期为交易日期的记录，取 期初前1天的剩余持仓股数 关联 底仓买卖关系表-期末最新选取股数-期初前1天的远股股数+期末最新选取股数）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-003",
+      "category": "confirmed",
+      "statement": "底仓股数查未来日期时直接取底仓买卖关系表最新的剩余持仓股数（含非交易日，含当天加仓/清仓/减仓）",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:29-30",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 29,
+          "line_end": 30,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来未日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-004",
+      "category": "confirmed",
+      "statement": "今共底仓查当天历史日期时=前一天的剩余持仓股数 + (今天盘中的加股 - 前一天加股的当天买卖场景=减仓的实际卖出股数)",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:38-39",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 38,
+          "line_end": 39,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天历史日期\n今共底仓=前一天的剩余持仓股数+(今天盘中的加股-前一天加股的(当天买卖场景=减仓的实际卖出股数))",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-005",
+      "category": "confirmed",
+      "statement": "今共底仓查未来日期时直接取底仓买卖关系表最新的剩余持仓股数（含非交易日，含当天加仓/清仓/减仓）",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:41-42",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 41,
+          "line_end": 42,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-006",
+      "category": "confirmed",
+      "statement": "今共底仓需要到分账户+股票维度，CL01策略、CL01已平股数为100时查询交易日期1-10号，用投+分账户取底仓买卖关系表1-10号的底仓数据",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:44-45",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 44,
+          "line_end": 45,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "申银：股票平安银行\n界面上只有 CL01策略、CL01已平股数是100，查询交易日期1-10号，就用投+分账户取底仓买卖关系表1-10号的底仓数据(需要到分账户+股的维度)",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-007",
+      "category": "confirmed",
+      "statement": "若包含新股中签，需排除天表日期 < 上市日期的底仓数据（如1号中签、5号上市，1-4号的底仓不能做T，需删除）",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:46-46",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 46,
+          "line_end": 46,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "若包含新股申股的话，需排除天表日期 < 上市日期的底仓数据，比如1号中签，5号上市，1-4号的底仓是不能做T的，需删除",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-008",
+      "category": "confirmed",
+      "statement": "本次直接涉及三个入口：汇总-T0股/T0底仓弹窗（影响资金源组展开）、临底-主列表-预选中股票弹窗、固底-主列表-预选中股票弹窗",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:56-57",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-009",
+      "category": "confirmed",
+      "statement": "悬浮的做T明细的已完T比，查未来需要为-（间接影响），与临底/固底-汇总-T0股/T0底仓弹窗相关",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:61-62",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 61,
+          "line_end": 62,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.2 间接影响\n- 悬浮的做T明细的已完T比，查未来需要为-",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-010",
+      "category": "confirmed",
+      "statement": "底仓买卖关系表的字段包括：剩余持仓股数 latest_available_quantity、买入股数 buy_shares、退股股数 latest_bonus_quantity、快照日期 snapshot_date",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:48-49",
+      "confidence": "high",
+      "affects_core_expectation": true,
+      "handling": null,
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 48,
+          "line_end": 49,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "【底仓买卖关系表】字段：\n- 剩余持仓股数：latest_available_quantity",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "fact_id": "FACT-011",
+      "category": "confirmed",
+      "statement": "底仓股数取交易日前一天剩余持仓股数时，期初/期末的口径定义、退股股数×1.2倍公式中的'1.2'来源与适用边界在需求文本中未明确",
+      "source_type": "requirement",
+      "source_reference": "requirement-snapshot.md:26-27",
+      "confidence": "medium",
+      "affects_core_expectation": false,
+      "handling": "用户已确认忽略该口径细节，本次用例以「取前一日剩余持仓股数之和」作为可观察入口",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 26,
+          "line_end": 27,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "2、取 交易日期前0天到1号 退股股数(在筛选时间范围的) 期初 退股股数 1.2倍\n3、底仓股数 = 用户+1.2倍之和",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    }
+  ],
+  "confirmation_points": [
+    {
+      "confirmation_id": "CONF-001",
+      "severity": "blocking",
+      "statement": "请确认底仓股数历史日期场景的\"期初/期末口径、退股股数×1.2倍\"的精确计算口径",
+      "fact_ids": [
+        "FACT-011"
+      ],
+      "status": "skipped",
+      "resolution": null,
+      "resolution_evidence_references": [],
+      "resolved_at": "2026-07-25 17:44:09",
+      "skip_reason": "用户确认忽略该口径细节，本次用例以「取前一日剩余持仓股数之和」作为可观察入口",
+      "decision_evidence": [
+        {
+          "storage_type": "snapshot",
+          "source_type": "user_confirmation",
+          "source_path": null,
+          "snapshot_path": null,
+          "source_record_id": null,
+          "line_start": null,
+          "line_end": null,
+          "commit_sha": null,
+          "content_hash": null,
+          "excerpt": "用户确认忽略该口径细节，本次用例以「取前一日剩余持仓股数之和」作为可观察入口",
+          "captured_at": "2026-07-25 17:50:02",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    }
+  ],
+  "risks": [
+    {
+      "risk_id": "RISK-001",
+      "statement": "底仓股数历史日期场景取值口径错误",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 24,
+          "line_end": 25,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天/历史日期\n1、取交易日前一天的剩余持仓股数（即【底仓买卖关系表】的\"剩余持仓股数\" > 0 的符合编码+合约(id)=股票，关联 底仓买卖关系表-买卖日期为交易日期的记录，取 期初前1天的剩余持仓股数 关联 底仓买卖关系表-期末最新选取股数-期初前1天的远股股数+期末最新选取股数）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-002",
+      "statement": "底仓股数未来日期场景取值口径错误",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 29,
+          "line_end": 30,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来未日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-003",
+      "statement": "今共底仓历史日期场景计算错误",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 38,
+          "line_end": 39,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天历史日期\n今共底仓=前一天的剩余持仓股数+(今天盘中的加股-前一天加股的(当天买卖场景=减仓的实际卖出股数))",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 44,
+          "line_end": 45,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "申银：股票平安银行\n界面上只有 CL01策略、CL01已平股数是100，查询交易日期1-10号，就用投+分账户取底仓买卖关系表1-10号的底仓数据(需要到分账户+股的维度)",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-004",
+      "statement": "今共底仓未来日期场景取值错误",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 41,
+          "line_end": 42,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 44,
+          "line_end": 45,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "申银：股票平安银行\n界面上只有 CL01策略、CL01已平股数是100，查询交易日期1-10号，就用投+分账户取底仓买卖关系表1-10号的底仓数据(需要到分账户+股的维度)",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-005",
+      "statement": "主列表预选中股票弹窗底仓股数悬浮显示策略错误",
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-006",
+      "statement": "新股中签未上市日底仓数据未排除",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 46,
+          "line_end": 46,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "若包含新股申股的话，需排除天表日期 < 上市日期的底仓数据，比如1号中签，5号上市，1-4号的底仓是不能做T的，需删除",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-007",
+      "statement": "汇总弹窗资金源组展开异常",
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "risk_id": "RISK-008",
+      "statement": "做T明细已完T比查未来未显示-",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 61,
+          "line_end": 62,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.2 间接影响\n- 悬浮的做T明细的已完T比，查未来需要为-",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    }
+  ],
+  "acceptance_criteria": [
+    {
+      "criterion_id": "REQ-POINT-001",
+      "statement": "可观察验收结果",
+      "fact_ids": [
+        "FACT-001"
+      ],
+      "risk_ids": [
+        "RISK-001",
+        "RISK-002",
+        "RISK-003",
+        "RISK-004",
+        "RISK-005",
+        "RISK-006",
+        "RISK-007",
+        "RISK-008"
+      ],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    }
+  ],
+  "regression_scope": [
+    "底仓股数取值逻辑",
+    "今共底仓取值逻辑",
+    "做T明细已完T比取值",
+    "汇总-T0股/T0底仓弹窗",
+    "临底-主列表-预选中股票弹窗",
+    "固底-主列表-预选中股票弹窗",
+    "临底-汇总-T0股/T0底仓弹窗",
+    "固底-汇总-T0股/T0底仓弹窗"
+  ],
+  "matched_profiles": [
+    "finance-trading"
+  ],
+  "data_validation_required": "required",
+  "data_validation_reason": "底仓股数和今共底仓都涉及明确的表、字段和计算逻辑",
+  "recommended_validation_method": "sql",
+  "sql_generation_status": "blocked",
+  "validation_missing_information": [
+    "底仓买卖关系表的完整DDL（分区、字段类型）",
+    "中签/上市日期对应表的中签与上市日期字段"
+  ],
+  "condition_matrix_required": true,
+  "condition_matrix": {
+    "dimensions": [
+      {
+        "dimension_id": "business_entry",
+        "dimension_name": "业务入口",
+        "values": [
+          "汇总-T0股/T0底仓弹窗",
+          "临底-汇总-T0股/T0底仓弹窗",
+          "固底-汇总-T0股/T0底仓弹窗",
+          "临底-主列表-预选中股票弹窗",
+          "固底-主列表-预选中股票弹窗"
+        ]
+      },
+      {
+        "dimension_id": "field",
+        "dimension_name": "字段",
+        "values": [
+          "底仓股数",
+          "今共底仓",
+          "底仓股数悬浮",
+          "底仓股数+今共底仓",
+          "做T明细已完T比"
+        ]
+      },
+      {
+        "dimension_id": "date_scope",
+        "dimension_name": "日期范围",
+        "values": [
+          "不适用",
+          "历史日期",
+          "未来日期",
+          "历史日期含新股中签"
+        ]
+      },
+      {
+        "dimension_id": "strategy",
+        "dimension_name": "策略",
+        "values": [
+          "不适用",
+          "先卖后买",
+          "先买后卖"
+        ]
+      },
+      {
+        "dimension_id": "data_anomaly",
+        "dimension_name": "数据异常",
+        "values": [
+          "不适用",
+          "新股中签未上市日"
+        ]
+      }
+    ],
+    "combination_generation": {
+      "mode": "grouped_cross_product",
+      "groups": [
+        {
+          "group_id": "GROUP-底仓股数-历史日期",
+          "fixed_values": {
+            "field": "底仓股数",
+            "date_scope": "历史日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口"
+          ]
+        },
+        {
+          "group_id": "GROUP-底仓股数-未来日期",
+          "fixed_values": {
+            "field": "底仓股数",
+            "date_scope": "未来日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口"
+          ]
+        },
+        {
+          "group_id": "GROUP-今共底仓-历史日期",
+          "fixed_values": {
+            "field": "今共底仓",
+            "date_scope": "历史日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口"
+          ]
+        },
+        {
+          "group_id": "GROUP-今共底仓-未来日期",
+          "fixed_values": {
+            "field": "今共底仓",
+            "date_scope": "未来日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口"
+          ]
+        },
+        {
+          "group_id": "GROUP-主列表预选股弹窗-策略悬浮",
+          "fixed_values": {
+            "field": "底仓股数悬浮",
+            "date_scope": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "临底-主列表-预选中股票弹窗",
+                "固底-主列表-预选中股票弹窗"
+              ]
+            },
+            {
+              "dimension_id": "strategy",
+              "values": [
+                "先卖后买",
+                "先买后卖"
+              ]
+            }
+          ],
+          "expected_combination_count": 4,
+          "constraints": [
+            "2个主列表预选股弹窗 × 2种策略 = 4个组合"
+          ]
+        },
+        {
+          "group_id": "GROUP-新股中签未上市日过滤",
+          "fixed_values": {
+            "field": "底仓股数",
+            "date_scope": "历史日期含新股中签",
+            "strategy": "不适用",
+            "data_anomaly": "新股中签未上市日"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口的异常数据过滤"
+          ]
+        },
+        {
+          "group_id": "GROUP-资金源组展开",
+          "fixed_values": {
+            "field": "底仓股数+今共底仓",
+            "date_scope": "历史日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "汇总-T0股/T0底仓弹窗",
+                "临底-汇总-T0股/T0底仓弹窗",
+                "固底-汇总-T0股/T0底仓弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 3,
+          "constraints": [
+            "3个汇总弹窗入口的资金源组展开"
+          ]
+        },
+        {
+          "group_id": "GROUP-做T明细已完T比",
+          "fixed_values": {
+            "field": "做T明细已完T比",
+            "date_scope": "未来日期",
+            "strategy": "不适用",
+            "data_anomaly": "不适用"
+          },
+          "variable_dimensions": [
+            {
+              "dimension_id": "business_entry",
+              "values": [
+                "临底-主列表-预选中股票弹窗",
+                "固底-主列表-预选中股票弹窗"
+              ]
+            }
+          ],
+          "expected_combination_count": 2,
+          "constraints": [
+            "2个主列表预选股弹窗悬浮做T明细弹窗"
+          ]
+        }
+      ]
+    },
+    "required_combinations": [
+      {
+        "combination_id": "CM-001",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC001"
+        ]
+      },
+      {
+        "combination_id": "CM-002",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC001"
+        ]
+      },
+      {
+        "combination_id": "CM-003",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC001"
+        ]
+      },
+      {
+        "combination_id": "CM-004",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC002"
+        ]
+      },
+      {
+        "combination_id": "CM-005",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC002"
+        ]
+      },
+      {
+        "combination_id": "CM-006",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC002"
+        ]
+      },
+      {
+        "combination_id": "CM-007",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC003"
+        ]
+      },
+      {
+        "combination_id": "CM-008",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC003"
+        ]
+      },
+      {
+        "combination_id": "CM-009",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC003"
+        ]
+      },
+      {
+        "combination_id": "CM-010",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC004"
+        ]
+      },
+      {
+        "combination_id": "CM-011",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC004"
+        ]
+      },
+      {
+        "combination_id": "CM-012",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "今共底仓",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC004"
+        ]
+      },
+      {
+        "combination_id": "CM-013",
+        "dimension_values": {
+          "business_entry": "临底-主列表-预选中股票弹窗",
+          "field": "底仓股数悬浮",
+          "date_scope": "不适用",
+          "strategy": "先卖后买",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC005"
+        ]
+      },
+      {
+        "combination_id": "CM-014",
+        "dimension_values": {
+          "business_entry": "临底-主列表-预选中股票弹窗",
+          "field": "底仓股数悬浮",
+          "date_scope": "不适用",
+          "strategy": "先买后卖",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC006"
+        ]
+      },
+      {
+        "combination_id": "CM-015",
+        "dimension_values": {
+          "business_entry": "固底-主列表-预选中股票弹窗",
+          "field": "底仓股数悬浮",
+          "date_scope": "不适用",
+          "strategy": "先卖后买",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC005"
+        ]
+      },
+      {
+        "combination_id": "CM-016",
+        "dimension_values": {
+          "business_entry": "固底-主列表-预选中股票弹窗",
+          "field": "底仓股数悬浮",
+          "date_scope": "不适用",
+          "strategy": "先买后卖",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC006"
+        ]
+      },
+      {
+        "combination_id": "CM-017",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期含新股中签",
+          "strategy": "不适用",
+          "data_anomaly": "新股中签未上市日"
+        },
+        "covered_by_tc_ids": [
+          "TC007"
+        ]
+      },
+      {
+        "combination_id": "CM-018",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期含新股中签",
+          "strategy": "不适用",
+          "data_anomaly": "新股中签未上市日"
+        },
+        "covered_by_tc_ids": [
+          "TC007"
+        ]
+      },
+      {
+        "combination_id": "CM-019",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数",
+          "date_scope": "历史日期含新股中签",
+          "strategy": "不适用",
+          "data_anomaly": "新股中签未上市日"
+        },
+        "covered_by_tc_ids": [
+          "TC007"
+        ]
+      },
+      {
+        "combination_id": "CM-020",
+        "dimension_values": {
+          "business_entry": "汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数+今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC008"
+        ]
+      },
+      {
+        "combination_id": "CM-021",
+        "dimension_values": {
+          "business_entry": "临底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数+今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC008"
+        ]
+      },
+      {
+        "combination_id": "CM-022",
+        "dimension_values": {
+          "business_entry": "固底-汇总-T0股/T0底仓弹窗",
+          "field": "底仓股数+今共底仓",
+          "date_scope": "历史日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC008"
+        ]
+      },
+      {
+        "combination_id": "CM-023",
+        "dimension_values": {
+          "business_entry": "临底-主列表-预选中股票弹窗",
+          "field": "做T明细已完T比",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC009"
+        ]
+      },
+      {
+        "combination_id": "CM-024",
+        "dimension_values": {
+          "business_entry": "固底-主列表-预选中股票弹窗",
+          "field": "做T明细已完T比",
+          "date_scope": "未来日期",
+          "strategy": "不适用",
+          "data_anomaly": "不适用"
+        },
+        "covered_by_tc_ids": [
+          "TC009"
+        ]
+      }
+    ],
+    "excluded_combinations": [],
+    "coverage_summary": {
+      "required_combination_count": 24,
+      "covered_combination_count": 24,
+      "excluded_combination_count": 0
+    }
+  },
+  "condition_matrix_applicability": {
+    "status": "required",
+    "dimension_ids": [
+      "business_entry",
+      "field",
+      "date_scope",
+      "strategy",
+      "data_anomaly"
+    ],
+    "reason": "本需求至少包含 入口 × 字段 × 日期范围 × 策略 × 异常 五个条件维度，使用 grouped cross product 避免无意义全局笛卡尔积",
+    "evidence_references": [
+      {
+        "source_type": "requirement",
+        "storage_type": "file",
+        "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+        "snapshot_path": null,
+        "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+        "line_start": 56,
+        "line_end": 57,
+        "commit_sha": null,
+        "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+        "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+        "captured_at": "2026-07-25 00:00:00",
+        "captured_timezone": "Asia/Shanghai",
+        "evidence_status": "current"
+      }
+    ]
+  },
+  "scope_dispositions": [
+    {
+      "scope_item": "汇总-T0股/T0底仓弹窗",
+      "status": "covered",
+      "reason": "用户明确列入直接影响",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "临底-主列表-预选中股票弹窗",
+      "status": "covered",
+      "reason": "用户明确列入直接影响",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 58,
+          "line_end": 58,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "- 临底-主列表-预选中股票弹窗：底仓股数（只有策略是先卖后买、先买后卖才有悬浮）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "固底-主列表-预选中股票弹窗",
+      "status": "covered",
+      "reason": "用户明确列入直接影响",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 59,
+          "line_end": 59,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "- 固底-主列表-预选中股票弹窗：底仓股数（只有策略是先卖后买、先买后卖才有悬浮）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "悬浮的做T明细的已完T比",
+      "status": "covered",
+      "reason": "用户明确列入间接影响，查未来需要为-",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 62,
+          "line_end": 62,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "- 悬浮的做T明细的已完T比，查未来需要为-",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-009"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "临底-汇总-T0股/T0底仓弹窗",
+      "status": "covered",
+      "reason": "用户明确列入间接影响",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 63,
+          "line_end": 63,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "- 临底-汇总-T0股/T0底仓弹窗",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-009"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "固底-汇总-T0股/T0底仓弹窗",
+      "status": "covered",
+      "reason": "用户明确列入间接影响",
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 64,
+          "line_end": 64,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "- 固底-汇总-T0股/T0底仓弹窗",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ],
+      "fact_ids": [
+        "FACT-009"
+      ],
+      "confirmation_ids": []
+    },
+    {
+      "scope_item": "底仓买卖关系表DDL",
+      "status": "blocked",
+      "reason": "需求文本未提供完整DDL与字段类型，SQL对账暂被阻塞",
+      "evidence_references": [],
+      "fact_ids": [
+        "FACT-010"
+      ],
+      "confirmation_ids": []
+    }
+  ],
+  "risk_directions": [
+    "历史日期场景下底仓股数取前一日剩余持仓股数之和，未来日期场景下取最新剩余持仓股数",
+    "今共底仓在历史日期需要按 昨日剩余+今加-今减 计算，未来日期取最新值",
+    "策略为先卖后买、先买后卖时主列表预选中股票弹窗底仓股数才显示悬浮",
+    "新股中签未到上市日的天数对应底仓数据应被排除",
+    "做T明细的已完T比在查未来日期时必须为-"
+  ],
+  "test_dimension_assessment": [
+    {
+      "dimension": "功能测试",
+      "status": "covered",
+      "reason": "覆盖历史/未来日期、策略、入口的底仓股数和今共底仓取值",
+      "fact_ids": [
+        "FACT-001",
+        "FACT-002",
+        "FACT-003",
+        "FACT-004",
+        "FACT-005",
+        "FACT-008"
+      ],
+      "risk_ids": [
+        "RISK-005",
+        "RISK-007"
+      ],
+      "confirmation_ids": [],
+      "testcase_ids": [
+        "TC005",
+        "TC006",
+        "TC008"
+      ],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 16,
+          "line_end": 18,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "字段：底仓股数\n打色清仓：否\n计算逻辑（来源表 dwd_pe_tams_zero_pt_base_strategy_stock_sell_detail_daily 剩余持仓股数 latest_available_quantity；退股股数 latest_bonus_quantity）：",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 24,
+          "line_end": 25,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天/历史日期\n1、取交易日前一天的剩余持仓股数（即【底仓买卖关系表】的\"剩余持仓股数\" > 0 的符合编码+合约(id)=股票，关联 底仓买卖关系表-买卖日期为交易日期的记录，取 期初前1天的剩余持仓股数 关联 底仓买卖关系表-期末最新选取股数-期初前1天的远股股数+期末最新选取股数）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 29,
+          "line_end": 30,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来未日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 38,
+          "line_end": 39,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天历史日期\n今共底仓=前一天的剩余持仓股数+(今天盘中的加股-前一天加股的(当天买卖场景=减仓的实际卖出股数))",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 41,
+          "line_end": 42,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景2：查未来日期\n直接取【底仓买卖关系表】最新的剩余持仓股数(含非交易日)，也就是含了当天加仓、清仓、减仓的所有数据",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "数据测试",
+      "status": "covered",
+      "reason": "覆盖分账户+股票维度的精确股数计算",
+      "fact_ids": [
+        "FACT-002",
+        "FACT-004",
+        "FACT-006",
+        "FACT-010"
+      ],
+      "risk_ids": [
+        "RISK-001",
+        "RISK-002",
+        "RISK-003",
+        "RISK-004"
+      ],
+      "confirmation_ids": [],
+      "testcase_ids": [
+        "TC001",
+        "TC002",
+        "TC003",
+        "TC004"
+      ],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 24,
+          "line_end": 25,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天/历史日期\n1、取交易日前一天的剩余持仓股数（即【底仓买卖关系表】的\"剩余持仓股数\" > 0 的符合编码+合约(id)=股票，关联 底仓买卖关系表-买卖日期为交易日期的记录，取 期初前1天的剩余持仓股数 关联 底仓买卖关系表-期末最新选取股数-期初前1天的远股股数+期末最新选取股数）",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 38,
+          "line_end": 39,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "场景1：查当天历史日期\n今共底仓=前一天的剩余持仓股数+(今天盘中的加股-前一天加股的(当天买卖场景=减仓的实际卖出股数))",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 44,
+          "line_end": 45,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "申银：股票平安银行\n界面上只有 CL01策略、CL01已平股数是100，查询交易日期1-10号，就用投+分账户取底仓买卖关系表1-10号的底仓数据(需要到分账户+股的维度)",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        },
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 48,
+          "line_end": 49,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "【底仓买卖关系表】字段：\n- 剩余持仓股数：latest_available_quantity",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "异常测试",
+      "status": "covered",
+      "reason": "覆盖新股中签、上市前天数过滤异常场景",
+      "fact_ids": [
+        "FACT-007"
+      ],
+      "risk_ids": [
+        "RISK-006"
+      ],
+      "confirmation_ids": [],
+      "testcase_ids": [
+        "TC007"
+      ],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 46,
+          "line_end": 46,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "若包含新股申股的话，需排除天表日期 < 上市日期的底仓数据，比如1号中签，5号上市，1-4号的底仓是不能做T的，需删除",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "权限测试",
+      "status": "not_applicable",
+      "reason": "本次需求未改变角色、可见性或权限链路",
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "risk_ids": [],
+      "confirmation_ids": [],
+      "testcase_ids": [],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "导出测试",
+      "status": "not_applicable",
+      "reason": "本次需求未涉及导出文件或下载行为",
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "risk_ids": [],
+      "confirmation_ids": [],
+      "testcase_ids": [],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "兼容性测试",
+      "status": "not_applicable",
+      "reason": "未涉及浏览器、设备或版本兼容",
+      "fact_ids": [
+        "FACT-008"
+      ],
+      "risk_ids": [],
+      "confirmation_ids": [],
+      "testcase_ids": [],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 56,
+          "line_end": 57,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.1 直接影响\n- 汇总-T0股/T0底仓弹窗：影响资金源组展开",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "回归测试",
+      "status": "covered",
+      "reason": "覆盖做T明细已完T比的间接影响回归",
+      "fact_ids": [
+        "FACT-009"
+      ],
+      "risk_ids": [
+        "RISK-008"
+      ],
+      "confirmation_ids": [],
+      "testcase_ids": [
+        "TC009"
+      ],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 61,
+          "line_end": 62,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "### 1.2.2 间接影响\n- 悬浮的做T明细的已完T比，查未来需要为-",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    },
+    {
+      "dimension": "SQL验证",
+      "status": "blocked",
+      "reason": "底仓买卖关系表完整DDL未提供，SQL对账保持blocked",
+      "fact_ids": [
+        "FACT-010"
+      ],
+      "risk_ids": [],
+      "confirmation_ids": [],
+      "testcase_ids": [],
+      "evidence_references": [
+        {
+          "source_type": "requirement",
+          "storage_type": "file",
+          "source_path": "testcases/stock-t0-base-share-20260725/evidence/requirement-snapshot.md",
+          "snapshot_path": null,
+          "source_record_id": "requirement:STOCK-T0-BASE-SHARE-20260725",
+          "line_start": 48,
+          "line_end": 49,
+          "commit_sha": null,
+          "content_hash": "sha256:7c78da1799078bf5013ddbb81b7c9187f1cf1b1630063163588da7a76cd2a098",
+          "excerpt": "【底仓买卖关系表】字段：\n- 剩余持仓股数：latest_available_quantity",
+          "captured_at": "2026-07-25 00:00:00",
+          "captured_timezone": "Asia/Shanghai",
+          "evidence_status": "current"
+        }
+      ]
+    }
+  ]
+}

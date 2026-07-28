@@ -68,6 +68,23 @@ def validate_summary(text: str, manifest_path: Path) -> list[str]:
         if phrase in text:
             errors.append(f"禁止模糊文件说明：{phrase}")
     status = manifest.get("validation_status")
+    status_match = re.search(r"validation_status[：:]\s*(passed|pending|failed)", text)
+    if status_match and status_match.group(1) != status:
+        errors.append(
+            "VALIDATION_STATUS_MISMATCH: "
+            f"Summary={status_match.group(1)} Manifest={status}"
+        )
+    validation_body = (
+        text.split("## 校验结果", 1)[1].split("\n## ", 1)[0]
+        if "## 校验结果" in text else ""
+    )
+    if status != "passed" and (
+        re.search(r"全部通过|均通过|校验通过", text)
+        or re.search(r"[：:]\s*通过", validation_body)
+    ):
+        errors.append("FALSE_SUCCESS_SUMMARY: 未通过状态不得声明全部校验通过")
+    if status == "passed" and re.search(r"[：:]\s*失败", validation_body):
+        errors.append("VALIDATION_STATUS_MISMATCH: passed 摘要包含失败校验项")
     if status == "passed" and re.search(r"`[^`]*(?:^|/)drafts?/[^`]*`", text, re.I):
         errors.append("passed 摘要不得引用 draft 路径")
     if status == "pending":
@@ -77,7 +94,7 @@ def validate_summary(text: str, manifest_path: Path) -> list[str]:
         if "正式交付完成" in text or "完整交付" in text:
             errors.append("pending 摘要不得宣称正式完整交付")
     if status == "failed" and "校验通过" in text:
-        errors.append("failed 摘要不得宣称校验通过")
+        errors.append("FALSE_SUCCESS_SUMMARY: failed 摘要不得宣称校验通过")
 
     analysis_paths = manifest.get("analysis_model_paths", [])
     requirement = None
