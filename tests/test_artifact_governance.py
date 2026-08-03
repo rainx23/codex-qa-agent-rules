@@ -16,7 +16,7 @@ from qa_contracts import DIMENSIONS, read_rule_version, stable_source_hash
 from repair_text_encoding import merge_reference_index, repair_text
 from validate_manifest import artifact_workspace_root, resolve_safe_path, validate_manifest_file
 from validate_models import _evidence_root
-from validate_skill_contracts import validate_skill
+from qa_repo import validate_skill
 
 
 class ArtifactGovernanceTests(unittest.TestCase):

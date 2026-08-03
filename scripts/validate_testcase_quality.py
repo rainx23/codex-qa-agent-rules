@@ -14,7 +14,7 @@ from qa_contracts import (
     validate_testcase_value_assessment,
 )
 from qa_validation import ValidationError, validate_markdown_file
-from validate_traceability import validate_files
+from qa_validation import validate_traceability_files as validate_files
 
 ROOT = Path(__file__).resolve().parents[1]
 

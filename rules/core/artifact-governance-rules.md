@@ -62,7 +62,7 @@ Manifest 至少记录：
 4. 记录新增、补充、替代或废弃关系。
 5. 是否执行 Git add、commit 和 push 由用户自行决定，自动流程不得默认提交。
 
-CI 和发布前校验统一调用 `scripts/validate_formal_artifacts.py` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
+CI 和发布前校验统一调用 `scripts/qa_repo.py formal-scan` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
 
 默认用例链中的模型、Markdown 或 Workbook 任一步失败，都不得宣称测试用例完成。归档链未执行时只标记“本轮未归档”，不得把缺少 Manifest 或 Index 视为测试用例质量失败。失败时保留可用的 Markdown 和报告，不伪造 Workbook 路径。
 

@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+## [3.0.0] - 2026-08-03
+
+### Changed
+
+- 将日常 QA 正式入口收敛为 `scripts/qa.py`，仓库维护入口收敛为 `scripts/qa_repo.py`，移除旧 CLI 包装器并迁移全部调用方。
+- 将单次构建编排迁移到 `qa_pipeline.py`，支持默认 Local、仓库外 Local、仓库内 Formal、原子回滚和精简阶段 Audit。
+- 将入口布局、步骤/预期一一对应与模糊断言提升到 Testcase Model Contract 阶段，并统一结构化 Issue。
+
+### Removed
+
+- 删除 16 个重复、仅转发或已合并的 Python 脚本，不保留兼容包装入口。
+
 ### Removed
 
 - 清空 `testcases/` 下历史业务产物；仍用于自动化回归的示例迁移到 `tests/fixtures/`。
@@ -22,7 +34,7 @@
 - 新增无状态聊天确认保存入口、默认 Local 五项用户交付、Evidence Traceability 与 Generation Report，以及多入口歧义和业务目录临时 Python 增量门禁。
 - 新增 Local/Formal Profile 路由、Local 无 Manifest 的 `validate_task`、coverage-plan 数组根节点 CLI 回归以及输出白名单/重复 XMind/临时脚本门禁。
 - 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
-- 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
+- 新增正式 `qa_pipeline.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
 - 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
 - 新增三类当前语义源模型模板、安全规范化器、真实 Evidence 绑定、UTF-8 分组诊断、追加式阻断审计和真实风格脱敏回归 Fixture。
 - 新增低冗余正式生成运行契约、Risk/TC/shared scope/XMind 入口集合预检、Bundle Evidence 快照和可移植性回归。
@@ -101,7 +113,7 @@
 ### Added
 
 - 新增“一次授权、两阶段执行、集中确认、确认后自动续跑”的 `confirmation_only` Requirement Checkpoint、批量 Confirmation 回复状态迁移和确定性聊天渲染器。
-- 新增 `validate_task.py` 当前业务产物快速校验与 `validate_release.py` 规则发布全量校验入口。
+- 新增 `validate_task.py` 当前业务产物快速校验与 `qa_repo.py release` 规则发布全量校验入口。
 
 ### Changed
 

@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_repository_mode import validate_mode
+from qa_repo import validate_mode
 
 
 class RuleContractTests(unittest.TestCase):
@@ -70,7 +70,7 @@ class RuleContractTests(unittest.TestCase):
             self.assertIn(profile, readme)
         for script in (
             "validate_analysis_report.py",
-            "validate_xmind_md.py",
+            "qa.py validate",
             "md_to_xmind.py",
             "validate_manifest.py",
             "build_testcase_index.py",
@@ -88,8 +88,8 @@ class RuleContractTests(unittest.TestCase):
 
     def test_artifact_skill_runs_deterministic_delivery_renderer(self):
         artifact = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("render_delivery_summary.py", artifact)
-        self.assertIn("--check", artifact)
+        self.assertIn("qa.py archive", artifact)
+        self.assertIn("同一事务", artifact)
         self.assertIn("最终聊天回复主体", artifact)
 
     def test_readme_has_two_valid_mermaid_flows_and_no_sort_dimension(self):
@@ -125,7 +125,7 @@ class RuleContractTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/qa-rules-validation.yml").read_text(encoding="utf-8")
         self.assertEqual(2, workflow.count('- "testcases/**/*.xmind"'))
         for command in (
-            "python scripts/validate_formal_artifacts.py",
+            "python scripts/qa_repo.py formal-scan",
             "python scripts/qa.py validate",
         ):
             self.assertIn(command, workflow)

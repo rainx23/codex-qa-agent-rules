@@ -14,7 +14,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-from build_qa_artifacts import BuildFailure, _validate_output_profile
+from qa_pipeline import BuildFailure, _validate_output_profile
 from qa_contracts import validate_requirement_model
 from qa_validation import validate_markdown_file, validate_xmind_archive
 from validate_delivery_summary import validate_summary
@@ -61,7 +61,7 @@ class FailedRealRunRegressionTests(unittest.TestCase):
     def test_03_ad_hoc_builder_bypasses_official_entry(self):
         text = (FIXTURE / "run_build.py.txt").read_text(encoding="utf-8")
         self.assertIn("from qa_artifact_builder import", text)
-        self.assertNotIn("from build_qa_artifacts import build_artifacts", text)
+        self.assertNotIn("from qa_pipeline import build_artifacts", text)
         self.assertIn("write_text(", text)
 
     def test_04_two_xmind_and_workbook_suffix_are_preserved(self):

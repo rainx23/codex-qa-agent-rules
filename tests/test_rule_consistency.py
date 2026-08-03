@@ -8,7 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_rule_consistency import CANONICAL_PRIORITY, validate_repository_rules
+from qa_repo import CANONICAL_PRIORITY, validate_repository_rules
 from qa_contracts import PENDING_SEVERITIES, PENDING_STATUSES, RISK_DISPOSITIONS, VALIDATION_STATUSES
 
 
@@ -39,8 +39,7 @@ class RuleConsistencyTests(unittest.TestCase):
 
     def test_workflow_has_consistency_gates(self):
         workflow = (ROOT / ".github/workflows/qa-rules-validation.yml").read_text(encoding="utf-8")
-        self.assertIn("python scripts/validate_rule_consistency.py", workflow)
-        self.assertIn("python scripts/validate_fixture_layout.py", workflow)
+        self.assertIn("python scripts/qa_repo.py release", workflow)
 
 
 if __name__ == "__main__":

@@ -8,8 +8,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from qa_validation import ValidationError, validate_markdown_text
-from validate_xmind_md import main as validate_cli
+from qa_validation import ValidationError, validate_markdown_cli as validate_cli, validate_markdown_text
 
 VALID = (ROOT / "tests/fixtures/valid_case_xmind.md").read_text(encoding="utf-8")
 

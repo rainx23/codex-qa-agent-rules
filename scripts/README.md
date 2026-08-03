@@ -16,14 +16,14 @@ QA 规则仓库的确定性构建、校验和发布工具。业务产物由统�
 | `qa.py validate` | 进程内校验模型、追踪、Markdown 和 XMind |
 | `qa.py archive` | 固定 Formal Profile，追加 Manifest、Index、Evidence Bundle、Delivery Summary 和 Audit |
 
-`build_qa_artifacts.py` 是唯一 Builder 内核，不作为第二套日常 CLI。`qa_artifact_builder.py` 负责模型构建和渲染，`qa_model_normalizer.py` 只做安全别名、无歧义默认值和 Evidence 格式规范化，`qa_validation.py` 提供可复用的进程内校验函数，`qa_contracts.py` 是公共常量和模型契约唯一来源。
+`qa_pipeline.py` 是唯一 Builder 内核，不作为第二套日常 CLI。`qa_artifact_builder.py` 负责模型构建和渲染，`qa_model_normalizer.py` 只做安全别名、无歧义默认值和 Evidence 格式规范化，`qa_validation.py` 提供可复用的进程内校验函数，`qa_contracts.py` 是公共常量和模型契约唯一来源。
 
 ## 发布入口
 
-- `python scripts/validate_release.py`：完整发布门禁。
-- `python scripts/generate_schemas.py --check`：检查生成 Schema 与契约一致。
-- `python scripts/validate_repository_docs.py`：检查目录文档、版本和 CHANGELOG。
-- `python scripts/validate_formal_artifacts.py`：扫描实际 Formal 归档；空 `testcases/` 合法。
+- `python scripts/qa_repo.py release`：完整发布门禁。
+- `python scripts/qa_repo.py schema-check`：检查生成 Schema 与契约一致。
+- `python scripts/qa_repo.py docs-check`：检查目录文档、版本和 CHANGELOG。
+- `python scripts/qa_repo.py formal-scan`：扫描实际 Formal 归档；空 `testcases/` 合法。
 
 ## 维护约束
 

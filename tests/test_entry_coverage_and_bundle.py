@@ -15,10 +15,11 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import build_qa_artifacts
-from build_qa_artifacts import build_artifacts
+import qa_pipeline
+from qa_pipeline import build_artifacts
 from qa_artifact_builder import (
     _build_shared_entry_scope,
+    build_effective_entry_coverage,
     render_xmind_markdown,
     validate_entry_coverage_consistency,
 )
@@ -97,6 +98,98 @@ class EntryCoverageTests(unittest.TestCase):
         )
         self.assertIn("持仓详情", missing["message"])
         self.assertIn("实际覆盖", missing["message"])
+
+    def test_direct_module_leaf_is_an_exact_effective_entry(self):
+        testcase = self.make_testcase([{
+            **self.case("TC001", []),
+            "common_entry": None,
+            "module_level_1": "汇总卡",
+            "module_level_2": "分配做T汇总弹窗",
+            "entry_branches": None,
+            "steps": ["打开弹窗"],
+            "expected_results": ["弹窗展示目标股票"],
+        }])
+        testcase["cases"][0].pop("entry_branches")
+        coverage = build_effective_entry_coverage(testcase)
+        self.assertEqual(
+            ["分配做T汇总弹窗", "汇总卡分配做T汇总弹窗"],
+            coverage["TC001"]["entries"],
+        )
+        self.assertEqual(
+            [],
+            validate_entry_coverage_consistency(
+                self.risk(["分配做T汇总弹窗"]), testcase, self.outline(testcase),
+            ),
+        )
+
+    def test_direct_module_qualified_path_is_an_exact_effective_entry(self):
+        testcase = self.make_testcase([{
+            **self.case("TC001", []),
+            "common_entry": None,
+            "module_level_1": "主列表",
+            "module_level_2": "预选股弹窗",
+            "entry_branches": None,
+            "steps": ["打开弹窗"],
+            "expected_results": ["弹窗展示基线股票"],
+        }])
+        testcase["cases"][0].pop("entry_branches")
+        self.assertEqual(
+            [],
+            validate_entry_coverage_consistency(
+                self.risk(["主列表预选股弹窗"]), testcase, self.outline(testcase),
+            ),
+        )
+
+    def test_direct_module_does_not_use_fuzzy_entry_matching(self):
+        testcase = self.make_testcase([{
+            **self.case("TC001", []),
+            "common_entry": None,
+            "module_level_1": "权限配置",
+            "module_level_2": "字段条件",
+            "entry_branches": None,
+            "steps": ["打开配置"],
+            "expected_results": ["配置字段展示目标条件"],
+        }])
+        testcase["cases"][0].pop("entry_branches")
+        issues = validate_entry_coverage_consistency(
+            self.risk(["权限配置页面"]), testcase, self.outline(testcase),
+        )
+        self.assertEqual(["RISK_ENTRY_NOT_COVERED"], [
+            issue["error_code"] for issue in issues
+        ])
+        self.assertEqual(["权限配置页面"], issues[0]["details"]["missing_entries"])
+        self.assertEqual(
+            ["字段条件", "权限配置字段条件"],
+            issues[0]["details"]["effective_entries"]["TC001"],
+        )
+        self.assertTrue(issues[0]["details"]["coverage_sources"]["TC001"])
+
+    def test_global_scope_applies_only_to_declared_cases(self):
+        testcase = self.make_testcase(
+            [self.case("TC001", []), self.case("TC002", [])],
+            {
+                "scope_id": "SCOPE-001",
+                "scope_title": "适用入口（以下全部TC均需逐项执行）",
+                "applies_to_tc_ids": ["TC001"],
+                "groups": [{
+                    "group_id": "SCOPE-001-G001",
+                    "group_name": "共享入口",
+                    "subgroups": [{
+                        "subgroup_name": "弹窗",
+                        "entries": [{"entry_name": f"入口{index}"} for index in range(1, 7)],
+                    }],
+                }],
+            },
+        )
+        for case in testcase["cases"]:
+            case.pop("entry_branches")
+            case["common_entry"] = None
+            case["module_level_1"] = "模块"
+            case["module_level_2"] = case["tc_id"]
+        coverage = build_effective_entry_coverage(testcase)
+        self.assertEqual(["SCOPE-001"], coverage["TC001"]["scope_ids"])
+        self.assertEqual([], coverage["TC002"]["scope_ids"])
+        self.assertEqual(["TC002", "模块TC002"], coverage["TC002"]["entries"])
 
     def test_shared_scope_text_without_structured_scope_fails(self):
         testcase = self.make_testcase([self.case("TC001", ["订单列表", "汇总卡片"])])
@@ -396,8 +489,8 @@ class BundleAndAuditTests(unittest.TestCase):
         index = directory / "index.md"
         shutil.copy2(ROOT / "testcases/index.md", index)
         validator = Mock(return_value=[])
-        with patch.object(build_qa_artifacts, "update_index"), patch.object(
-            build_qa_artifacts, "run_task_validation", validator
+        with patch.object(qa_pipeline, "update_index"), patch.object(
+            qa_pipeline, "run_task_validation", validator
         ):
             result = build_artifacts(
                 ROOT,
@@ -429,8 +522,8 @@ class BundleAndAuditTests(unittest.TestCase):
             pipeline = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
             self.assertEqual("passed", result["status"])
             self.assertEqual(1, audit["run_count"])
-            self.assertEqual(1, audit["runs"][0]["preflight_run_count"])
-            self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
+            self.assertEqual(1, audit["runs"][0]["event_counts"]["build_invocation_count"])
+            self.assertEqual(0, audit["runs"][0]["event_counts"]["retry_count"])
             self.assertEqual(1, pipeline["run_count"])
             self.assertTrue(Path(result["paths"]["xmind"]).exists())
             validator.assert_called_once()
@@ -467,21 +560,12 @@ class BundleAndAuditTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             result, _, _, _ = self.build(Path(temporary))
             audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
-            publish = next(
-                stage for stage in audit["runs"][0]["stages"]
-                if stage["stage"] == "publish"
-            )
-            self.assertEqual(0, publish["source_model_patch_count"])
-            self.assertEqual(0, publish["formal_artifact_patch_count"])
-            self.assertEqual(3, publish["source_model_write_count"])
-            self.assertGreater(publish["deterministic_normalization_count"], 0)
+            publish = next(stage for stage in audit["runs"][0]["stages"] if stage["stage"] == "publish")
+            self.assertNotIn("source_model_patch_count", publish)
+            self.assertNotIn("formal_artifact_patch_count", publish)
+            self.assertNotIn("source_model_write_count", publish)
             self.assertEqual(1, audit["run_count"])
-            self.assertTrue(all(
-                item["action_type"] == "deterministic_normalization"
-                and item["before_hash"]
-                and item["after_hash"]
-                for item in publish["normalization_log"]
-            ))
+            self.assertGreaterEqual(audit["runs"][0]["event_counts"]["stage_count"], 8)
 
 
 class RealStyleEntryFixtureTests(unittest.TestCase):

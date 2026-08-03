@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_formal_artifacts import discover_passed_manifests
+from qa_repo import discover_passed_manifests
 
 
 class FormalArtifactScanTests(unittest.TestCase):

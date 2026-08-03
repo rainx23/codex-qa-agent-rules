@@ -14,12 +14,13 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import build_qa_artifacts
-from build_qa_artifacts import BuildFailure, build_artifacts
+import qa_pipeline
+from qa_pipeline import BuildFailure, build_artifacts
 from qa import run_preflight
 from qa_artifact_builder import build_models
 from qa_model_normalizer import NormalizationError, normalize_source_models
-from qa_validation import SHARED_ENTRY_SCOPE_TITLE
+from qa_validation import SHARED_ENTRY_SCOPE_TITLE, validate_testcase_model_contract
+from validate_models import validate_loaded_models
 
 
 MODELS = ROOT / "tests" / "fixtures" / "models"
@@ -109,6 +110,78 @@ class SourceModelNormalizationTests(unittest.TestCase):
             normalized_risk["risk_items"][0]["evidence_references"],
         )
 
+    def test_invocation_requirement_document_supplies_missing_fact_evidence(self):
+        requirement, risk, testcase = self.real_style_models()
+        requirement["facts"][0]["evidence_references"] = []
+        requirement["acceptance_criteria"][0]["evidence_references"] = []
+        risk["risk_items"][0]["evidence_references"] = []
+        normalized_requirement, normalized_risk, _, _ = self.normalize(
+            requirement, risk, testcase
+        )
+        evidence = normalized_requirement["facts"][0]["evidence_references"]
+        self.assertEqual(1, len(evidence))
+        self.assertEqual("requirement", evidence[0]["source_type"])
+        self.assertRegex(evidence[0]["content_hash"], r"^sha256:[0-9a-f]{64}$")
+        self.assertEqual(
+            evidence,
+            normalized_requirement["acceptance_criteria"][0]["evidence_references"],
+        )
+        self.assertEqual(evidence, normalized_risk["risk_items"][0]["evidence_references"])
+
+    def test_user_confirmation_document_supplies_resolution_and_fact_evidence(self):
+        requirement, risk, testcase = self.real_style_models()
+        fact = requirement["facts"][0]
+        fact.update({
+            "source_type": "user_confirmation",
+            "source_reference": "CONF-001",
+            "evidence_references": [],
+        })
+        requirement["confirmation_points"] = [{
+            "confirmation_id": "CONF-001",
+            "severity": "blocking",
+            "statement": "确认字段样式",
+            "fact_ids": [fact["fact_id"]],
+            "status": "resolved",
+        }]
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            path = Path(temporary) / "user-confirmation.md"
+            path.write_text(
+                "# 用户确认记录\n\n## CONF-001\n\n"
+                "- 原问题: 字段是否按需求加粗？\n"
+                "- 用户原始回答: 是的\n"
+                "- 规范化结论: 桌面端订单摘要卡片的已完成数量使用 font-weight: 600。\n"
+                "- captured_at: 2026-08-03T17:40:16+08:00\n",
+                encoding="utf-8",
+            )
+            relative = path.relative_to(ROOT).as_posix()
+            normalized, _, _, _ = normalize_source_models(
+                requirement, risk, testcase,
+                root=ROOT,
+                source_files=[relative],
+                source_ids=["CONF-SOURCE"],
+                generated_at="2026-08-03 17:40:16",
+            )
+        point = normalized["confirmation_points"][0]
+        evidence = normalized["facts"][0]["evidence_references"]
+        self.assertEqual("user_confirmation", evidence[0]["source_type"])
+        self.assertEqual("CONF-001", evidence[0]["confirmation_id"])
+        self.assertEqual("字段是否按需求加粗？", point["question"])
+        self.assertEqual("2026-08-03 17:40:16", point["resolved_at"])
+        resolution_evidence = point["resolution_evidence_references"][0]
+        for field in (
+            "source_id", "source_type", "snapshot_path", "line_start",
+            "line_end", "content_hash", "excerpt", "confirmation_id",
+        ):
+            self.assertEqual(evidence[0][field], resolution_evidence[field])
+
+    def test_without_invocation_sources_formal_evidence_contract_remains_strict(self):
+        requirement, risk, testcase = self.real_style_models()
+        requirement["facts"][0]["evidence_references"] = []
+        errors = validate_loaded_models(
+            requirement, None, risk, testcase, evidence_root=ROOT
+        )
+        self.assertTrue(any("Evidence" in error or "evidence" in error for error in errors))
+
     def test_unconfirmed_fact_cannot_support_confirmed_risk(self):
         requirement, risk, testcase = self.real_style_models()
         requirement["facts"][0]["category"] = "inferred"
@@ -180,11 +253,11 @@ class SourceModelNormalizationTests(unittest.TestCase):
     def test_fuzzy_expectation_fails_before_markdown_rendering(self):
         requirement, risk, testcase = self.real_style_models()
         testcase["cases"][0]["expected_results"] = ["正常"]
-        with self.assertRaises(NormalizationError) as raised:
-            self.normalize(requirement, risk, testcase)
+        normalized = self.normalize(requirement, risk, testcase)
+        issues = validate_testcase_model_contract(normalized[2])
         self.assertTrue(any(
             item["error_code"] == "FUZZY_EXPECTED_RESULT"
-            for item in raised.exception.issues
+            for item in issues
         ))
 
     def test_current_templates_do_not_contain_legacy_model_fields(self):
@@ -266,7 +339,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
             index = directory_path / "index.md"
             index.write_text("unchanged\n", encoding="utf-8")
             with patch.object(
-                build_qa_artifacts, "run_task_validation", formal
+                qa_pipeline, "run_task_validation", formal
             ), self.assertRaises(BuildFailure) as raised:
                 build_artifacts(
                     ROOT,
@@ -288,10 +361,9 @@ class SourceModelNormalizationTests(unittest.TestCase):
             self.assertEqual(1, audit["run_count"])
             run = audit["runs"][0]
             self.assertEqual("blocked", run["status"])
-            self.assertEqual(1, run["preflight_run_count"])
-            self.assertEqual(0, run["validate_task_run_count"])
-            self.assertEqual(0, run["written_artifact_count"])
-            self.assertFalse(run["index_updated"])
+            self.assertEqual("model_contract", run["event_counts"]["failed_stage"])
+            self.assertEqual(0, run["event_counts"]["created_file_count"])
+            self.assertEqual(0, run["event_counts"]["retry_count"])
             self.assertTrue(raised.exception.diagnostic_path.is_file())
             self.assertEqual("unchanged\n", index.read_text(encoding="utf-8"))
         formal.assert_not_called()
@@ -304,17 +376,17 @@ class SourceModelNormalizationTests(unittest.TestCase):
             index = directory_path / "index.md"
             index.write_text("# isolated\n", encoding="utf-8")
             with patch.object(
-                build_qa_artifacts, "validate_manifest_file",
+                qa_pipeline, "validate_manifest_file",
                 return_value=({"validation_status": "passed"}, []),
             ), patch.object(
-                build_qa_artifacts, "update_index"
+                qa_pipeline, "update_index"
             ), patch.object(
-                build_qa_artifacts, "render_delivery_summary",
+                qa_pipeline, "render_delivery_summary",
                 return_value="summary\n",
             ), patch.object(
-                build_qa_artifacts, "validate_summary", return_value=[]
+                qa_pipeline, "validate_summary", return_value=[]
             ), patch.object(
-                build_qa_artifacts, "run_task_validation", formal
+                qa_pipeline, "run_task_validation", formal
             ):
                 result = build_artifacts(
                     ROOT,
@@ -332,12 +404,14 @@ class SourceModelNormalizationTests(unittest.TestCase):
                 )
             audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
             self.assertEqual(1, audit["run_count"])
-            self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
+            self.assertEqual(1, sum(
+                stage["stage"] == "validate" for stage in audit["runs"][0]["stages"]
+            ))
             render = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "render")
             publish = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "publish")
-            self.assertEqual(1, render["events"]["markdown_parse_count"])
-            self.assertEqual(0, publish["json_patch_count"])
-            self.assertEqual(0, publish["historical_testcase_read_count"])
+            self.assertEqual([], render["created_files"])
+            self.assertNotIn("json_patch_count", publish)
+            self.assertNotIn("historical_testcase_read_count", publish)
         formal.assert_called_once()
 
 

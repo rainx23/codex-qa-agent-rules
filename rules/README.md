@@ -17,7 +17,7 @@
 
 ## 使用入口
 
-- 从 `AGENTS.md` 路由到 `core/`、`profiles/` 和源模型 `templates/`；Schema 由 `scripts/generate_schemas.py` 生成和校验。
+- 从 `AGENTS.md` 路由到 `core/`、`profiles/` 和源模型 `templates/`；Schema 由 `scripts/qa_repo.py schema-check` 生成和校验。
 
 ## 维护约束
 

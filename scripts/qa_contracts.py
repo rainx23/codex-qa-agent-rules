@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from file_hash_utils import stable_file_content_hash, stable_multi_file_hash
-from assertion_quality import expectation_quality_error
 from validate_evidence import (
     _resolve_evidence_path,
     evidence_reference_identity,
@@ -51,10 +50,50 @@ FUZZY_EXPECTATIONS = (
     "查询成功", "展示正常", "运行正常", "交互正常", "数据正常",
     "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确",
 )
+EXISTING_RULE_PHRASES = ("按现有统计口径一致", "按现有口径处理", "保持现有逻辑")
+BASELINE_PHRASES = (
+    "未发生本需求之外的变化", "其他功能不受影响", "与原来一致", "没有其他影响", "保持不变", "不受影响",
+)
+BASELINE_MARKERS = ("变更前", "基线", "同一账号", "同账号", "同一查询条件", "同查询条件", "快照")
+OBSERVABLE_MARKERS = (
+    "逐字段", "逐项", "行数", "可见范围", "金额", "数量", "字段", "状态", "结果集", "列表", "汇总",
+)
+COMPARISON_MARKERS = ("一致", "对比", "比较", "相同", "等于")
+AGGREGATION_SOURCE_MARKERS = ("可见股票行", "可见行", "明细行", "列表行")
+AGGREGATION_ORACLE_MARKERS = ("汇总行", "汇总字段", "对应字段")
+AGGREGATION_ACTION_MARKERS = ("求和", "逐项汇总", "分别汇总", "汇总后")
+VAGUE_RELATION_ORACLE_PHRASES = (
+    "按关系判断", "按关系得到可观察结果", "根据关系判断可见性",
+    "根据对应关系处理", "关系生效", "权限结果正确", "按配置结果展示",
+)
+
+
+def expectation_quality_error(expected: str, context: str = "") -> str | None:
+    combined = f"{context} {expected}"
+    if any(phrase in expected for phrase in VAGUE_RELATION_ORACLE_PHRASES):
+        return "VAGUE_RELATION_ORACLE"
+    if any(phrase in expected for phrase in EXISTING_RULE_PHRASES):
+        has_oracle = (
+            any(marker in combined for marker in AGGREGATION_SOURCE_MARKERS)
+            and any(marker in combined for marker in AGGREGATION_ORACLE_MARKERS)
+            and any(marker in combined for marker in AGGREGATION_ACTION_MARKERS)
+            and any(marker in combined for marker in OBSERVABLE_MARKERS)
+        )
+        if not has_oracle:
+            return "VAGUE_EXISTING_RULE_ASSERTION"
+    if any(phrase in expected for phrase in BASELINE_PHRASES):
+        has_baseline = (
+            any(marker in combined for marker in BASELINE_MARKERS)
+            and any(marker in combined for marker in OBSERVABLE_MARKERS)
+            and any(marker in combined for marker in COMPARISON_MARKERS)
+        )
+        if not has_baseline:
+            return "VAGUE_BASELINE_ASSERTION"
+    return None
 COMMON_ERROR_CODES = (
     "AMBIGUOUS_MULTI_ENTRY_STEP", "DUPLICATE_XMIND_ARTIFACT",
     "MARKDOWN_XMIND_NAVIGATION_MISMATCH", "TEMPORARY_SCRIPT_CREATED",
-    "OUTPUT_FILE_NOT_ALLOWED_FOR_PROFILE", "FUZZY_EXPECTED_RESULT",
+    "OUTPUT_FILE_NOT_ALLOWED", "FUZZY_EXPECTED_RESULT",
 )
 DIMENSIONS = (
     "功能测试", "数据测试", "异常测试", "权限测试",
@@ -1878,11 +1917,16 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
             if strict_scope_bindings:
                 group_id = str(case.get("shared_scope_group_id", ""))
                 group = shared_groups.get(group_id)
-                if group is None:
+                global_scope_ids = {
+                    str(value) for value in shared_scope.get("applies_to_tc_ids", [])
+                }
+                if not group_id and str(tc_id) in global_scope_ids:
+                    group = None
+                elif group is None:
                     errors.append(
                         f"TESTCASE_INHERITS_UNRELATED_SCOPE: {tc_id} 未绑定有效 shared_scope_group_id"
                     )
-                elif str(tc_id) not in {
+                elif group_id and str(tc_id) not in {
                     str(value) for value in group.get("applies_to_tc_ids", [])
                 }:
                     errors.append(

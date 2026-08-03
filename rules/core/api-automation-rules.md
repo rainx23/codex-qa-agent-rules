@@ -28,4 +28,4 @@
 
 ## 输出与门禁
 
-输出影响结论、参数变化表、分支覆盖表、`.xlsx`、`<slug>-parameter.txt` 和 API Automation Model。模型必须通过 `scripts/validate_schemas.py`；Excel 与参数文本必须通过 `scripts/validate_api_automation_artifacts.py`。发现无证据参数、未定义 `$` 变量、非法 JSON、重复接口行或维度不一致时失败，不降级校验强度。
+输出影响结论、参数变化表、分支覆盖表、`.xlsx`、`<slug>-parameter.txt` 和 API Automation Model。模型必须通过 `scripts/qa_repo.py schema-check`；Excel 与参数文本必须通过 `scripts/validate_api_automation_artifacts.py`。发现无证据参数、未定义 `$` 变量、非法 JSON、重复接口行或维度不一致时失败，不降级校验强度。

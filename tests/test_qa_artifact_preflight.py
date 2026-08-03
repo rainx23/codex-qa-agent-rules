@@ -12,8 +12,8 @@ from unittest.mock import Mock, patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-import build_qa_artifacts
-from build_qa_artifacts import BuildFailure, build_artifacts
+import qa_pipeline
+from qa_pipeline import BuildFailure, build_artifacts
 from qa import run_preflight
 
 
@@ -54,7 +54,7 @@ class QaArtifactPreflightTests(unittest.TestCase):
             requirement_path.write_text(json.dumps(requirement, ensure_ascii=False), encoding="utf-8")
             output = directory / "output"
             with patch.object(
-                build_qa_artifacts, "run_task_validation", formal
+                qa_pipeline, "run_task_validation", formal
             ), self.assertRaises(BuildFailure):
                 build_artifacts(
                     ROOT,
@@ -80,17 +80,17 @@ class QaArtifactPreflightTests(unittest.TestCase):
             index.write_text("# isolated index\n", encoding="utf-8")
             manifest_data = {"validation_status": "passed"}
             with patch.object(
-                build_qa_artifacts, "validate_manifest_file",
+                qa_pipeline, "validate_manifest_file",
                 return_value=(manifest_data, []),
             ), patch.object(
-                build_qa_artifacts, "update_index"
+                qa_pipeline, "update_index"
             ), patch.object(
-                build_qa_artifacts, "render_delivery_summary",
+                qa_pipeline, "render_delivery_summary",
                 return_value="summary\n",
             ), patch.object(
-                build_qa_artifacts, "validate_summary", return_value=[]
+                qa_pipeline, "validate_summary", return_value=[]
             ), patch.object(
-                build_qa_artifacts, "run_task_validation", formal
+                qa_pipeline, "run_task_validation", formal
             ):
                 result = build_artifacts(
                     ROOT,
@@ -114,28 +114,23 @@ class QaArtifactPreflightTests(unittest.TestCase):
             )
             self.assertEqual(1, audit["run_count"])
             self.assertEqual(1, build_audit["run_count"])
-            self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
-            self.assertEqual(
-                1, build_audit["runs"][0]["preflight_run_count"]
-            )
-            self.assertEqual(
-                1, build_audit["runs"][0]["validate_task_run_count"]
-            )
+            self.assertEqual(1, sum(
+                stage["stage"] == "validate" for stage in audit["runs"][0]["stages"]
+            ))
+            self.assertEqual(1, build_audit["runs"][0]["event_counts"]["build_invocation_count"])
+            self.assertEqual(0, build_audit["runs"][0]["event_counts"]["retry_count"])
             self.assertIn(
                 "requirement_model_hash", build_audit["runs"][0]
             )
             self.assertNotIn("external_source_model_change_detected", build_audit["runs"][0])
             self.assertEqual(
-                ["load", "normalize", "render", "preflight", "xmind", "validate", "publish", "archive"],
+                ["load", "normalize", "model_contract", "render", "preflight", "xmind", "validate", "publish", "archive"],
                 [item["stage"] for item in audit["runs"][0]["stages"]],
             )
             publish = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "publish")
-            self.assertEqual(0, publish["json_patch_count"])
-            self.assertEqual(0, publish["temporary_python_script_count"])
-            self.assertEqual(0, publish["historical_testcase_read_count"])
-            self.assertEqual(
-                1, publish["markdown_file_write_count"]
-            )
+            self.assertNotIn("json_patch_count", publish)
+            self.assertNotIn("temporary_python_script_count", publish)
+            self.assertNotIn("historical_testcase_read_count", publish)
             self.assertFalse(any(output.rglob("*.py")))
         formal.assert_called_once()
 

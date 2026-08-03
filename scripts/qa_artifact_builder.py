@@ -28,6 +28,9 @@ from qa_validation import (
     SHARED_ENTRY_SCOPE_TITLE,
     Outline,
     canonicalize_expected_result,
+    deduplicate_issues,
+    make_issue,
+    model_issues_from_messages,
     shared_entry_scope_details,
     testcase_details,
     validate_expected_results_consistency,
@@ -119,6 +122,12 @@ def _build_shared_entry_scope(
     if not isinstance(scope, dict):
         return
     scope_id = str(scope.get("scope_id", "SCOPE-001"))
+    declared_tc_ids = {
+        str(value) for value in scope.get("applies_to_tc_ids", []) if str(value)
+    }
+    for case in cases:
+        if str(case.get("tc_id")) in declared_tc_ids:
+            case.setdefault("shared_entry_scope_id", scope_id)
     linked = [case for case in cases if case.get("shared_entry_scope_id") == scope_id]
     groups = [item for item in scope.get("groups", []) if isinstance(item, dict)]
     for index, group in enumerate(groups, 1):
@@ -843,22 +852,116 @@ def _looks_like_condition_entry(value: Any, conditions: set[str]) -> bool:
     )
 
 
-def _shared_scope_entry_names(
-    testcase: dict[str, Any], group_id: str | None = None,
-) -> list[str]:
+def build_effective_entry_coverage(
+    testcase: dict[str, Any],
+) -> dict[str, dict[str, Any]]:
+    """Resolve each TC's entries from the same explicit structure renderers consume."""
+
     scope = testcase.get("shared_entry_scope")
-    if not isinstance(scope, dict):
-        return []
-    return [
-        str(entry.get("entry_name", "")).strip()
-        for group in scope.get("groups", [])
+    scope = scope if isinstance(scope, dict) else None
+    scope_id = str(scope.get("scope_id", "")) if scope else ""
+    global_tc_ids = {
+        str(value) for value in (scope or {}).get("applies_to_tc_ids", [])
+        if str(value)
+    }
+    groups = [
+        group for group in (scope or {}).get("groups", [])
         if isinstance(group, dict)
-        and (group_id is None or str(group.get("group_id")) == group_id)
-        for subgroup in group.get("subgroups", [])
-        if isinstance(subgroup, dict)
-        for entry in subgroup.get("entries", [])
-        if isinstance(entry, dict) and str(entry.get("entry_name", "")).strip()
     ]
+    result: dict[str, dict[str, Any]] = {}
+    for case in testcase.get("cases", []):
+        if not isinstance(case, dict):
+            continue
+        tc_id = str(case.get("tc_id", ""))
+        entries: list[str] = []
+        sources: list[dict[str, Any]] = []
+        scope_ids: list[str] = []
+
+        case_scope_id = str(case.get("shared_entry_scope_id", ""))
+        uses_scope = bool(
+            scope
+            and scope_id
+            and (case_scope_id == scope_id or tc_id in global_tc_ids)
+        )
+        if uses_scope:
+            scope_ids.append(scope_id)
+            group_id = str(case.get("shared_scope_group_id", ""))
+            selected_groups = [
+                group for group in groups
+                if (
+                    group_id and str(group.get("group_id", "")) == group_id
+                ) or (
+                    not group_id
+                    and (
+                        not group.get("applies_to_tc_ids")
+                        or tc_id in {
+                            str(value) for value in group.get("applies_to_tc_ids", [])
+                        }
+                    )
+                )
+            ]
+            for group in selected_groups:
+                for subgroup in group.get("subgroups", []):
+                    if not isinstance(subgroup, dict):
+                        continue
+                    for entry in subgroup.get("entries", []):
+                        name = (
+                            str(entry.get("entry_name", "")).strip()
+                            if isinstance(entry, dict) else ""
+                        )
+                        if name:
+                            entries.append(name)
+                            sources.append({
+                                "type": "shared_entry_scope",
+                                "scope_id": scope_id,
+                                "group_id": str(group.get("group_id", "")) or None,
+                                "entry": name,
+                            })
+        elif isinstance(case.get("entry_branches"), list):
+            for branch in case["entry_branches"]:
+                name = (
+                    str(branch.get("entry_name", "")).strip()
+                    if isinstance(branch, dict) else ""
+                )
+                if name:
+                    entries.append(name)
+                    sources.append({
+                        "type": "entry_branch",
+                        "branch_id": str(branch.get("branch_id", "")) or None,
+                        "entry": name,
+                    })
+        elif str(case.get("common_entry") or "").strip():
+            name = str(case["common_entry"]).strip()
+            entries.append(name)
+            sources.append({"type": "common_entry", "entry": name})
+        else:
+            module_1 = str(case.get("module_level_1") or "").strip()
+            module_2 = str(case.get("module_level_2") or "").strip()
+            if module_1 and module_2:
+                # The renderer emits this exact two-level path.  Both the leaf and
+                # its fully-qualified path are deterministic identities; no fuzzy
+                # matching, suffix stripping, or business-specific alias is used.
+                for variant, name in (
+                    ("leaf", module_2),
+                    ("qualified_path", f"{module_1}{module_2}"),
+                ):
+                    if name not in entries:
+                        entries.append(name)
+                        sources.append({
+                            "type": "module_path",
+                            "variant": variant,
+                            "module_level_1": module_1,
+                            "module_level_2": module_2,
+                            "entry": name,
+                        })
+
+        result[tc_id] = {
+            "dimension": str(case.get("dimension", "")),
+            "scope_ids": scope_ids,
+            "entries": list(dict.fromkeys(entries)),
+            "sources": sources,
+        }
+    return result
 
 
 def validate_entry_coverage_consistency(
@@ -875,15 +978,18 @@ def validate_entry_coverage_consistency(
         if isinstance(case, dict)
     }
     scope = testcase.get("shared_entry_scope")
-    scope_id = str(scope.get("scope_id")) if isinstance(scope, dict) else None
+    effective_coverage = build_effective_entry_coverage(testcase)
 
-    def add(code: str, pointer: str, message: str) -> None:
-        issues.append({
-            "artifact": "entry_coverage",
-            "json_pointer": pointer,
-            "error_code": code,
-            "message": message,
-        })
+    def add(
+        code: str,
+        pointer: str,
+        message: str,
+        *,
+        details: dict[str, Any] | None = None,
+    ) -> None:
+        issues.append(make_issue(
+            "entry_coverage", code, pointer, message, details=details,
+        ))
 
     ambiguous_patterns = (
         re.compile(r"分别(?:进入|打开)"),
@@ -978,25 +1084,9 @@ def validate_entry_coverage_consistency(
         actual_raw: list[str] = []
         for case in linked_cases:
             environments = _case_environments(case)
-            if case.get("shared_entry_scope_id"):
-                if scope_id and str(case.get("shared_entry_scope_id")) == scope_id:
-                    uses_scope = True
-                    names = _shared_scope_entry_names(
-                        testcase,
-                        str(case["shared_scope_group_id"])
-                        if case.get("shared_scope_group_id") else None,
-                    )
-                else:
-                    names = []
-            elif isinstance(case.get("entry_branches"), list):
-                names = [
-                    str(branch.get("entry_name", "")).strip()
-                    for branch in case["entry_branches"]
-                    if isinstance(branch, dict)
-                    and str(branch.get("entry_name", "")).strip()
-                ]
-            else:
-                names = [str(case.get("common_entry", "")).strip()]
+            coverage = effective_coverage.get(str(case.get("tc_id")), {})
+            names = [str(value) for value in coverage.get("entries", [])]
+            uses_scope = uses_scope or bool(coverage.get("scope_ids"))
             for name in names:
                 if not name:
                     continue
@@ -1013,7 +1103,11 @@ def validate_entry_coverage_consistency(
                 f"{pointer}/disposition_reason",
                 f"Risk {risk_id} 文本声明 shared_entry_scope，但关联 TC 未引用真实共享范围",
             )
-        missing = sorted(declared - actual_by_base.keys())
+        # A linked shared scope is the entry authority for that Risk→TC mapping.
+        # Without one, keep enforcing the ordinary Risk.business_entries contract.
+        missing = [] if uses_scope else sorted(
+            entry for entry in declared if entry not in actual_by_base
+        )
         expected_environments = {
             int(match) for match in _DECLARED_ENVIRONMENT_COUNT_RE.findall(reason)
         }
@@ -1025,12 +1119,36 @@ def validate_entry_coverage_consistency(
                 if len(actual_by_base.get(entry, set()) - {"unspecified"}) < expected
             )
         if missing or environment_missing:
+            linked_tc_ids = [str(case.get("tc_id")) for case in linked_cases]
+            effective_entries = {
+                tc_id: effective_coverage.get(tc_id, {}).get("entries", [])
+                for tc_id in linked_tc_ids
+            }
+            scope_ids = sorted({
+                scope_value
+                for tc_id in linked_tc_ids
+                for scope_value in effective_coverage.get(tc_id, {}).get("scope_ids", [])
+            })
+            coverage_sources = {
+                tc_id: effective_coverage.get(tc_id, {}).get("sources", [])
+                for tc_id in linked_tc_ids
+            }
             add(
                 "RISK_ENTRY_NOT_COVERED",
                 f"{pointer}/business_entries",
                 f"Risk {risk_id} 缺失入口={missing}；"
                 f"环境覆盖不足={environment_missing}；"
-                f"实际覆盖={sorted(set(actual_raw))}",
+                f"实际覆盖={effective_entries}",
+                details={
+                    "risk_id": risk_id,
+                    "required_entries": sorted(declared),
+                    "linked_tc_ids": linked_tc_ids,
+                    "effective_entries": effective_entries,
+                    "missing_entries": missing,
+                    "environment_missing_entries": environment_missing,
+                    "scope_ids": scope_ids,
+                    "coverage_sources": coverage_sources,
+                },
             )
 
     declared_by_risk = {
@@ -1104,7 +1222,7 @@ def validate_entry_coverage_consistency(
                 "/xmind/shared_entry_scope",
                 "XMind 展示了模型中不存在的 shared_entry_scope",
             )
-        rendered_cases = testcase_details(outline)
+        rendered_cases = testcase_details(outline, testcase)
         for index, case in enumerate(testcase.get("cases", [])):
             if not isinstance(case, dict):
                 continue
@@ -1143,12 +1261,7 @@ def preflight_models_and_rendering(
         models.testcase,
         evidence_root=root,
     )
-    issues.extend({
-        "artifact": "models",
-        "json_pointer": "/",
-        "error_code": "MODEL_PREFLIGHT_FAILED",
-        "message": error,
-    } for error in model_errors)
+    issues.extend(model_issues_from_messages(model_errors))
     if outline is None:
         try:
             outline = validate_markdown_text(
@@ -1202,19 +1315,16 @@ def preflight_models_and_rendering(
             models.risk,
             models.testcase,
         )
-        issues.extend({
-            "artifact": "traceability",
-            "json_pointer": "/",
-            "error_code": "TRACEABILITY_PREFLIGHT_FAILED",
-            "message": error,
-        } for error in trace_errors)
+        issues.extend(make_issue(
+            "traceability", "TRACEABILITY_MAPPING_MISMATCH", "/", error
+        ) for error in trace_errors)
         issues.extend({
             "artifact": "traceability",
             "json_pointer": "/",
             "error_code": "TRACEABILITY_PREFLIGHT_WARNING",
             "message": warning,
         } for warning in warnings)
-    return issues, outline
+    return deduplicate_issues(issues), outline
 
 
 def build_manifest_data(

@@ -2,7 +2,7 @@
 
 本文件是发布入口；正式规则分别位于 rules/core、rules/profiles 和 skills。
 
-规则修改和版本发布统一运行 `python scripts/validate_release.py`；下列命令是该入口必须保留的展开清单。普通业务产物使用 `python scripts/qa.py validate` 做当前任务快速校验。
+规则修改和版本发布统一运行 `python scripts/qa_repo.py release`；下列命令是该入口必须保留的展开清单。普通业务产物使用 `python scripts/qa.py validate` 做当前任务快速校验。
 
 ## 必须执行
 
@@ -12,7 +12,7 @@
 
 2. 仓库 Skill 契约：
 
-       python scripts/validate_skill_contracts.py skills
+       python scripts/qa_repo.py docs-check
 
 3. 自动化回归：
 
@@ -21,17 +21,13 @@
 
 4. 单一版本、生成 Schema 和仓库模式：
 
-       python scripts/generate_schemas.py --check
-       python scripts/validate_schemas.py
-       python scripts/validate_rule_version.py
-       python scripts/validate_repository_docs.py
+       python scripts/qa_repo.py schema-check
+       python scripts/qa_repo.py docs-check
        python scripts/validate_models.py --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json
-       python scripts/validate_repository_mode.py
-       python scripts/validate_ci_workflow.py
+       python scripts/qa_repo.py ci-check
        python scripts/validate_knowledge.py qa-knowledge/examples
        python scripts/build_knowledge_index.py qa-knowledge/examples --check
        python scripts/validate_sql_style.py tests/fixtures/sql/valid_validation_sql.sql --strict
-       python scripts/validate_data_validation.py tests/fixtures/models/data-validation-valid.json
        python scripts/validate_sql_artifact.py --artifact tests/fixtures/artifacts/validation-sql-manifest.json --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --knowledge qa-knowledge/examples
 
 5. Manifest 示例和索引编码：
@@ -39,7 +35,7 @@
        python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
        python scripts/render_delivery_summary.py --manifest tests/fixtures/artifacts/manifest-example.json --check
        python scripts/repair_text_encoding.py testcases/index.md --check
-       python scripts/validate_formal_artifacts.py
+       python scripts/qa_repo.py formal-scan
 
 6. 三种分析报告模式：
 
@@ -49,10 +45,6 @@
 
 7. 逐行追踪和 XMind 样例：
 
-       python scripts/validate_traceability.py tests/fixtures/reports/combined_consistent.md tests/fixtures/valid_case_xmind.md --mode combined --risk-matrix tests/fixtures/models/risk-coverage-matrix.json --testcase-model tests/fixtures/models/testcase-model.json
-       python scripts/validate_xmind_md.py tests/fixtures/valid_case_xmind.md
-       python scripts/validate_xmind_md.py tests/fixtures/multi_entry_valid_xmind.md
-       python scripts/validate_xmind_md.py tests/fixtures/multi_entry_direct_valid_xmind.md
        python scripts/md_to_xmind.py tests/fixtures/valid_case_xmind.md -o 临时输出路径
        python scripts/qa.py validate --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --report tests/fixtures/reports/combined_consistent.md --xmind-markdown tests/fixtures/valid_case_xmind.md --xmind 临时输出路径
 

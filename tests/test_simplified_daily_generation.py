@@ -14,10 +14,16 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import build_qa_artifacts
-from build_qa_artifacts import BuildFailure, build_artifacts
-from qa_artifact_builder import build_models, render_evidence_traceability
-from qa_validation import navigation_details_from_xmind
+import qa_pipeline
+from qa_pipeline import BuildFailure, _validate_output_path, build_artifacts
+from qa_artifact_builder import (
+    build_models, render_evidence_traceability, render_testcase_outline,
+    validate_entry_coverage_consistency,
+)
+from qa_validation import (
+    navigation_details_from_xmind, testcase_details,
+    validate_expected_results_consistency, validate_testcase_model_contract,
+)
 from qa import render_chat_confirmation_questions
 
 
@@ -133,6 +139,154 @@ class UserConfirmationEvidenceTests(unittest.TestCase):
         self.assertRegex(traceability, r"\| FACT-\d{3} .*\| RISK-\d{3} \| TC\d{3} \| 已覆盖 \|")
 
 
+class PhaseTwoContractAndPathTests(unittest.TestCase):
+    @staticmethod
+    def case(tc_id: str, *, common_entry="入口", dimension="功能测试", steps=None, expected=None):
+        return {
+            "tc_id": tc_id,
+            "dimension": dimension,
+            "common_entry": common_entry,
+            "steps": steps if steps is not None else ["点击查询"],
+            "expected_results": expected if expected is not None else ["结果列表展示目标记录"],
+        }
+
+    def test_model_contract_entry_layout_and_duplicate_scope(self):
+        mixed = {"cases": [self.case("TC001"), self.case("TC002", common_entry=None)]}
+        self.assertIn(
+            "MIXED_ENTRY_LAYOUT_IN_DIMENSION",
+            {issue["error_code"] for issue in validate_testcase_model_contract(mixed)},
+        )
+        common = {"cases": [self.case("TC001"), self.case("TC002")]}
+        self.assertEqual([], validate_testcase_model_contract(common))
+        direct = {"cases": [self.case("TC001", common_entry=None), self.case("TC002", common_entry=None)]}
+        self.assertEqual([], validate_testcase_model_contract(direct))
+        duplicate = {
+            "shared_entry_scope": {"groups": [{"subgroups": [{"entries": [{"entry_name": "入口"}]}]}]},
+            "cases": [self.case("TC001")],
+        }
+        self.assertIn(
+            "DUPLICATE_SHARED_AND_COMMON_ENTRY",
+            {issue["error_code"] for issue in validate_testcase_model_contract(duplicate)},
+        )
+
+    def test_model_contract_step_expectation_and_fuzzy_oracles(self):
+        scenarios = (
+            (["一", "二", "三"], ["A", "B"], "STEP_EXPECTATION_COUNT_MISMATCH"),
+            (["打开弹窗"], ["弹窗正常打开"], "FUZZY_EXPECTED_RESULT"),
+        )
+        for steps, expected, code in scenarios:
+            with self.subTest(code=code):
+                issues = validate_testcase_model_contract({
+                    "cases": [self.case("TC001", steps=steps, expected=expected)]
+                })
+                issue = next(item for item in issues if item["error_code"] == code)
+                self.assertEqual("TC001", issue["tc_id"])
+                self.assertTrue(issue["json_pointer"].startswith("/cases/0"))
+                self.assertEqual(
+                    {"artifact", "error_code", "json_pointer", "message", "tc_id", "dimension", "details"},
+                    set(issue),
+                )
+        for expected in (
+            "目标弹窗出现，并展示已配置人员",
+            "状态字段显示为正常",
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual([], validate_testcase_model_contract({
+                    "cases": [self.case("TC001", expected=[expected])]
+                }))
+
+    def test_shared_scope_is_the_entry_authority_for_linked_testcases(self):
+        testcase = {
+            "root_title": "共享入口权威来源",
+            "shared_entry_scope": {
+                "scope_id": "SCOPE-001",
+                "scope_title": "适用入口（以下全部TC均需逐项执行）",
+                "applies_to_tc_ids": ["TC001"],
+                "groups": [{
+                    "group_id": "SCOPE-001-G001",
+                    "group_name": "主列表",
+                    "subgroups": [{
+                        "subgroup_name": "弹窗",
+                        "entries": [
+                            {"entry_name": "已买股弹窗"},
+                            {"entry_name": "已卖股弹窗"},
+                            {"entry_name": "成交股弹窗"},
+                            {"entry_name": "欠股弹窗"},
+                            {"entry_name": "多买股弹窗"},
+                            {"entry_name": "预选股弹窗"},
+                        ],
+                    }],
+                }],
+            },
+            "cases": [{
+                **self.case("TC001", common_entry=None),
+                "module_level_1": "权限模块",
+                "module_level_2": "权限过滤",
+                "test_point": "逐入口验证权限过滤",
+                "risk_ids": ["RISK-001"],
+                "requirement_ids": ["REQ-001"],
+                "shared_entry_scope_id": "SCOPE-001",
+            }],
+        }
+        risk = {"risk_items": [{
+            "risk_id": "RISK-001",
+            "business_entry": "主列表",
+            "business_entries": ["主列表"],
+            "conditions": [],
+            "testcase_ids": ["TC001"],
+        }]}
+        outline = render_testcase_outline(testcase)
+        issues = validate_entry_coverage_consistency(risk, testcase, outline)
+        self.assertNotIn("RISK_ENTRY_NOT_COVERED", {item["error_code"] for item in issues})
+        self.assertNotIn("SHARED_ENTRY_SCOPE_NOT_RENDERED", {item["error_code"] for item in issues})
+        self.assertNotIn("XMIND_ENTRY_SCOPE_MISMATCH", {item["error_code"] for item in issues})
+        self.assertEqual([], validate_expected_results_consistency(testcase, outline))
+        self.assertEqual(testcase["cases"][0]["steps"], testcase_details(outline, testcase)["TC001"]["steps"])
+
+    def test_resolved_output_path_rules(self):
+        inputs = [
+            FIXTURES / "requirement-semantic.json",
+            FIXTURES / "risk-semantic.json",
+            FIXTURES / "testcase-semantic.json",
+        ]
+        with tempfile.TemporaryDirectory() as temporary:
+            external = Path(temporary)
+            self.assertFalse(_validate_output_path(ROOT, external / "local", "local", inputs))
+            with self.assertRaises(BuildFailure) as formal:
+                _validate_output_path(ROOT, external / "formal", "formal", inputs)
+            self.assertEqual("FORMAL_OUTPUT_OUTSIDE_REPOSITORY", formal.exception.issues[0]["error_code"])
+            nonempty = external / "nonempty"
+            nonempty.mkdir()
+            (nonempty / "keep.txt").write_text("keep", encoding="utf-8")
+            with self.assertRaises(BuildFailure) as conflict:
+                _validate_output_path(ROOT, nonempty, "local", inputs)
+            self.assertEqual("OUTPUT_DIRECTORY_NOT_EMPTY", conflict.exception.issues[0]["error_code"])
+            self.assertEqual("keep", (nonempty / "keep.txt").read_text(encoding="utf-8"))
+        with self.assertRaises(BuildFailure) as overlap:
+            _validate_output_path(ROOT, FIXTURES, "local", inputs)
+        self.assertEqual("OUTPUT_OVERLAPS_INPUT", overlap.exception.issues[0]["error_code"])
+
+    def test_python_entrypoint_consolidation_contract(self):
+        scripts = sorted((ROOT / "scripts").glob("*.py"))
+        self.assertLessEqual(len(scripts), 38)
+        removed = {
+            "qa_preflight_diagnostics.py", "validate_api_automation.py",
+            "validate_data_validation.py", "validate_xmind_md.py", "validate_release.py",
+            "generate_schemas.py", "validate_schemas.py", "validate_formal_artifacts.py",
+            "validate_ci_workflow.py", "validate_fixture_layout.py", "validate_rule_version.py",
+            "validate_skill_contracts.py", "validate_repository_mode.py",
+            "validate_rule_consistency.py", "validate_traceability.py", "assertion_quality.py",
+            "build_qa_artifacts.py",
+        }
+        self.assertFalse(removed & {path.name for path in scripts})
+        pipeline = (ROOT / "scripts/qa_pipeline.py").read_text(encoding="utf-8")
+        validation = (ROOT / "scripts/qa_validation.py").read_text(encoding="utf-8")
+        self.assertNotIn("subprocess", pipeline)
+        self.assertNotIn("subprocess", validation)
+        for marker in ("failure_injector", "keep_workdir", "retry_hook", "test_callback"):
+            self.assertNotIn(marker, pipeline)
+
+
 class SimplifiedBuilderTests(unittest.TestCase):
     def _build(self, directory: Path, **overrides):
         values = {
@@ -180,7 +334,7 @@ class SimplifiedBuilderTests(unittest.TestCase):
                         encoding="utf-8",
                     )
                     if profile == "formal":
-                        with patch.object(build_qa_artifacts, "run_task_validation", return_value=[]):
+                        with patch.object(qa_pipeline, "run_task_validation", return_value=[]):
                             self._build(
                                 directory, profile=profile, index_path=index,
                                 build_audit_path=None,
@@ -221,18 +375,11 @@ class SimplifiedBuilderTests(unittest.TestCase):
             self.assertFalse((output / "qa-tasks").exists())
             audit = json.loads(Path(result["build_audit"]).read_text(encoding="utf-8"))["runs"][0]
             counts = audit["event_counts"]
-            for field in (
-                "requirement_model_read_count", "requirement_model_write_count",
-                "risk_matrix_read_count", "risk_matrix_write_count",
-                "testcase_model_read_count", "testcase_model_write_count",
-                "preflight_count",
-                "analysis_report_write_count", "markdown_write_count",
-                "xmind_generation_count", "validate_task_count",
-                "evidence_traceability_write_count", "generation_report_write_count",
-            ):
-                self.assertEqual(1, counts[field], field)
-            self.assertGreater(counts["deterministic_normalization_count"], 0)
-            self.assertEqual(0, counts["automatic_retry_count"])
+            self.assertEqual(1, counts["build_invocation_count"])
+            self.assertEqual(0, counts["retry_count"])
+            self.assertEqual(1, counts["xmind_count"])
+            self.assertEqual(5, counts["created_file_count"])
+            self.assertIsNone(counts["failed_stage"])
             traceability = (output / "evidence-traceability.md").read_text(encoding="utf-8")
             self.assertIn("Fact ID", traceability)
             self.assertIn("Risk ID", traceability)
@@ -258,7 +405,7 @@ class SimplifiedBuilderTests(unittest.TestCase):
             directory = Path(temporary)
             prohibited = ROOT / ".qa-work" / "simplified-gate-test" / "fix_requirement.py"
 
-            original = build_qa_artifacts.preflight_models_and_rendering
+            original = qa_pipeline.preflight_models_and_rendering
 
             def create_prohibited(*args, **kwargs):
                 prohibited.parent.mkdir(parents=True, exist_ok=True)
@@ -267,7 +414,7 @@ class SimplifiedBuilderTests(unittest.TestCase):
 
             try:
                 with patch.object(
-                    build_qa_artifacts, "preflight_models_and_rendering",
+                    qa_pipeline, "preflight_models_and_rendering",
                     side_effect=create_prohibited,
                 ), self.assertRaisesRegex(BuildFailure, "TEMPORARY_SCRIPT_CREATED"):
                     self._build(directory, build_audit_path=None)
@@ -284,7 +431,7 @@ class SimplifiedBuilderTests(unittest.TestCase):
             directory = Path(temporary)
 
             with patch.object(
-                build_qa_artifacts, "run_task_validation",
+                qa_pipeline, "run_task_validation",
                 return_value=["forced validator error"],
             ), self.assertRaises(BuildFailure):
                 self._build(directory, build_audit_path=None)

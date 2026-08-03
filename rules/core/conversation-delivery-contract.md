@@ -91,6 +91,6 @@ Manifest 和 `testcases/index.md` 仅适用于显式归档任务，不属于普�
 
 - `scripts/render_delivery_summary.py` 默认输出中文 Markdown 到 stdout，可选 `--output <path>`；不得调用 LLM、输出 ANSI 控制字符或维护另一份业务计数。
 - `scripts/validate_delivery_summary.py --manifest <manifest> --summary <summary.md>` 校验章节、顺序、状态禁语、路径、计数和 Confirmation Summary；渲染器的 `--check` 使用同一校验入口。
-模型校验职责分离：`validate_schemas.py` 只用于规则发布和 CI；普通测试用例生成由正式 Builder 在内部只校验一次本次 Requirement/Diff Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和 Workbook。Formal 再由 Manifest 复验归档链。
+模型校验职责分离：`qa_repo.py schema-check` 只用于规则发布和 CI；普通测试用例生成由正式 Builder 在内部只校验一次本次 Requirement/Diff Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和 Workbook。Formal 再由 Manifest 复验归档链。
 - 当前路径不存在时必须失败或明确标“未生成/不适用/被阻塞”，不得补写一个看似合理的路径。
 - 默认正式任务结束后不执行知识检索或候选提取。只有正式模型校验通过且存在明显可复用 confirmed/resolved 规则时，才可在最终回复末尾提示一次“本次发现 N 条可能可复用的已确认规则”，列出最多必要的简短规则摘要并询问“是否提取为知识候选？”。提示不得展示 JSON/Evidence，也不得执行 search、compare、extract 或 persist；只有该提示仍 pending 时，用户回复“提取/提取这些”才触发候选提取。

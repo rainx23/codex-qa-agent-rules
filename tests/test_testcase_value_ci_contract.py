@@ -60,7 +60,7 @@ class TestcaseValueCiContractTests(unittest.TestCase):
         )
 
     def test_job_checks_generated_schemas(self):
-        self.assertIn("python scripts/generate_schemas.py --check", self.value_job)
+        self.assertIn("python scripts/qa_repo.py schema-check", self.value_job)
 
     def test_job_has_no_value_strict_flag(self):
         self.assertNotIn("--value-strict", self.value_job)

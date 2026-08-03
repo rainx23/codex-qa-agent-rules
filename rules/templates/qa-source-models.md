@@ -1,6 +1,6 @@
 # QA 单次生成源模型契约
 
-CodeBuddy 与 Codex 在生成源模型前必须读取本文件，不得凭历史产物或模型记忆猜测字段。三个 JSON 只写一次，然后交给 `scripts/build_qa_artifacts.py`。
+CodeBuddy 与 Codex 在生成源模型前必须读取本文件，不得凭历史产物或模型记忆猜测字段。三个 JSON 只写一次，然后交给 `scripts/qa_pipeline.py`。
 
 ## 语义字段与确定性字段
 

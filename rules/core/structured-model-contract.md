@@ -9,10 +9,10 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 ## 单一来源
 
 - 执行契约、枚举和跨字段规则只维护在 `scripts/qa_contracts.py`。
-- `rules/schemas/*.schema.json` 由 `scripts/generate_schemas.py` 生成，不手工维护。
+- `rules/schemas/*.schema.json` 由 `scripts/qa_repo.py schema-check` 生成，不手工维护。
 - 运行时使用标准库执行同一契约生成的必填、类型、枚举、正则、唯一性和跨模型 ID 校验，不依赖 `jsonschema`，避免 Schema 只生成不执行。
 - `RULE_VERSION` 是规则版本唯一来源，Manifest 不得自行填写其他版本。
-- Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/build_qa_artifacts.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。
+- Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/qa_pipeline.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。
 - `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
 - `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
 - `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名迁移、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。

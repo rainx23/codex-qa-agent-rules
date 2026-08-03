@@ -33,8 +33,8 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
    - 单入口：保留既有 `TC → 测试点 → 步骤 → 预期` 或直接模块层级，不人为增加入口层。
    - 2 至 5 个入口：分组结构使用 `TC → 测试点 → 具体入口 → 步骤 → 预期`；直连结构使用 `TC → 一级模块 → 二级功能点 → 具体入口 → 步骤 → 预期`。至少包含两个有名称的平级入口、各入口独立的步骤和预期；禁止混入公共直连步骤，也禁止“分别打开/依次进入多个入口”等拼接文本。
    - 不少于 6 个入口且公共步骤、预期和条件完全一致：首次模型直接建立 `shared_entry_scope`，在根节点下使用 `适用入口（以下全部TC均需逐项执行） → 一级范围 → 二级范围 → 具体入口`，TC 继续使用公共步骤层级。所有叶子必须是稳定真实入口并在 XMind 完整列出；模拟交易和正式交易只写入引用 TC 的 `environment_refs`，不得在范围内复制入口。禁止“上述”“同上”“等入口”、省略号或外部清单引用。
-7. 使用 `../../scripts/validate_xmind_md.py` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
-8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/build_qa_artifacts.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
+7. 使用 `../../scripts/qa.py validate` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
+8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/qa_pipeline.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
 9. 消费 Knowledge Search 结果和 Data Validation Model 后再选风险。区分 UI 行为、业务数据断言、SQL 校验、对账和展示检查；XMind 引用 `SQLV###` 或 `REC###`，不嵌入大段 SQL。
 10. 阻塞解除后首次生成 Risk Coverage Matrix，并从该矩阵生成、校验 Testcase Model；确认前不存在可沿用的草稿 Risk/Testcase。新的生成请求从两个真实来源重新执行一次完整一致性门禁，不修改旧模型或单独更新 `.xmind.md`。
 11. XMind Markdown 必须由正式构建器从 Testcase Model 的唯一 Outline 渲染；同一 Outline 继续生成 Workbook 并执行追踪比较。`expected_results` 按原顺序逐项保留，单步骤多断言全部成为该步骤的有序子节点，禁止 `zip` 截断、集合排序、文本拆分/合并、手写第二份 Markdown、硬字数门禁、自动截断或删除执行所需语义。

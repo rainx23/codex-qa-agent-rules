@@ -239,8 +239,8 @@ flowchart TD
 
 ## 快速校验与发布校验
 
-- 日常完整生成：只加载 [精简运行契约](rules/templates/qa-generation-runtime-contract.md)，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <artifact-directory> --source-file <requirement-source> [--source-file <user-confirmation.md>]`。用户无需提供 artifact/source/task/run 标识。默认 Local 只交付五项文件；“正式 XMind”仍是 Local。只有明确正式归档时增加 `--profile formal`。
-- 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
+- 日常完整生成：只加载 [精简运行契约](rules/templates/qa-generation-runtime-contract.md)，再运行 `python scripts/qa.py build --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --source-file <requirement-source> [--source-file <user-confirmation.md>]`。`build` 固定为 Local 并只交付五项文件；明确要求仓库 Formal 归档时改用 `python scripts/qa.py archive ...`，不再使用 profile 参数或自然语言模式推断。
+- 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/qa_repo.py release`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式
 
@@ -322,7 +322,7 @@ flowchart TD
 
 XMind 节点采用无损语义精简：可删除父节点已表达的背景和说明性套话，并在无歧义时使用 `=`、`≠`、`∈`、`AND`、`OR`、`→`、集合和括号。规则不设置固定字符上限，不因文本较长报错或告警，也不允许截断、省略业务对象、条件、操作或可观察预期；混合 `AND/OR` 时必须用括号明确优先级。
 
-Manifest 的 `validation_status` 与 `sql_status` 独立：测试设计全链完成而 SQL 因 DDL/环境不足被阻塞时使用 `passed + blocked`。来源组合 Hash 对文本统一换行/BOM、对二进制保持原始字节并包含规范化相对路径。passed Manifest 更新索引后使用 `validate_formal_artifacts.py` 扫描全部正式目录，并完整复验 Manifest、模型、Markdown、Workbook 和唯一索引登记。
+Manifest 的 `validation_status` 与 `sql_status` 独立：测试设计全链完成而 SQL 因 DDL/环境不足被阻塞时使用 `passed + blocked`。来源组合 Hash 对文本统一换行/BOM、对二进制保持原始字节并包含规范化相对路径。passed Manifest 更新索引后使用 `qa_repo.py formal-scan` 扫描全部正式目录，并完整复验 Manifest、模型、Markdown、Workbook 和唯一索引登记。
 
 ## 历史业务知识与数据验证
 
@@ -344,7 +344,7 @@ python scripts/compare_ddl.py old.sql new.sql
 python scripts/validate_knowledge.py qa-knowledge/examples
 python scripts/build_knowledge_index.py qa-knowledge/examples --check
 python scripts/search_knowledge.py qa-knowledge/examples --table demo.orders
-python scripts/validate_data_validation.py path/to/data-validation-model.json
+python scripts/qa_repo.py schema-check
 python scripts/validate_sql_style.py path/to/validation_sql.sql --strict
 python scripts/validate_sql_artifact.py --artifact path/to/validation-sql-manifest.json --requirement path/to/requirement-analysis.json --risk path/to/risk-coverage-matrix.json --testcase path/to/testcase-model.json --knowledge path/to/qa-knowledge
 ```
@@ -383,11 +383,9 @@ cd codex-qa-agent-rules
 ### 3. 执行规则检查
 
 ```bash
-python scripts/validate_skill_contracts.py skills
-python scripts/generate_schemas.py --check
-python scripts/validate_schemas.py
-python scripts/validate_rule_version.py
-python scripts/validate_repository_mode.py
+python scripts/qa_repo.py docs-check
+python scripts/qa_repo.py schema-check
+python scripts/qa_repo.py ci-check
 python -m unittest discover -s tests -v
 ```
 
@@ -408,15 +406,17 @@ python scripts/validate_analysis_report.py path/to/report.md --mode auto
 
 ```bash
 python scripts/validate_analysis_report.py path/to/report.md --mode combined --xmind-md path/to/case_xmind.md
-python scripts/validate_traceability.py path/to/report.md path/to/case_xmind.md --mode combined \
-  --risk-matrix path/to/risk-coverage-matrix.json --testcase-model path/to/testcase-model.json
+python scripts/qa.py validate --requirement path/to/requirement-analysis.json \
+  --risk path/to/risk-coverage-matrix.json --testcase path/to/testcase-model.json \
+  --report path/to/report.md --xmind-markdown path/to/case_xmind.md --xmind path/to/case.xmind
 ```
 
 ### 5. 校验 XMind Markdown
 
 ```bash
-python scripts/validate_xmind_md.py path/to/case_xmind.md
-python scripts/validate_xmind_md.py path/to/case_xmind.md --strict
+python scripts/qa.py validate --requirement path/to/requirement-analysis.json \
+  --risk path/to/risk-coverage-matrix.json --testcase path/to/testcase-model.json \
+  --report path/to/report.md --xmind-markdown path/to/case_xmind.md --xmind path/to/case.xmind
 ```
 
 输入是用例 Markdown；成功时输出 TC 数；失败表示根节点、维度、层级、编号、断言或去重规则不满足要求。
@@ -450,7 +450,7 @@ python scripts/validate_manifest.py path/to/manifest.json
 ```bash
 python scripts/build_testcase_index.py testcases/index.md path/to/manifest.json
 python scripts/validate_testcase_index.py testcases/index.md
-python scripts/validate_formal_artifacts.py
+python scripts/qa_repo.py formal-scan
 ```
 
 输入是目标索引和已通过校验的 Manifest；成功后原子写入一条唯一 `artifact_id` 记录；无效 Manifest 会阻止更新。
@@ -459,12 +459,9 @@ python scripts/validate_formal_artifacts.py
 
 ```bash
 python -m compileall -q scripts tests
-python scripts/validate_skill_contracts.py skills
-python scripts/generate_schemas.py --check
-python scripts/validate_schemas.py
-python scripts/validate_rule_version.py
-python scripts/validate_repository_mode.py
-python scripts/validate_ci_workflow.py
+python scripts/qa_repo.py docs-check
+python scripts/qa_repo.py schema-check
+python scripts/qa_repo.py ci-check
 python -m unittest discover -s tests -v
 python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
 python scripts/repair_text_encoding.py testcases/index.md --check
@@ -854,11 +851,11 @@ codex-qa-agent-rules/
 
 日常业务产物使用：
 
-`python scripts/qa.py validate --profile formal --manifest <current-manifest> --index testcases/index.md ...`
+`python scripts/qa.py validate --manifest <current-manifest> --index testcases/index.md`
 
 修改规则、Skill、Schema、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
 
-`python scripts/validate_release.py`
+`python scripts/qa_repo.py release`
 
 前者只校验当前任务相关产物，后者执行完整仓库发布门禁。
 

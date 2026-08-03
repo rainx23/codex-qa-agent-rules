@@ -14,8 +14,8 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
-import build_qa_artifacts
-from build_qa_artifacts import BuildFailure, build_artifacts
+import qa_pipeline
+from qa_pipeline import BuildFailure, build_artifacts
 from md_to_xmind import convert_outline
 from qa_artifact_builder import (
     build_models,
@@ -28,7 +28,10 @@ from qa_contracts import read_rule_version
 from qa_validation import (
     Node,
     canonicalize_expected_result,
+    deduplicate_issues,
     descendant_paths,
+    model_issues_from_messages,
+    testcase_details,
     validate_expected_results_consistency,
     validate_markdown_text,
     validate_xmind_archive,
@@ -283,13 +286,60 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
         self.assertIs(outline, reused)
         self.assertEqual([], issues)
 
+    def test_direct_module_nodes_do_not_become_entry_branches_or_steps(self):
+        model = {
+            "root_title": "八条用例模块层级回归",
+            "cases": [{
+                "tc_id": f"TC{index:03d}",
+                "dimension": "功能测试",
+                "common_entry": None,
+                "module_level_1": "权限模块",
+                "module_level_2": f"功能节点{index}",
+                "test_point": f"测试点{index}",
+                "steps": [f"执行步骤{index}"],
+                "expected_results": [f"字段{index}显示为已授权"],
+                "risk_ids": [f"RISK-{index:03d}"],
+                "requirement_ids": [f"REQ-{index:03d}"],
+            } for index in range(1, 9)],
+        }
+        outline = render_testcase_outline(model)
+        rendered = testcase_details(outline, model)
+        self.assertEqual([], validate_expected_results_consistency(model, outline))
+        for case in model["cases"]:
+            actual = rendered[case["tc_id"]]
+            self.assertNotIn("entry_branches", actual)
+            self.assertEqual(case["steps"], actual["steps"])
+            self.assertEqual(case["expected_results"], actual["expected_results"])
+            self.assertNotIn(case["module_level_1"], actual["steps"])
+            self.assertNotIn(case["module_level_2"], actual["steps"])
+
+    def test_same_contract_root_is_reported_once(self):
+        issues = [{
+            "artifact": "testcase_model",
+            "error_code": "STEP_EXPECTATION_COUNT_MISMATCH",
+            "json_pointer": "/cases/0",
+            "tc_id": "TC001",
+            "dimension": "功能测试",
+            "message": message,
+            "details": {},
+        } for message in ("模型阶段", "Outline 阶段重复包装")]
+        self.assertEqual(1, len(deduplicate_issues(issues)))
+
+    def test_normal_model_contract_error_never_uses_generic_preflight_code(self):
+        issues = model_issues_from_messages([
+            "requirement: $.facts[0].evidence_references 数量不足 1"
+        ])
+        self.assertEqual("EVIDENCE_REFERENCE_REQUIRED", issues[0]["error_code"])
+        self.assertEqual("/facts/0/evidence_references", issues[0]["json_pointer"])
+        self.assertNotEqual("MODEL_PREFLIGHT_FAILED", issues[0]["error_code"])
+
 
 class StatelessFailureGuardTests(unittest.TestCase):
     def load(self, name: str) -> dict:
         return json.loads((REAL_STYLE / name).read_text(encoding="utf-8"))
 
     def invoke(self, directory: Path, testcase_path: Path, output_name: str = "output"):
-        with patch.object(build_qa_artifacts, "run_task_validation", return_value=[]):
+        with patch.object(qa_pipeline, "run_task_validation", return_value=[]):
             return build_artifacts(
                 ROOT,
             requirement_path=REAL_STYLE / "requirement-semantic.json",
@@ -325,7 +375,7 @@ class StatelessFailureGuardTests(unittest.TestCase):
             self.assertFalse(any(directory.rglob("*diagnostics-0002*")))
 
     def test_builder_and_runtime_expose_no_retry_state(self):
-        source = (ROOT / "scripts/build_qa_artifacts.py").read_text(encoding="utf-8")
+        source = (ROOT / "scripts/qa_pipeline.py").read_text(encoding="utf-8")
         contract = (ROOT / "rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
         self.assertNotIn("--retry-reason", source)
         self.assertNotIn("--allow-retry", source)

@@ -76,13 +76,13 @@ class OnePassPipelineTests(unittest.TestCase):
 
     def test_local_validation_runs_all_stages_in_process(self):
         records: list[dict] = []
-        with patch("validate_models.validate_files", return_value=[]), patch(
-            "validate_traceability.validate_files", return_value=([], [])
+        with patch("validate_models.validate_files", return_value=[]), patch.object(
+            qa_validation, "validate_traceability_files", return_value=([], [])
         ), patch.object(qa_validation, "validate_markdown_file"), patch.object(
             qa_validation, "validate_xmind_pair"
         ):
             errors = qa_validation.run_task_validation(
-                None, None, [], records, profile="local",
+                None, None, records, profile="local",
                 requirement=Path("requirement.json"), risk=Path("risk.json"),
                 testcase=Path("testcase.json"), report=Path("report.md"),
                 xmind_markdown=Path("case.xmind.md"), xmind=Path("case.xmind"),
@@ -97,7 +97,7 @@ class OnePassPipelineTests(unittest.TestCase):
     def test_daily_skill_excludes_release_only_full_scans(self):
         text = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("普通测试用例生成只校验本次", text)
-        self.assertIn("validate_schemas.py` 只用于规则发布和 CI", text)
+        self.assertIn("qa_repo.py schema-check` 只用于规则发布和 CI", text)
         self.assertIn("普通测试用例任务不得生成 Manifest", text)
         self.assertIn("不得更新或校验 `testcases/index.md`", text)
         self.assertIn("不得读取历史 testcase", text)

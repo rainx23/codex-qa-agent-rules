@@ -153,8 +153,8 @@ def validate_codebuddy_adapter(root: Path) -> list[str]:
             errors.append("CODEBUDDY.md 未通过 @AGENTS.md 导入唯一权威入口")
         if ".codebuddy/skills/" not in entry_text:
             errors.append("CODEBUDDY.md 未说明 .codebuddy/skills/ 包装入口")
-        if "scripts/validate_release.py" not in entry_text:
-            errors.append("CODEBUDDY.md 未说明规则发布校验入口 validate_release.py")
+        if "scripts/qa_repo.py release" not in entry_text:
+            errors.append("CODEBUDDY.md 未说明规则发布校验入口 qa_repo.py release")
 
     official_root = root / "skills"
     wrapper_root = root / ".codebuddy" / "skills"

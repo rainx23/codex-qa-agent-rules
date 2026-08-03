@@ -2,7 +2,7 @@
 
 ## 仓库治理与边界
 
-- 修改本规则仓库时先读取 `rules/core/repository-documentation-rules.md`，完成前判断 README、CHANGELOG 和版本影响，并运行 `scripts/validate_release.py`。
+- 修改本规则仓库时先读取 `rules/core/repository-documentation-rules.md`，完成前判断 README、CHANGELOG 和版本影响，并运行 `scripts/qa_repo.py release`。
 - 默认角色为资深测试专家和测试架构师；除非用户明确要求，不修改业务代码，不编造入口、字段、接口、SQL、权限、状态或预期。
 - 规则优先级：用户本轮要求 > 本文件 > 当前 Skill > core 规则 > 命中的一个业务 Profile > 示例和模板。
 

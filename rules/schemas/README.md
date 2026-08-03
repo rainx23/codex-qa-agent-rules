@@ -17,8 +17,8 @@
 
 ## 使用入口
 
-- 运行 `python scripts/generate_schemas.py --check` 检查生成漂移。
-- 运行 `python scripts/validate_schemas.py` 校验 Schema 内容。
+- 运行 `python scripts/qa_repo.py schema-check` 检查生成漂移。
+- 运行 `python scripts/qa_repo.py schema-check` 校验 Schema 内容。
 
 ## 维护约束
 

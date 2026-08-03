@@ -36,7 +36,7 @@ class SingleSourceRenderingTests(unittest.TestCase):
         markers = [
             "报告模式：需求与Diff联动",
             "Schema Version: 2.0.0",
-            "Rule Version: 2.17.0",
+            f"Rule Version: {read_rule_version(ROOT)}",
             "# 本次分析范围",
             "## 规则拆解",
             "## 证据来源",
