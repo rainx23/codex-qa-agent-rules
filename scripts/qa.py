@@ -28,6 +28,19 @@ class ConfirmationError(ValueError):
     """Raised when confirmation evidence cannot be written safely."""
 
 
+def _expand_issue_messages(
+    issues: list[dict[str, str]],
+) -> list[dict[str, str]]:
+    """Keep every validator message as its own structured CLI issue."""
+
+    expanded: list[dict[str, str]] = []
+    for issue in issues:
+        messages = str(issue.get("message", "")).splitlines() or [""]
+        for message in messages:
+            expanded.append({**issue, "message": message})
+    return expanded
+
+
 def split_chat_confirmations(
     points: list[dict[str, Any]],
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -133,9 +146,17 @@ def run_preflight(
         )
     except NormalizationError as exc:
         return exc.issues
-    report = render_analysis_report(models, read_rule_version(root))
-    outline = render_testcase_outline(models.testcase)
-    markdown = render_xmind_markdown(outline)
+    try:
+        report = render_analysis_report(models, read_rule_version(root))
+        outline = render_testcase_outline(models.testcase)
+        markdown = render_xmind_markdown(outline)
+    except (KeyError, TypeError, ValueError) as exc:
+        return _expand_issue_messages([{
+            "artifact": "xmind_markdown",
+            "json_pointer": "/testcase/cases",
+            "error_code": "XMIND_OUTLINE_BUILD_FAILED",
+            "message": str(exc),
+        }])
     issues, _ = preflight_models_and_rendering(root, models, report, markdown, outline)
     return issues
 
@@ -202,7 +223,14 @@ def main(argv: list[str] | None = None) -> int:
                 source_files=args.source_file, generated_at=args.generated_at,
             )
             if issues:
-                print(json.dumps(summarize_issues(issues), ensure_ascii=False, indent=2), file=sys.stderr)
+                print(
+                    json.dumps(
+                        summarize_issues(_expand_issue_messages(issues)),
+                        ensure_ascii=False,
+                        indent=2,
+                    ),
+                    file=sys.stderr,
+                )
                 return 1
             print("PASS in-memory QA preflight")
             return 0
@@ -243,7 +271,20 @@ def main(argv: list[str] | None = None) -> int:
         if not errors:
             print(f"PASS current QA artifacts: profile={args.profile}")
         return 1 if errors else 0
-    except (BuildFailure, ConfirmationError, OSError, ValueError, json.JSONDecodeError) as exc:
+    except BuildFailure as exc:
+        if exc.issues:
+            print(
+                json.dumps(
+                    summarize_issues(_expand_issue_messages(exc.issues)),
+                    ensure_ascii=False,
+                    indent=2,
+                ),
+                file=sys.stderr,
+            )
+        else:
+            print(f"FAIL {exc}", file=sys.stderr)
+        return 1
+    except (ConfirmationError, OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
 
