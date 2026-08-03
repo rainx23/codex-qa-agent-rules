@@ -6,6 +6,17 @@
 
 ## [Unreleased]
 
+### Removed
+
+- 清空 `testcases/` 下历史业务产物；仍用于自动化回归的示例迁移到 `tests/fixtures/`。
+- 删除旧确认状态机、独立确认/预检/XMind/任务校验包装脚本，以及三份重复流水线测试中的两份。
+
+### Changed
+
+- 日常入口统一为 `scripts/qa.py` 的 `confirm`、`preflight`、`build`、`validate`、`archive` 子命令。
+- Local 校验改为进程内公共函数调用；Builder 审计改为 load、normalize、render、preflight、xmind、validate、publish、archive 阶段事件并自动汇总计数。
+- Shared Entry Scope 构建逻辑从 Normalizer 移入 Artifact Builder，公共 QA 常量统一由 `qa_contracts.py` 提供。
+
 ### Added
 
 - 新增无状态聊天确认保存入口、默认 Local 五项用户交付、Evidence Traceability 与 Generation Report，以及多入口歧义和业务目录临时 Python 增量门禁。

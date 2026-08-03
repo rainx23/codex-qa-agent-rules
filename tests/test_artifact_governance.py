@@ -176,7 +176,7 @@ class ArtifactGovernanceTests(unittest.TestCase):
         return validate_manifest_file(manifest)[1]
 
     def test_manifest_example_is_valid_passed(self):
-        _, errors = validate_manifest_file(ROOT / "testcases/manifest.example.json")
+        _, errors = validate_manifest_file(ROOT / "tests/fixtures/artifacts/manifest-example.json")
         self.assertEqual([], errors)
 
     def test_external_workspace_root_artifacts_and_evidence_resolve_locally(self):

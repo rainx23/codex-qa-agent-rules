@@ -84,7 +84,7 @@ class TestcaseValueCiContractTests(unittest.TestCase):
         for command in (
             "python -m compileall -q scripts tests",
             "python -m unittest discover -s tests -v",
-            "python scripts/validate_manifest.py testcases/manifest.example.json",
+            "python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json",
             "git diff --exit-code",
         ):
             self.assertIn(command, self.main_job)

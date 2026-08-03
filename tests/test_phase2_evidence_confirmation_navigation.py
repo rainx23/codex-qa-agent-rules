@@ -27,7 +27,6 @@ from qa_validation import (
     shared_entry_scope_details,
     testcase_details,
 )
-from qa_workflow import WorkflowError, apply_confirmation_answers
 
 
 FIXTURES = ROOT / "tests" / "fixtures" / "one_pass_real_style"
@@ -68,24 +67,6 @@ class Phase2ContractsTests(unittest.TestCase):
             output_dir=output_dir,
             profile="formal",
         )
-
-    def pending_model(self) -> dict:
-        from tests.test_confirmation_workflow import ConfirmationWorkflowTests
-
-        return ConfirmationWorkflowTests().pending_model()
-
-    def reply(self, *, question_hash: str | None = None) -> list[dict]:
-        from tests.test_confirmation_workflow import ConfirmationWorkflowTests
-
-        result = ConfirmationWorkflowTests().reply_evidence()
-        if question_hash:
-            result[0]["question_hash"] = question_hash
-        return result
-
-    def fact_updates(self) -> dict:
-        from tests.test_confirmation_workflow import ConfirmationWorkflowTests
-
-        return ConfirmationWorkflowTests().fact_updates()
 
     def test_01_normalizer_covers_requirement_facts(self):
         requirement, risk, testcase = self.semantic_models()
@@ -181,104 +162,6 @@ class Phase2ContractsTests(unittest.TestCase):
             {item["error_code"] for item in raised.exception.issues},
         )
 
-    def test_08_resolved_without_real_source_fails(self):
-        with self.assertRaisesRegex(WorkflowError, "CONFIRMATION_DECISION_WITHOUT_SOURCE"):
-            apply_confirmation_answers(
-                self.pending_model(),
-                {"CONF-001": {"action": "resolve", "answer": "A"}},
-                reply_evidence=[],
-                resolved_at="2026-07-28 10:00:00",
-            )
-
-    def test_09_skipped_without_real_source_fails(self):
-        with self.assertRaisesRegex(WorkflowError, "CONFIRMATION_DECISION_WITHOUT_SOURCE"):
-            apply_confirmation_answers(
-                self.pending_model(),
-                {"CONF-001": {"action": "skip", "answer": "明确跳过"}},
-                reply_evidence=[],
-                resolved_at="2026-07-28 10:00:00",
-            )
-
-    def test_10_blocking_pending_blocks_downstream(self):
-        errors = validate_model_links(
-            self.pending_model(),
-            None,
-            {"risk_items": [{"risk_id": "RISK-001"}]},
-            {"cases": [{"tc_id": "TC001"}]},
-        )
-        self.assertTrue(any("CONFIRMATION_STATE_CONFLICT" in error for error in errors))
-
-    def test_11_blocking_skip_cannot_bypass_core_flag(self):
-        model = self.pending_model()
-        model["facts"][2]["affects_core_expectation"] = False
-        model["confirmation_points"][0].update(
-            status="skipped",
-            skip_reason="用户明确跳过",
-            decision_evidence=self.reply(),
-        )
-        self.assertTrue(
-            any("CONFIRMATION_STATE_CONFLICT" in error for error in validate_requirement_model(model))
-        )
-
-    def test_12_resolved_confirmation_is_applied_to_requirement_fact(self):
-        model = self.pending_model()
-        updated, transition = apply_confirmation_answers(
-            model,
-            {"CONF-001": {"action": "resolve", "answer": "A"}},
-            reply_evidence=self.reply(),
-            resolved_at="2026-07-28 10:00:00",
-            fact_updates={"FACT-003": self.fact_updates()["FACT-003"]},
-        )
-        fact = next(item for item in updated["facts"] if item["fact_id"] == "FACT-003")
-        self.assertEqual("confirmed", fact["category"])
-        self.assertNotIn("CONFIRMATION_NOT_APPLIED", " ".join(transition["validation_errors"]))
-
-    def test_13_same_id_with_wrong_question_hash_fails(self):
-        model = self.pending_model()
-        model["confirmation_points"][0]["question_hash"] = "sha256:expected"
-        with self.assertRaisesRegex(WorkflowError, "CONFIRMATION_QUESTION_MISMATCH"):
-            apply_confirmation_answers(
-                model,
-                {
-                    "CONF-001": {
-                        "action": "resolve",
-                        "answer": "A",
-                        "question_hash": "sha256:wrong",
-                    }
-                },
-                reply_evidence=self.reply(question_hash="sha256:wrong"),
-                resolved_at="2026-07-28 10:00:00",
-            )
-
-    def test_14_closed_confirmation_cannot_reopen_under_new_id(self):
-        model = self.pending_model()
-        point = model["confirmation_points"][0]
-        point.update(
-            status="resolved",
-            resolution="A",
-            resolved_at="2026-07-28 09:00:00",
-            source_namespace="REQ",
-            requirement_source_hash="sha256:req",
-        )
-        point["question_hash"] = confirmation_question_hash(
-            "REQ", "CONF-001", "sha256:req", point["question"]
-        )
-        point["resolution_evidence_references"] = self.reply()
-        with self.assertRaisesRegex(WorkflowError, "RESOLVED_CONFIRMATION_REOPENED"):
-            apply_confirmation_answers(
-                model,
-                {},
-                reply_evidence=self.reply(),
-                resolved_at="2026-07-28 10:00:00",
-                new_confirmations=[{
-                    "confirmation_id": "CONF-NEW",
-                    "question": point["question"],
-                    "source_namespace": "REQ",
-                    "requirement_source_hash": "sha256:req",
-                    "status": "pending",
-                }],
-            )
-
     def shared_models(self):
         requirement = self.load(FIXTURES, "requirement-semantic.json")
         risk = self.load(FIXTURES, "risk-environment-shared-scope-semantic.json")
@@ -355,13 +238,6 @@ class Phase2ContractsTests(unittest.TestCase):
             node.title for node in render_testcase_outline(models.testcase).tc_nodes
         ]
         self.assertEqual(model_order, outline_order)
-
-    def test_22_profile_phase_one_regression_is_present(self):
-        from build_qa_artifacts import resolve_profile
-
-        self.assertEqual("local", resolve_profile("生成正式 XMind"))
-        self.assertEqual("formal", resolve_profile("执行正式归档"))
-
 
 if __name__ == "__main__":
     unittest.main()

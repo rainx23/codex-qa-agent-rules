@@ -18,7 +18,7 @@ def main() -> int:
     except (OSError, ValueError) as exc:
         print(f"FAIL {exc}", file=sys.stderr)
         return 1
-    example = json.loads((root / "testcases/manifest.example.json").read_text(encoding="utf-8-sig"))
+    example = json.loads((root / "tests/fixtures/artifacts/manifest-example.json").read_text(encoding="utf-8-sig"))
     if example.get("rule_version") != version:
         errors.append(f"Manifest 示例 rule_version={example.get('rule_version')} 与 RULE_VERSION={version} 不一致")
     for name, schema in schema_documents(root).items():

@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_qa_artifacts
 from build_qa_artifacts import BuildFailure, build_artifacts
-from preflight_qa_artifacts import run_preflight
+from qa import run_preflight
 
 
 MODELS = ROOT / "tests" / "fixtures" / "models"
@@ -53,7 +53,9 @@ class QaArtifactPreflightTests(unittest.TestCase):
             requirement_path = directory / "requirement.json"
             requirement_path.write_text(json.dumps(requirement, ensure_ascii=False), encoding="utf-8")
             output = directory / "output"
-            with self.assertRaises(BuildFailure):
+            with patch.object(
+                build_qa_artifacts, "run_task_validation", formal
+            ), self.assertRaises(BuildFailure):
                 build_artifacts(
                     ROOT,
                     requirement_path=requirement_path,
@@ -65,7 +67,6 @@ class QaArtifactPreflightTests(unittest.TestCase):
                     source_id="REQ-001",
                     source_type="requirement",
                     source_files=[ROOT / "tests/fixtures/sources/requirement.md"],
-                    formal_validator=formal,
                 )
             self.assertFalse(output.exists())
         formal.assert_not_called()
@@ -88,6 +89,8 @@ class QaArtifactPreflightTests(unittest.TestCase):
                 return_value="summary\n",
             ), patch.object(
                 build_qa_artifacts, "validate_summary", return_value=[]
+            ), patch.object(
+                build_qa_artifacts, "run_task_validation", formal
             ):
                 result = build_artifacts(
                     ROOT,
@@ -104,7 +107,6 @@ class QaArtifactPreflightTests(unittest.TestCase):
                     build_audit_path=directory / "build-audit.json",
                     profile="formal",
                     generated_at="2026-07-24 00:00:00",
-                    formal_validator=formal,
                 )
             audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
             build_audit = json.loads(
@@ -124,14 +126,15 @@ class QaArtifactPreflightTests(unittest.TestCase):
             )
             self.assertNotIn("external_source_model_change_detected", build_audit["runs"][0])
             self.assertEqual(
-                ["build_and_render", "preflight", "publish", "validate_task"],
+                ["load", "normalize", "render", "preflight", "xmind", "validate", "publish", "archive"],
                 [item["stage"] for item in audit["runs"][0]["stages"]],
             )
-            self.assertEqual(0, audit["runs"][0]["stages"][2]["json_patch_count"])
-            self.assertEqual(0, audit["runs"][0]["stages"][2]["temporary_python_script_count"])
-            self.assertEqual(0, audit["runs"][0]["stages"][2]["historical_testcase_read_count"])
+            publish = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "publish")
+            self.assertEqual(0, publish["json_patch_count"])
+            self.assertEqual(0, publish["temporary_python_script_count"])
+            self.assertEqual(0, publish["historical_testcase_read_count"])
             self.assertEqual(
-                1, audit["runs"][0]["stages"][2]["markdown_file_write_count"]
+                1, publish["markdown_file_write_count"]
             )
             self.assertFalse(any(output.rglob("*.py")))
         formal.assert_called_once()

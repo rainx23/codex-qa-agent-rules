@@ -12,7 +12,9 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, Iterable
 
 from file_hash_utils import stable_file_content_hash
-from qa_contracts import compute_core_deduplication_key, confirmation_question_hash
+from qa_contracts import (
+    FUZZY_EXPECTATIONS, compute_core_deduplication_key, confirmation_question_hash,
+)
 from qa_validation import SHARED_ENTRY_SCOPE_TITLE
 
 
@@ -25,7 +27,6 @@ FIELD_ALIASES: dict[tuple[str, str], dict[str, str]] = {
 }
 UNSUPPORTED_RISK_FIELDS = ("risk_description", "risk_implication", "risk_category")
 DATA_VALIDATION_ALIASES = {"yes": "required", "no": "not_required"}
-FUZZY_EXPECTATIONS = ("正常", "正确", "无异常", "符合预期")
 
 
 class NormalizationError(ValueError):
@@ -459,113 +460,6 @@ def _unique_evidence(values: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return result
 
 
-def _derive_shared_entry_scope(
-    testcase: dict[str, Any],
-    cases: list[dict[str, Any]],
-    log: list[dict[str, Any]],
-) -> None:
-    """Collapse one unambiguous, identical six-plus entry set into the shared scope."""
-
-    if isinstance(testcase.get("shared_entry_scope"), dict):
-        return
-    groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
-    for case in cases:
-        branches = case.get("entry_branches")
-        if not isinstance(branches, list) or len(branches) < 6:
-            continue
-        names = tuple(
-            str(branch.get("entry_name", "")).strip()
-            for branch in branches if isinstance(branch, dict)
-        )
-        if len(names) != len(branches) or any(not name for name in names):
-            continue
-        if len(names) != len(set(names)):
-            continue
-        first_steps = branches[0].get("steps", [])
-        first_expected = branches[0].get("expected_results", [])
-        if any(
-            branch.get("steps", []) != first_steps
-            or branch.get("expected_results", []) != first_expected
-            for branch in branches[1:]
-        ):
-            continue
-        groups.setdefault(names, []).append(case)
-    eligible = [
-        (names, linked_cases)
-        for names, linked_cases in groups.items()
-        if linked_cases
-    ]
-    if len(eligible) != 1:
-        return
-    names, linked_cases = eligible[0]
-    scope_id = "SCOPE-001"
-    before = copy.deepcopy({
-        "cases": linked_cases,
-        "shared_entry_scope": testcase.get("shared_entry_scope"),
-    })
-    testcase["shared_entry_scope"] = {
-        "scope_id": scope_id,
-        "scope_title": SHARED_ENTRY_SCOPE_TITLE,
-        "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked_cases],
-        "groups": [{
-            "group_id": f"{scope_id}-G001",
-            "group_name": "全部业务入口",
-            "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked_cases],
-            "subgroups": [{
-                "subgroup_name": "共享入口",
-                "entries": [{"entry_name": name} for name in names],
-            }],
-        }],
-    }
-    for case in linked_cases:
-        branches = case.pop("entry_branches")
-        case["shared_entry_scope_id"] = scope_id
-        case["shared_scope_group_id"] = f"{scope_id}-G001"
-        case["steps"] = copy.deepcopy(branches[0].get("steps", []))
-        case["expected_results"] = copy.deepcopy(
-            branches[0].get("expected_results", [])
-        )
-    _record(
-        log,
-        "/testcase/shared_entry_scope",
-        "derived shared scope from identical real entry sets used by multiple TCs",
-        before=before,
-        after={
-            "cases": linked_cases,
-            "shared_entry_scope": testcase["shared_entry_scope"],
-        },
-    )
-
-
-def _normalize_shared_scope_bindings(
-    testcase: dict[str, Any],
-    cases: list[dict[str, Any]],
-    log: list[dict[str, Any]],
-) -> None:
-    scope = testcase.get("shared_entry_scope")
-    if not isinstance(scope, dict):
-        return
-    scope_id = str(scope.get("scope_id", "SCOPE-001"))
-    linked = [
-        case for case in cases if str(case.get("shared_entry_scope_id", "")) == scope_id
-    ]
-    groups = [group for group in scope.get("groups", []) if isinstance(group, dict)]
-    for index, group in enumerate(groups, 1):
-        group.setdefault("group_id", f"{scope_id}-G{index:03d}")
-    if len(groups) == 1:
-        group = groups[0]
-        tc_ids = [str(case.get("tc_id")) for case in linked]
-        group.setdefault("applies_to_tc_ids", tc_ids)
-        for case in linked:
-            case.setdefault("shared_scope_group_id", group["group_id"])
-    _record(
-        log,
-        "/testcase/shared_entry_scope",
-        "bound shared scope groups to testcase ids",
-        after=scope,
-    )
-
-
 def normalize_source_models(
     requirement_source: dict[str, Any],
     risk_source: dict[str, Any],
@@ -763,7 +657,6 @@ def normalize_source_models(
     cases = [
         item for item in testcase.get("cases", []) if isinstance(item, dict)
     ]
-    _derive_shared_entry_scope(testcase, cases, log)
     for index, case in enumerate(cases):
         pointer = f"/testcase/cases/{index}"
         case.setdefault("secondary_dimensions", [])
@@ -844,7 +737,6 @@ def normalize_source_models(
                         "FUZZY_EXPECTED_RESULT",
                         f"预期必须改为可观察断言，禁止使用：{expected}",
                     ))
-    _normalize_shared_scope_bindings(testcase, cases, log)
     shared_scope = testcase.get("shared_entry_scope")
     if isinstance(shared_scope, dict):
         before_title = shared_scope.get("scope_title")

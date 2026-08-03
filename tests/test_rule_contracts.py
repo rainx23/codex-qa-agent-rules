@@ -106,7 +106,7 @@ class RuleContractTests(unittest.TestCase):
         requirement = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
         testcase = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
         artifact = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
-        for token in ("原始任务", "blocking_pending_count=0", "不要求用户再次", "Risk Coverage Matrix", "XMind Workbook", "Manifest", "index"):
+        for token in ("内存中完整扫描", "确认前不创建", "qa.py confirm", "user-confirmation.md", "不自动恢复旧阶段", "不自动重试"):
             self.assertIn(token, gate)
         self.assertIn("用户回答后", requirement)
         self.assertIn("user-confirmation.md", requirement)
@@ -126,7 +126,7 @@ class RuleContractTests(unittest.TestCase):
         self.assertEqual(2, workflow.count('- "testcases/**/*.xmind"'))
         for command in (
             "python scripts/validate_formal_artifacts.py",
-            'python scripts/verify_xmind.py "$output" --markdown tests/fixtures/valid_case_xmind.md',
+            "python scripts/qa.py validate",
         ):
             self.assertIn(command, workflow)
         self.assertNotIn("testcases/clearance-permission-20260718/manifest.json", workflow)

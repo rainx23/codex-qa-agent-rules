@@ -312,7 +312,7 @@ class StructuredModelTests(unittest.TestCase):
         self.assertEqual(load_json(GOLDEN / "testcase_model_expected.json"), actual_testcase)
 
     def test_manifest_golden_is_not_empty(self):
-        example = load_json(ROOT / "testcases/manifest.example.json")
+        example = load_json(ROOT / "tests/fixtures/artifacts/manifest-example.json")
         actual = {
             "rule_version": example["rule_version"], "validation_status": example["validation_status"],
             "counts": {key: example[key] for key in ("case_count", "p0_risk_count", "p0_case_count", "pending_count")},

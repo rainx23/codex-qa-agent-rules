@@ -18,13 +18,13 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 3. XMind Markdown 只解析一次，并复用同一个 Outline 完成结构、质量、追踪和 Workbook 转换。
 4. 使用同一批模型和 Outline 校验报告、风险矩阵、Testcase Model 与 Markdown 的一致性。每个 TC 必须有明确需求或风险映射、真实业务入口、具体步骤和可观察预期。
 5. 当前模型和 Markdown 校验通过后生成 Workbook，并递归比较 Markdown 与 Workbook 的完整树：根节点、所有节点标题、子节点数量、顺序和父子层级。
-6. Requirement Model、Risk Matrix、Testcase Model、Markdown 和唯一 Workbook 全部通过后，本次 Local 测试用例任务即完成；使用现有 `validate_task.py --profile local` 校验核心模型、报告、Markdown、Workbook、顺序、导航和一致性，不得临时生成 Manifest。
+6. Requirement Model、Risk Matrix、Testcase Model、Markdown 和唯一 Workbook 全部通过后，本次 Local 测试用例任务即完成；使用 `python scripts/qa.py validate --profile local` 校验核心模型、报告、Markdown、Workbook、顺序、导航和一致性，不得临时生成 Manifest。
    - 原始任务同时要求需求分析和测试用例时，Requirement Analysis Model、Risk Coverage Matrix、Testcase Model、XMind Markdown 和 Workbook 缺少任一项不得声明完成；Manifest 和 Index 仅在显式归档任务中属于完成条件。
 7. 普通测试用例任务不得生成 Manifest，不得更新或校验 `testcases/index.md`，不得读取历史 testcase，不得生成 Pipeline Audit，也不得执行 `git diff --check`。
 8. 只有用户明确要求归档，且具体表达为正式归档、`formal` 模式、生成 Manifest、更新 Index、生成 Evidence Bundle 或执行完整归档 Audit 时，才在当前用例链全部通过后继续 Formal：
    - 生成并校验 Manifest；
    - 原子更新当前 Index 记录；
-   - 运行一次 `validate_task.py`；
+   - 运行一次 `qa.py archive`，其中包含 Formal 校验；
    - 使用 `../../scripts/render_delivery_summary.py --manifest <manifest.json> --check` 生成确定性归档摘要，并使用 `validate_delivery_summary.py` 复验；该摘要作为显式归档任务的最终聊天回复主体。
    - 按需生成 Pipeline Audit 和归档摘要。
    - 普通测试用例任务不调用 Manifest 摘要渲染器。

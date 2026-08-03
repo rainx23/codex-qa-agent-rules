@@ -76,7 +76,7 @@ class SingleSourceRenderingTests(unittest.TestCase):
             validate_manifest, "validate_markdown_file", wraps=original
         ) as parser:
             _, errors = validate_manifest.validate_manifest_file(
-                ROOT / "testcases" / "manifest.example.json"
+                ROOT / "tests" / "fixtures" / "artifacts" / "manifest-example.json"
             )
         self.assertEqual([], errors)
         parser.assert_called_once()

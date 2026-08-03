@@ -23,9 +23,9 @@
 
 ## 用户回答后的正式生成
 
-- 将每个确认答案用 `scripts/record_user_confirmation.py` 一次写成 `user-confirmation.md`；保存 confirmation_id、原问题、用户原始回答、规范化结论、captured_at 和 `source_type: user_confirmation`。
+- 将每个确认答案用 `python scripts/qa.py confirm` 一次写成 `user-confirmation.md`；保存 confirmation_id、原问题、用户原始回答、规范化结论、captured_at 和 `source_type: user_confirmation`。
 - 正式 Builder 一次读取原始需求与 `user-confirmation.md` 两个真实来源。Hash、行号、excerpt、source_id 和 Evidence 反向关系由脚本规范化；模型只提供 Fact、Risk、Testcase 的语义引用。
-- 统一使用 `scripts/build_qa_artifacts.py` 完成一次 Requirement、Risk、Testcase、确定性规范化、Preflight、Markdown、唯一 XMind、最终校验、Evidence Traceability 和 Generation Report。不得新增平行 Builder、临时 Python、JSON Patch、文本替换或自动重试。
+- 统一使用 `python scripts/qa.py build` 完成 Local 链，Formal 使用 `qa.py archive`；两者复用同一个 Builder。不得新增平行 Builder、临时 Python、JSON Patch、文本替换或自动重试。
 - 首次 Preflight 或 Validator 失败立即停止并清理本次 `.qa-work/qa-build-*`；不修改源模型、不生成 `fix_*.py`、不创建第二份诊断，也不询问是否允许重试。用户再次请求生成是一次新的普通请求。
 
 ## Profile 与交付

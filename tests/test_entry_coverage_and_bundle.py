@@ -18,12 +18,12 @@ if str(SCRIPTS) not in sys.path:
 import build_qa_artifacts
 from build_qa_artifacts import build_artifacts
 from qa_artifact_builder import (
+    _build_shared_entry_scope,
     render_xmind_markdown,
     validate_entry_coverage_consistency,
 )
 from qa_validation import validate_markdown_text
-from qa_model_normalizer import _derive_shared_entry_scope
-from preflight_qa_artifacts import run_preflight
+from qa import run_preflight
 from validate_manifest import validate_manifest_file
 
 
@@ -182,7 +182,7 @@ class EntryCoverageTests(unittest.TestCase):
                 branch["expected_results"] = ["目标字段展示确定值"]
         testcase = self.make_testcase([first, second])
         log = []
-        _derive_shared_entry_scope(testcase, testcase["cases"], log)
+        _build_shared_entry_scope(testcase, log)
         self.assertEqual(
             ["DRAFT-01", "DRAFT-02"],
             testcase["shared_entry_scope"]["applies_to_tc_ids"],
@@ -204,7 +204,7 @@ class EntryCoverageTests(unittest.TestCase):
             branch["expected_results"] = ["目标字段展示确定值"]
         testcase = self.make_testcase([case])
         log = []
-        _derive_shared_entry_scope(testcase, testcase["cases"], log)
+        _build_shared_entry_scope(testcase, log)
         self.assertEqual(["DRAFT-01"], testcase["shared_entry_scope"]["applies_to_tc_ids"])
         self.assertEqual("SCOPE-001", case["shared_entry_scope_id"])
         self.assertNotIn("entry_branches", case)
@@ -396,7 +396,9 @@ class BundleAndAuditTests(unittest.TestCase):
         index = directory / "index.md"
         shutil.copy2(ROOT / "testcases/index.md", index)
         validator = Mock(return_value=[])
-        with patch.object(build_qa_artifacts, "update_index"):
+        with patch.object(build_qa_artifacts, "update_index"), patch.object(
+            build_qa_artifacts, "run_task_validation", validator
+        ):
             result = build_artifacts(
                 ROOT,
                 requirement_path=requirement,
@@ -411,7 +413,6 @@ class BundleAndAuditTests(unittest.TestCase):
                 build_audit_path=directory / "build-audit.json",
                 profile="formal",
                 generated_at="2026-07-24 10:00:00",
-                formal_validator=validator,
             )
         return result, output, directory / "inputs", validator
 

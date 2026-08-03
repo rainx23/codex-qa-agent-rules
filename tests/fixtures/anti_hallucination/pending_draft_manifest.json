@@ -1,6 +1,6 @@
 {
   "kind": "pending_manifest_state",
-  "base": "testcases/manifest.example.json",
+  "base": "tests/fixtures/artifacts/manifest-example.json",
   "valid": {
     "validation_status": "pending",
     "pending_reason": "核心收益率分母待产品确认，确认前不生成 XMind Markdown。",

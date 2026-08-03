@@ -258,20 +258,6 @@ class ConditionMatrixCoverageTests(unittest.TestCase):
         errors = self.errors(requirement, risk, testcase)
         self.assertTrue(any("RELATION_SCENARIO_INCOMPLETE" in item for item in errors))
 
-    def test_current_112_combination_generation_is_complete(self):
-        requirement = json.loads((ROOT / "testcases/clearance-permission-20260718-v2/requirement-analysis.json").read_text(encoding="utf-8"))
-        self.assertEqual(112, len(requirement["condition_matrix"]["required_combinations"]))
-        self.assertEqual([], validate_requirement_model(requirement))
-
-    def test_current_v2_models_pass_complete_validation(self):
-        artifact = ROOT / "testcases/clearance-permission-20260718-v2"
-        self.assertEqual([], validate_files(
-            artifact / "requirement-analysis.json",
-            None,
-            artifact / "risk-coverage-matrix.json",
-            artifact / "testcase-model.json",
-        ))
-
     def test_configuration_existence_does_not_count_as_behavior(self):
         requirement, risk, testcase = self.models()
         self.add_matrix(requirement, testcase, coverage_type="configuration")
@@ -364,7 +350,7 @@ class ConditionMatrixCoverageTests(unittest.TestCase):
         self.assertTrue(any("STEP_REFERENCE_INVALID" in item for item in self.errors(requirement, risk, testcase)))
 
     def test_polling_tc010_uses_two_combinations_and_six_assertions(self):
-        artifact = ROOT / "testcases" / "polling-row-sync-20260720"
+        artifact = ROOT / "tests/fixtures/formal_archive/polling-row-sync-20260720"
         requirement = json.loads((artifact / "requirement-analysis.json").read_text(encoding="utf-8"))
         testcase = json.loads((artifact / "testcase-model.json").read_text(encoding="utf-8"))
         tc010 = next(case for case in testcase["cases"] if case["tc_id"] == "TC010")

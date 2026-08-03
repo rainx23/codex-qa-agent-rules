@@ -14,6 +14,8 @@ from typing import Any, Iterable
 from zoneinfo import ZoneInfo
 
 from qa_contracts import (
+    DIMENSIONS,
+    SHARED_ENTRY_SCOPE_MIN_ENTRIES,
     SCHEMA_VERSION,
     manifest_schema,
     read_rule_version,
@@ -35,10 +37,6 @@ from qa_validation import (
 from validate_models import validate_loaded_models
 
 
-DIMENSIONS = (
-    "功能测试", "数据测试", "异常测试", "权限测试",
-    "导出测试", "兼容性测试", "回归测试", "SQL验证",
-)
 SOURCE_LABELS = {
     "requirement": "需求原文",
     "pasted_text": "需求原文",
@@ -63,6 +61,73 @@ class BuiltModels:
     risk: dict[str, Any]
     testcase: dict[str, Any]
     normalization_log: tuple[dict[str, Any], ...] = ()
+
+
+def _build_shared_entry_scope(
+    testcase: dict[str, Any], log: list[dict[str, Any]],
+) -> None:
+    """Build shared navigation semantics; this is design logic, not normalization."""
+
+    cases = [item for item in testcase.get("cases", []) if isinstance(item, dict)]
+    if not isinstance(testcase.get("shared_entry_scope"), dict):
+        groups: dict[tuple[str, ...], list[dict[str, Any]]] = {}
+        for case in cases:
+            branches = case.get("entry_branches")
+            if not isinstance(branches, list) or len(branches) < SHARED_ENTRY_SCOPE_MIN_ENTRIES:
+                continue
+            names = tuple(str(item.get("entry_name", "")).strip() for item in branches)
+            if len(names) != len(set(names)) or any(not name for name in names):
+                continue
+            if any(
+                item.get("steps", []) != branches[0].get("steps", [])
+                or item.get("expected_results", []) != branches[0].get("expected_results", [])
+                for item in branches[1:]
+            ):
+                continue
+            groups.setdefault(names, []).append(case)
+        if len(groups) == 1:
+            names, linked = next(iter(groups.items()))
+            scope_id = "SCOPE-001"
+            testcase["shared_entry_scope"] = {
+                "scope_id": scope_id,
+                "scope_title": SHARED_ENTRY_SCOPE_TITLE,
+                "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked],
+                "groups": [{
+                    "group_id": f"{scope_id}-G001", "group_name": "全部业务入口",
+                    "applies_to_tc_ids": [str(case.get("tc_id")) for case in linked],
+                    "subgroups": [{
+                        "subgroup_name": "共享入口",
+                        "entries": [{"entry_name": name} for name in names],
+                    }],
+                }],
+            }
+            for case in linked:
+                branches = case.pop("entry_branches")
+                case.update(
+                    shared_entry_scope_id=scope_id,
+                    shared_scope_group_id=f"{scope_id}-G001",
+                    steps=copy.deepcopy(branches[0].get("steps", [])),
+                    expected_results=copy.deepcopy(branches[0].get("expected_results", [])),
+                )
+            log.append({
+                "action_type": "model_build", "stage": "build_shared_entry_scope",
+                "artifact": "testcase", "json_pointer": "/testcase/shared_entry_scope",
+                "reason": "built shared scope from identical real entry sets",
+                "action": "derive shared scope", "before_hash": None, "after_hash": None,
+            })
+    scope = testcase.get("shared_entry_scope")
+    if not isinstance(scope, dict):
+        return
+    scope_id = str(scope.get("scope_id", "SCOPE-001"))
+    linked = [case for case in cases if case.get("shared_entry_scope_id") == scope_id]
+    groups = [item for item in scope.get("groups", []) if isinstance(item, dict)]
+    for index, group in enumerate(groups, 1):
+        group.setdefault("group_id", f"{scope_id}-G{index:03d}")
+    if len(groups) == 1:
+        group = groups[0]
+        group.setdefault("applies_to_tc_ids", [str(case.get("tc_id")) for case in linked])
+        for case in linked:
+            case.setdefault("shared_scope_group_id", group["group_id"])
 
 
 def _id_map(items: list[dict[str, Any]], field: str, prefix: str) -> dict[str, str]:
@@ -359,6 +424,7 @@ def build_models(
         output_dir=output_dir,
         profile=profile,
     )
+    _build_shared_entry_scope(testcase, normalization_log)
     diff = copy.deepcopy(diff_source)
     for model in (requirement, risk, testcase, diff):
         if model is not None:

@@ -3,18 +3,16 @@
 
 from __future__ import annotations
 
-import argparse
 import copy
 import hashlib
 import json
 import shutil
-import sys
 import tempfile
 import time
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from build_testcase_index import update as update_index
 from md_to_xmind import convert_outline
@@ -29,29 +27,16 @@ from qa_artifact_builder import (
     render_testcase_outline,
     render_xmind_markdown,
 )
-from qa_contracts import load_json, load_json_value, read_rule_version
+from qa_contracts import (
+    PROFILE_FORMAL, PROFILE_LOCAL, PROFILES,
+    load_json, load_json_value, read_rule_version,
+)
 from qa_model_normalizer import NormalizationError
 from qa_preflight_diagnostics import summarize_issues
-from qa_validation import ValidationError
+from qa_validation import ValidationError, run_task_validation
 from render_delivery_summary import render_delivery_summary
 from validate_delivery_summary import validate_summary
 from validate_manifest import validate_manifest_file
-from validate_task import run_task_validation
-
-
-FormalValidator = Callable[..., list[str]]
-PROFILE_LOCAL = "local"
-PROFILE_FORMAL = "formal"
-FORMAL_REQUEST_MARKERS = (
-    "正式归档",
-    "formal 模式",
-    "formal模式",
-    "生成 manifest",
-    "更新 index",
-    "更新 testcases/index.md",
-    "生成 evidence bundle",
-    "执行完整归档 audit",
-)
 
 
 class BuildFailure(ValueError):
@@ -67,25 +52,6 @@ class BuildFailure(ValueError):
         self.issues = issues or []
         self.audit_path = audit_path
         self.diagnostic_path = diagnostic_path
-
-
-def resolve_profile(
-    request_text: str | None = None,
-    explicit_profile: str | None = None,
-) -> str:
-    """Route ordinary generation to Local and only explicit archive intent to Formal."""
-
-    if explicit_profile is not None:
-        normalized = explicit_profile.strip().lower()
-        if normalized not in {PROFILE_LOCAL, PROFILE_FORMAL}:
-            raise BuildFailure(f"未知 profile：{explicit_profile}")
-        return normalized
-    normalized_request = " ".join((request_text or "").lower().split())
-    return (
-        PROFILE_FORMAL
-        if any(marker in normalized_request for marker in FORMAL_REQUEST_MARKERS)
-        else PROFILE_LOCAL
-    )
 
 
 def _relative(root: Path, path: Path) -> str:
@@ -287,7 +253,7 @@ def _write_pipeline_audit(
             "manifest": _relative(root, manifest),
             "status": status,
             "validate_task_run_count": sum(
-                item.get("stage") == "validate_task" for item in stages
+                item.get("stage") == "validate" for item in stages
             ),
             **invocation,
             "stages": stages,
@@ -307,7 +273,6 @@ def _write_blocked_build_audit(
     diagnostic_path: Path | None,
     invocation: dict[str, Any],
 ) -> tuple[Path | None, Path | None]:
-    event_counts = invocation.get("event_counts", {})
     failed_stage = next(
         (
             str(item.get("stage"))
@@ -316,11 +281,9 @@ def _write_blocked_build_audit(
         ),
         "unknown",
     )
-    if isinstance(event_counts, dict):
-        event_counts["first_failure_stage"] = failed_stage
-        event_counts["total_duration_ms"] = sum(
-            int(item.get("duration_ms", 0) or 0) for item in stages
-        )
+    invocation["event_counts"] = _summarize_stage_events(
+        stages, profile=str(invocation.get("profile", PROFILE_LOCAL))
+    )
     if build_audit_path is None and diagnostic_path is None:
         return None, None
     audit = build_audit_path.resolve() if build_audit_path is not None else None
@@ -374,6 +337,46 @@ def _write_blocked_build_audit(
     return audit, diagnostic
 
 
+_AUDIT_COUNTERS = (
+    "requirement_model_read_count", "requirement_model_write_count",
+    "risk_matrix_read_count", "risk_matrix_write_count",
+    "testcase_model_read_count", "testcase_model_write_count",
+    "markdown_write_count", "markdown_parse_count", "xmind_generation_count",
+    "manifest_generation_count", "index_update_count",
+    "temporary_python_script_count", "json_patch_count",
+    "replace_in_file_count", "formal_model_patch_count", "automatic_retry_count",
+    "evidence_traceability_write_count", "generation_report_write_count",
+    "analysis_report_write_count", "deterministic_normalization_count",
+)
+
+
+def _summarize_stage_events(
+    stages: list[dict[str, Any]],
+    *,
+    profile: str,
+    created_files: list[str] | None = None,
+) -> dict[str, Any]:
+    """Derive audit counters from the stage events instead of mutable globals."""
+
+    counts = {name: 0 for name in _AUDIT_COUNTERS}
+    for stage in stages:
+        for name, value in stage.get("events", {}).items():
+            counts[name] = counts.get(name, 0) + int(value)
+    counts.update({
+        "profile": profile,
+        "build_invocation_count": 1,
+        "preflight_count": sum(stage["stage"] == "preflight" for stage in stages),
+        "validate_task_count": sum(stage["stage"] == "validate" for stage in stages),
+        "pipeline_audit_run_count": int(profile == PROFILE_FORMAL),
+        "created_files": created_files or [],
+        "first_failure_stage": next(
+            (stage["stage"] for stage in stages if stage["status"] == "failed"), None
+        ),
+        "total_duration_ms": sum(int(stage.get("duration_ms", 0)) for stage in stages),
+    })
+    return counts
+
+
 def _write_success_build_audit(
     *,
     root: Path,
@@ -394,16 +397,15 @@ def _write_success_build_audit(
             item.get("stage") == "preflight" for item in stages
         ),
         "validate_task_run_count": sum(
-            item.get("stage") == "validate_task"
+            item.get("stage") == "validate"
             and item.get("status") != "skipped"
             for item in stages
         ),
         "failed_stage": None,
         "error_count": 0,
         "diagnostic_path": None,
-        "written_artifact_count": sum(
-            item.get("stage") == "publish" and item.get("status") == "passed"
-            for item in stages
+        "written_artifact_count": len(
+            invocation.get("event_counts", {}).get("created_files", [])
         ),
         "index_updated": bool(
             invocation.get("event_counts", {}).get("index_update_count")
@@ -664,52 +666,14 @@ def build_artifacts(
     diagnostic_path: Path | None = None,
     generated_at: str | None = None,
     profile: str = PROFILE_LOCAL,
-    archive: bool | None = None,
     keep_workdir: bool = False,
-    formal_validator: FormalValidator = run_task_validation,
-    failure_injector: Callable[[str], None] | None = None,
 ) -> dict[str, Any]:
-    pipeline_started = time.perf_counter()
     root = root.resolve()
     output_dir = output_dir.resolve()
     python_baseline = _forbidden_python_snapshot(root)
-    profile = resolve_profile(explicit_profile=profile)
-    if archive is not None:
-        compatibility_profile = PROFILE_FORMAL if archive else PROFILE_LOCAL
-        if profile != PROFILE_LOCAL and profile != compatibility_profile:
-            raise BuildFailure("profile 与 archive 参数冲突")
-        profile = compatibility_profile
+    if profile not in PROFILES:
+        raise BuildFailure(f"未知 profile：{profile}")
     archive = profile == PROFILE_FORMAL
-    event_counts: dict[str, Any] = {
-        "profile": profile,
-        "build_invocation_count": 1,
-        "preflight_count": 0,
-        "validate_task_count": 0,
-        "pipeline_audit_run_count": 0,
-        "requirement_model_read_count": 0,
-        "requirement_model_write_count": 0,
-        "risk_matrix_read_count": 0,
-        "risk_matrix_write_count": 0,
-        "testcase_model_read_count": 0,
-        "testcase_model_write_count": 0,
-        "markdown_write_count": 0,
-        "markdown_parse_count": 0,
-        "xmind_generation_count": 0,
-        "manifest_generation_count": 0,
-        "index_update_count": 0,
-        "temporary_python_script_count": 0,
-        "json_patch_count": 0,
-        "replace_in_file_count": 0,
-        "formal_model_patch_count": 0,
-        "automatic_retry_count": 0,
-        "evidence_traceability_write_count": 0,
-        "generation_report_write_count": 0,
-        "analysis_report_write_count": 0,
-        "deterministic_normalization_count": 0,
-        "created_files": [],
-        "first_failure_stage": None,
-        "total_duration_ms": 0,
-    }
     if output_dir != root and root not in output_dir.parents:
         raise BuildFailure(f"输出目录必须位于仓库内：{output_dir}")
     if output_dir.exists() and any(output_dir.iterdir()):
@@ -734,12 +698,14 @@ def build_artifacts(
 
     started = time.perf_counter()
     requirement_source = load_json(requirement_path)
-    event_counts["requirement_model_read_count"] += 1
     diff_source = load_json(diff_path) if diff_path else None
     risk_source = load_json(risk_path)
-    event_counts["risk_matrix_read_count"] += 1
     testcase_source = load_json(testcase_path)
-    event_counts["testcase_model_read_count"] += 1
+    stages.append(_record("load", started, "passed", events={
+        "requirement_model_read_count": 1,
+        "risk_matrix_read_count": 1,
+        "testcase_model_read_count": 1,
+    }))
     model_metadata = _source_model_metadata(
         root,
         artifact_id=artifact_id,
@@ -758,46 +724,8 @@ def build_artifacts(
         "invocation_count": 1,
     }
     invocation["profile"] = profile
-    invocation["event_counts"] = event_counts
 
-    def inject_failure(stage: str) -> None:
-        if failure_injector is None:
-            return
-        try:
-            failure_injector(stage)
-        except Exception as exc:
-            issues = [{
-                "artifact": stage,
-                "json_pointer": "/",
-                "error_code": "INJECTED_STAGE_FAILURE",
-                "message": str(exc),
-            }]
-            stages.append(_record(
-                stage, time.perf_counter(), "failed",
-                error_count=1, errors=issues,
-            ))
-            blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
-                root=root,
-                output_dir=output_dir,
-                issues=issues,
-                stages=stages,
-                normalization_log=[],
-                build_audit_path=resolved_build_audit,
-                diagnostic_path=diagnostic_path,
-                invocation=invocation,
-            )
-            raise BuildFailure(
-                f"{stage} injected failure",
-                issues,
-                audit_path=blocked_audit,
-                diagnostic_path=blocked_diagnostic,
-            ) from exc
-
-    event_counts["preflight_count"] += 1
-    inject_failure("requirement")
-    inject_failure("risk")
-    inject_failure("testcase")
-    inject_failure("normalizer")
+    started = time.perf_counter()
     try:
         models = build_models(
             requirement_source,
@@ -812,12 +740,14 @@ def build_artifacts(
             output_dir=output_dir,
             profile=profile,
         )
-        event_counts["deterministic_normalization_count"] = 1
         _assert_no_new_temporary_python(root, python_baseline)
+        stages.append(_record("normalize", started, "passed", events={
+            "deterministic_normalization_count": len(models.normalization_log),
+        }))
     except NormalizationError as exc:
         issues = exc.issues
         stages.append(_record(
-            "preflight",
+            "normalize",
             started,
             "failed",
             model_write_count=0,
@@ -848,7 +778,7 @@ def build_artifacts(
             "message": str(exc),
         }]
         stages.append(_record(
-            "preflight",
+            "normalize",
             started,
             "failed",
             model_write_count=0,
@@ -872,11 +802,13 @@ def build_artifacts(
             diagnostic_path=blocked_diagnostic,
         ) from exc
     try:
-        inject_failure("markdown")
+        started = time.perf_counter()
         report_text = render_analysis_report(models, read_rule_version(root))
         outline = render_testcase_outline(models.testcase)
-        event_counts["markdown_parse_count"] += 1
         markdown_text = render_xmind_markdown(outline)
+        stages.append(_record("render", started, "passed", events={
+            "markdown_parse_count": 1,
+        }))
     except BuildFailure:
         raise
     except (KeyError, TypeError, ValueError, ValidationError) as exc:
@@ -887,7 +819,7 @@ def build_artifacts(
             "message": str(exc),
         }]
         stages.append(_record(
-            "preflight",
+            "render",
             started,
             "failed",
             model_write_count=0,
@@ -910,10 +842,7 @@ def build_artifacts(
             audit_path=blocked_audit,
             diagnostic_path=blocked_diagnostic,
         ) from exc
-    stages.append(_record("build_and_render", started, "passed", model_write_count=0))
-
     started = time.perf_counter()
-    inject_failure("preflight")
     _assert_no_new_temporary_python(root, python_baseline)
     issues, outline = preflight_models_and_rendering(
         root, models, report_text, markdown_text, outline
@@ -989,6 +918,7 @@ def build_artifacts(
         else None
     )
     index_updated = False
+    publish_record: dict[str, Any] | None = None
     try:
         started = time.perf_counter()
         for staged_path, relative in staged_evidence:
@@ -998,7 +928,6 @@ def build_artifacts(
         atomic_write_json(paths["requirement"], models.requirement)
         if archive:
             published.append(paths["requirement"])
-        event_counts["requirement_model_write_count"] += 1
         if models.diff is not None:
             atomic_write_json(paths["diff"], models.diff)
             if archive:
@@ -1006,31 +935,26 @@ def build_artifacts(
         atomic_write_json(paths["risk"], models.risk)
         if archive:
             published.append(paths["risk"])
-        event_counts["risk_matrix_write_count"] += 1
         atomic_write_json(paths["testcase"], models.testcase)
         if archive:
             published.append(paths["testcase"])
-        event_counts["testcase_model_write_count"] += 1
         atomic_write_text(paths["report"], report_text)
         published.append(paths["report"])
-        event_counts["analysis_report_write_count"] += 1
         atomic_write_text(paths["traceability"], render_evidence_traceability(models))
         published.append(paths["traceability"])
-        event_counts["evidence_traceability_write_count"] += 1
         atomic_write_text(paths["markdown"], markdown_text)
         published.append(paths["markdown"])
-        event_counts["markdown_write_count"] += 1
         staged_xmind = work_dir / paths["xmind"].name
-        inject_failure("xmind")
         convert_outline(paths["markdown"], outline, staged_xmind)
-        event_counts["xmind_generation_count"] += 1
         staged_xmind.replace(paths["xmind"])
         published.append(paths["xmind"])
+        stages.append(_record("xmind", started, "passed", events={
+            "xmind_generation_count": 1,
+        }))
         _assert_no_new_temporary_python(root, python_baseline)
 
         if archive:
             assert index_path is not None
-            inject_failure("formal_manifest")
             manifest_data = build_manifest_data(
                 root,
                 models=models,
@@ -1051,17 +975,14 @@ def build_artifacts(
             )
             atomic_write_json(paths["manifest"], manifest_data)
             published.append(paths["manifest"])
-            event_counts["manifest_generation_count"] += 1
             _, manifest_errors = validate_manifest_file(
                 paths["manifest"], xmind_outline=outline
             )
             if manifest_errors:
                 raise BuildFailure("Manifest 构建后复验失败：" + "；".join(manifest_errors))
-            inject_failure("formal_index_audit")
             update_index(index_path, paths["manifest"])
             index_updated = True
-            event_counts["index_update_count"] += 1
-        stages.append(_record(
+        publish_record = _record(
             "publish", started, "passed",
             model_write_count=3 + int(models.diff is not None),
             source_model_write_count=3 + int(models.diff is not None),
@@ -1076,21 +997,29 @@ def build_artifacts(
             historical_testcase_read_count=0,
             normalization_action_count=len(models.normalization_log),
             normalization_log=list(models.normalization_log),
-        ))
+            events={
+                "requirement_model_write_count": 1,
+                "risk_matrix_write_count": 1,
+                "testcase_model_write_count": 1,
+                "analysis_report_write_count": 1,
+                "evidence_traceability_write_count": 1,
+                "markdown_write_count": 1,
+                "manifest_generation_count": int(archive),
+                "index_update_count": int(archive),
+            },
+        )
 
         validation_errors: list[str] = []
         validation_records: list[dict[str, Any]] = []
         started = time.perf_counter()
-        event_counts["validate_task_count"] += 1
-        inject_failure("validate_task")
         if archive:
             assert index_path is not None
             assert audit_path is not None
-            validation_errors = formal_validator(
+            validation_errors = run_task_validation(
                 paths["manifest"], index_path, [], validation_records, outline
             )
         else:
-            validation_errors = formal_validator(
+            validation_errors = run_task_validation(
                 None,
                 None,
                 [],
@@ -1106,7 +1035,7 @@ def build_artifacts(
                 xmind=paths["xmind"],
             )
         stages.append(_record(
-            "validate_task",
+            "validate",
             started,
             "failed" if validation_errors else "passed",
             run_count=1,
@@ -1119,6 +1048,8 @@ def build_artifacts(
                 f"{'正式' if archive else 'Local'} validate_task 失败："
                 + "；".join(validation_errors)
             )
+        assert publish_record is not None
+        stages.append(publish_record)
         final_core_files = [
             paths["report"], paths["markdown"], paths["xmind"],
             paths["traceability"], paths["generation_report"],
@@ -1128,7 +1059,7 @@ def build_artifacts(
         )
         atomic_write_text(paths["generation_report"], generation_report)
         published.append(paths["generation_report"])
-        event_counts["generation_report_write_count"] += 1
+        stages[-1].setdefault("events", {})["generation_report_write_count"] = 1
         if archive:
             summary = render_delivery_summary(
                 paths["manifest"],
@@ -1144,12 +1075,11 @@ def build_artifacts(
                 raise BuildFailure("delivery summary 复验失败：" + "；".join(summary_errors))
             atomic_write_text(paths["summary"], summary)
             published.append(paths["summary"])
-            event_counts["pipeline_audit_run_count"] += 1
-            event_counts["created_files"] = [
-                _relative(root, path) for path in published if path.is_file()
-            ]
-            event_counts["total_duration_ms"] = round(
-                (time.perf_counter() - pipeline_started) * 1000
+            stages.append(_record("archive", started, "passed"))
+            invocation["event_counts"] = _summarize_stage_events(
+                stages,
+                profile=profile,
+                created_files=[_relative(root, path) for path in published if path.is_file()],
             )
             _write_pipeline_audit(
                 audit_path, root, paths["manifest"], stages, "passed", invocation
@@ -1157,11 +1087,10 @@ def build_artifacts(
             published.append(audit_path)
         _validate_output_profile(output_dir, profile, paths)
         _assert_no_new_temporary_python(root, python_baseline)
-        event_counts["created_files"] = [
-            _relative(root, path) for path in published if path.is_file()
-        ]
-        event_counts["total_duration_ms"] = round(
-            (time.perf_counter() - pipeline_started) * 1000
+        invocation["event_counts"] = _summarize_stage_events(
+            stages,
+            profile=profile,
+            created_files=[_relative(root, path) for path in published if path.is_file()],
         )
         success_build_audit = _write_success_build_audit(
             root=root,
@@ -1206,10 +1135,6 @@ def build_artifacts(
             stages.append(_record(
                 "publish", started, "failed", error_count=1, errors=[str(exc)]
             ))
-        event_counts["created_files"] = []
-        event_counts["total_duration_ms"] = round(
-            (time.perf_counter() - pipeline_started) * 1000
-        )
         try:
             if isinstance(exc, BuildFailure) and exc.audit_path is not None:
                 raise RuntimeError("audit already recorded")
@@ -1245,96 +1170,3 @@ def re_safe_slug(value: str) -> str:
         for character in value
     )
     return "-".join(part for part in result.split("-") if part) or "qa-artifact"
-
-
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="从 Requirement/Risk/Testcase 单一模型链一次构建 QA 测试用例；默认不归档"
-    )
-    parser.add_argument("--requirement", required=True, type=Path)
-    parser.add_argument("--diff", type=Path)
-    parser.add_argument("--risk", required=True, type=Path)
-    parser.add_argument("--testcase", required=True, type=Path)
-    parser.add_argument("--coverage-plan", type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument(
-        "--artifact-id",
-        help="可选；默认使用输出目录名，普通用户无需提供",
-    )
-    parser.add_argument(
-        "--source-id",
-        action="append",
-        help="可选；默认按当前 source-file 顺序自动生成",
-    )
-    parser.add_argument("--source-type", default="requirement")
-    parser.add_argument("--source-file", action="append", required=True, type=Path)
-    parser.add_argument("--relation", choices=("新增", "补充", "替代", "废弃"), default="新增")
-    parser.add_argument("--supersedes")
-    parser.add_argument("--index", type=Path)
-    parser.add_argument("--audit", type=Path)
-    parser.add_argument("--generated-at")
-    parser.add_argument(
-        "--profile",
-        choices=(PROFILE_LOCAL, PROFILE_FORMAL),
-        help="默认 local；只有明确归档请求才使用 formal",
-    )
-    parser.add_argument(
-        "--request-text",
-        help="可选原始请求文本；未显式 --profile 时仅按明确归档词路由",
-    )
-    parser.add_argument(
-        "--archive",
-        action="store_true",
-        help="兼容参数，等价于 --profile formal",
-    )
-    args = parser.parse_args(argv)
-    root = Path(__file__).resolve().parents[1]
-    try:
-        explicit_profile = args.profile or (PROFILE_FORMAL if args.archive else None)
-        profile = resolve_profile(args.request_text, explicit_profile)
-        result = build_artifacts(
-            root,
-            requirement_path=args.requirement,
-            diff_path=args.diff,
-            risk_path=args.risk,
-            testcase_path=args.testcase,
-            coverage_plan_path=args.coverage_plan,
-            output_dir=args.output_dir,
-            artifact_id=args.artifact_id or args.output_dir.name,
-            source_id=args.source_id,
-            source_type=args.source_type,
-            source_files=args.source_file,
-            relation=args.relation,
-            supersedes=args.supersedes,
-            index_path=args.index,
-            audit_path=args.audit,
-            generated_at=args.generated_at,
-            profile=profile,
-        )
-    except BuildFailure as exc:
-        payload = {
-            "status": "failed",
-            "message": str(exc),
-            **summarize_issues(exc.issues),
-            "audit_path": str(exc.audit_path) if exc.audit_path else None,
-            "diagnostic_path": str(exc.diagnostic_path) if exc.diagnostic_path else None,
-        }
-        print(json.dumps(payload, ensure_ascii=False, indent=2), file=sys.stderr)
-        return 1
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(json.dumps({
-            "status": "failed",
-            "message": str(exc),
-            "errors": [],
-        }, ensure_ascii=False, indent=2), file=sys.stderr)
-        return 1
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
-
-
-if __name__ == "__main__":
-    if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8")
-    if hasattr(sys.stderr, "reconfigure"):
-        sys.stderr.reconfigure(encoding="utf-8")
-    raise SystemExit(main())

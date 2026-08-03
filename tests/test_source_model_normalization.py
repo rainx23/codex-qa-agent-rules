@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import build_qa_artifacts
 from build_qa_artifacts import BuildFailure, build_artifacts
-from preflight_qa_artifacts import run_preflight
+from qa import run_preflight
 from qa_artifact_builder import build_models
 from qa_model_normalizer import NormalizationError, normalize_source_models
 from qa_validation import SHARED_ENTRY_SCOPE_TITLE
@@ -232,7 +232,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
             env = {**os.environ, "PYTHONUTF8": "1"}
             result = subprocess.run(
                 [
-                    sys.executable, "scripts/preflight_qa_artifacts.py",
+                    sys.executable, "scripts/qa.py", "preflight",
                     "--requirement", str(REAL_STYLE / "requirement-semantic.json"),
                     "--risk", str(REAL_STYLE / "risk-semantic.json"),
                     "--testcase", str(testcase_path),
@@ -246,10 +246,10 @@ class SourceModelNormalizationTests(unittest.TestCase):
                 env=env,
             )
         self.assertEqual(1, result.returncode)
-        payload = json.loads(result.stdout.split("SUMMARY", 1)[0])
+        payload = json.loads(result.stderr)
         self.assertEqual(1, payload["total_error_count"])
         self.assertIn("预期必须改为可观察断言", payload["errors"][0]["message"])
-        self.assertNotIn("�", result.stdout)
+        self.assertNotIn("�", result.stderr)
         self.assertIn("error_count_by_code", payload)
 
     def test_preflight_failure_appends_blocked_audit_without_formal_writes(self):
@@ -265,7 +265,9 @@ class SourceModelNormalizationTests(unittest.TestCase):
             output = directory_path / "formal-output"
             index = directory_path / "index.md"
             index.write_text("unchanged\n", encoding="utf-8")
-            with self.assertRaises(BuildFailure) as raised:
+            with patch.object(
+                build_qa_artifacts, "run_task_validation", formal
+            ), self.assertRaises(BuildFailure) as raised:
                 build_artifacts(
                     ROOT,
                     requirement_path=REAL_STYLE / "requirement-semantic.json",
@@ -280,7 +282,6 @@ class SourceModelNormalizationTests(unittest.TestCase):
                     build_audit_path=directory_path / "build-audit.json",
                     diagnostic_path=directory_path / "preflight-diagnostics.json",
                     generated_at="2026-07-24 10:00:00",
-                    formal_validator=formal,
                 )
             self.assertFalse(output.exists())
             audit = json.loads(raised.exception.audit_path.read_text(encoding="utf-8"))
@@ -312,6 +313,8 @@ class SourceModelNormalizationTests(unittest.TestCase):
                 return_value="summary\n",
             ), patch.object(
                 build_qa_artifacts, "validate_summary", return_value=[]
+            ), patch.object(
+                build_qa_artifacts, "run_task_validation", formal
             ):
                 result = build_artifacts(
                     ROOT,
@@ -326,14 +329,15 @@ class SourceModelNormalizationTests(unittest.TestCase):
                     index_path=index,
                     profile="formal",
                     generated_at="2026-07-24 10:00:00",
-                    formal_validator=formal,
                 )
             audit = json.loads(Path(result["audit"]).read_text(encoding="utf-8"))
             self.assertEqual(1, audit["run_count"])
             self.assertEqual(1, audit["runs"][0]["validate_task_run_count"])
-            self.assertEqual(1, audit["runs"][0]["stages"][1]["markdown_parse_count"])
-            self.assertEqual(0, audit["runs"][0]["stages"][2]["json_patch_count"])
-            self.assertEqual(0, audit["runs"][0]["stages"][2]["historical_testcase_read_count"])
+            render = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "render")
+            publish = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "publish")
+            self.assertEqual(1, render["events"]["markdown_parse_count"])
+            self.assertEqual(0, publish["json_patch_count"])
+            self.assertEqual(0, publish["historical_testcase_read_count"])
         formal.assert_called_once()
 
 

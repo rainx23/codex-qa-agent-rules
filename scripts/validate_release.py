@@ -31,8 +31,8 @@ def release_commands() -> tuple[tuple[str, ...], ...]:
         (python, "scripts/validate_api_automation.py", "--model", "tests/fixtures/models/api-automation-valid.json"),
         (python, "scripts/validate_api_automation_artifacts.py", "--artifact", "tests/fixtures/api/api-artifact-valid.json", "--model", "tests/fixtures/models/api-automation-valid.json"),
         (python, "scripts/validate_execution_instances.py", "--execution", "tests/fixtures/execution/execution-model-valid.json", "--testcase", "tests/fixtures/models/testcase-model-multi-entry.json", "--risk", "tests/fixtures/models/risk-coverage-matrix.json", "--requirement", "tests/fixtures/models/requirement-analysis.json", "--defects", "tests/fixtures/execution/defects.json"),
-        (python, "scripts/validate_manifest.py", "testcases/manifest.example.json"),
-        (python, "scripts/render_delivery_summary.py", "--manifest", "testcases/clearance-permission-20260718-v2/manifest.json", "--check"),
+        (python, "scripts/validate_manifest.py", "tests/fixtures/artifacts/manifest-example.json"),
+        (python, "scripts/render_delivery_summary.py", "--manifest", "tests/fixtures/artifacts/manifest-example.json", "--check"),
         (python, "scripts/repair_text_encoding.py", "testcases/index.md", "--check"),
         (python, "scripts/validate_formal_artifacts.py"),
         (python, "scripts/validate_analysis_report.py", "tests/fixtures/reports/requirement_only.md", "--mode", "requirement", "--legacy"),
@@ -59,7 +59,16 @@ def run_release_validation(root: Path) -> int:
         workbook = Path(temporary) / "valid_case_workbook.xmind"
         for command in (
             (sys.executable, "scripts/md_to_xmind.py", "tests/fixtures/valid_case_xmind.md", "-o", str(workbook)),
-            (sys.executable, "scripts/verify_xmind.py", str(workbook), "--markdown", "tests/fixtures/valid_case_xmind.md"),
+            (
+                sys.executable, "scripts/qa.py", "validate",
+                "--requirement", "tests/fixtures/models/requirement-analysis.json",
+                "--diff", "tests/fixtures/models/diff-impact.json",
+                "--risk", "tests/fixtures/models/risk-coverage-matrix.json",
+                "--testcase", "tests/fixtures/models/testcase-model.json",
+                "--report", "tests/fixtures/reports/combined_consistent.md",
+                "--xmind-markdown", "tests/fixtures/valid_case_xmind.md",
+                "--xmind", str(workbook),
+            ),
         ):
             print("RUN " + " ".join(command), flush=True)
             result = subprocess.run(command, cwd=root, check=False)

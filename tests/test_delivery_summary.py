@@ -25,13 +25,19 @@ from render_delivery_summary import (  # noqa: E402
 from validate_delivery_summary import validate_summary  # noqa: E402
 
 
-PASSED_MANIFEST = ROOT / "testcases/clearance-permission-20260718-v2/manifest.json"
+PASSED_MANIFEST = ROOT / "tests/fixtures/artifacts/manifest-example.json"
 
 
 class DeliverySummaryPassedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.text = render_delivery_summary(PASSED_MANIFEST)
+        cls.text = render_delivery_summary(PASSED_MANIFEST, validation_results={
+            "Requirement Model": "通过", "Risk Matrix": "通过",
+            "Testcase Model": "通过", "XMind Markdown": "通过",
+            "XMind Workbook 完整树": "通过", "Manifest": "通过",
+            "Index": "通过", "正式产物统一扫描": "本轮未运行",
+            "全量单元测试": "本轮未运行", "git diff --check": "本轮未运行",
+        })
         cls.manifest = load_json(PASSED_MANIFEST)
 
     def test_passed_has_all_fixed_sections(self):
@@ -69,10 +75,6 @@ class DeliverySummaryPassedTests(unittest.TestCase):
     def test_passed_has_no_draft_paths(self):
         self.assertNotRegex(self.text, r"`[^`]*(?:^|/)drafts?/[^`]*`")
 
-    def test_resolved_confirmation_is_displayed(self):
-        self.assertIn("`CONF-001`", self.text)
-        self.assertIn("状态：已解决", self.text)
-
     def test_confirmation_groups_are_separate(self):
         for heading in ("### 阻塞确认点", "### 非阻塞确认点", "### 建议确认点"):
             self.assertIn(heading, self.text)
@@ -82,7 +84,7 @@ class DeliverySummaryPassedTests(unittest.TestCase):
 
     def test_validation_and_sql_status_are_separate(self):
         self.assertIn("- validation_status：passed", self.text)
-        self.assertIn("- sql_status：blocked", self.text)
+        self.assertIn("- sql_status：不适用", self.text)
 
     def test_sql_blocked_does_not_make_design_pending(self):
         self.assertIn("- 测试用例设计：已完成", self.text)
@@ -99,16 +101,17 @@ class DeliverySummaryPassedTests(unittest.TestCase):
         self.assertNotEqual(self.manifest["case_count"], self.manifest["branch_count"])
 
     def test_condition_counts_come_from_models(self):
-        self.assertIn("- 条件组合总数：112", self.text)
-        self.assertIn("- 行为覆盖组合数：112", self.text)
+        self.assertIn("- 条件组合总数：0", self.text)
+        self.assertIn("- 行为覆盖组合数：0", self.text)
 
     def test_risk_counts_come_from_models(self):
-        self.assertIn("- Risk 总数：15", self.text)
-        self.assertIn("- P0 Risk 数量：12", self.text)
+        risk = load_json(ROOT / self.manifest["risk_matrix_path"])
+        self.assertIn(f"- Risk 总数：{len(risk['risk_items'])}", self.text)
+        self.assertIn(f"- P0 Risk 数量：{self.manifest['p0_risk_count']}", self.text)
 
     def test_version_relation_and_supersedes_are_displayed(self):
-        self.assertIn("- 版本关系：替代", self.text)
-        self.assertIn(f"- supersedes：{self.manifest['supersedes']}", self.text)
+        self.assertIn(f"- 版本关系：{self.manifest['relation']}", self.text)
+        self.assertIn("- supersedes：无", self.text)
 
     def test_paths_use_forward_slashes(self):
         code_paths = re.findall(r"`([^`]+)`", self.text)
@@ -136,7 +139,9 @@ class DeliverySummaryPassedTests(unittest.TestCase):
         self.assertEqual([], validate_summary(self.text, PASSED_MANIFEST))
 
     def test_summary_validator_rejects_changed_count(self):
-        changed = self.text.replace("- TC 数量：23", "- TC 数量：999")
+        changed = self.text.replace(
+            f"- TC 数量：{self.manifest['case_count']}", "- TC 数量：999"
+        )
         self.assertTrue(validate_summary(changed, PASSED_MANIFEST))
 
     def test_summary_validator_rejects_missing_section(self):
@@ -199,8 +204,8 @@ class DeliverySummaryStateTests(unittest.TestCase):
         manifest.update({
             "analysis_model_paths": [self._relative(model_path)], "validation_status": "pending",
             "pending_reason": "CONF-003 未解决，正式 XMind 未生成", "failure_reason": None,
-            "pending_count": 2, "blocking_pending_count": 1,
-            "nonblocking_pending_count": 1, "suggested_pending_count": 0,
+            "pending_count": 1, "blocking_pending_count": 1,
+            "nonblocking_pending_count": 0, "suggested_pending_count": 0,
         })
         path = self.directory / "manifest.json"
         self._write_json(path, manifest)

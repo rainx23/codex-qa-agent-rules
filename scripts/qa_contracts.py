@@ -35,7 +35,7 @@ EVIDENCE_STATES = ("已确认", "疑似", "待确认")
 REGRESSION_SCOPES = ("核心回归", "关联回归", "冒烟回归")
 BUSINESS_IMPACTS = ("critical", "high", "medium", "low")
 VALIDATION_STATUSES = ("passed", "failed", "pending")
-WORKFLOW_STAGES = ("pre_review", "confirmation_only", "formal_generation", "completed")
+WORKFLOW_STAGES = ("pre_review", "formal_generation", "completed")
 PRE_REVIEW_ISSUE_TYPES = ("missing", "conflicting", "ambiguous", "untestable")
 PRE_REVIEW_SEVERITIES = ("blocking", "major", "minor")
 PRE_REVIEW_CONCLUSIONS = ("ready", "conditionally_ready", "not_ready")
@@ -43,6 +43,19 @@ KNOWLEDGE_CANDIDATE_ACTIONS = ("create", "merge", "reject_duplicate", "reconfirm
 RELATIONS = ("新增", "补充", "替代", "废弃")
 PENDING_SEVERITIES = ("blocking", "nonblocking", "suggested")
 PENDING_STATUSES = ("pending", "skipped", "resolved")
+PROFILES = ("local", "formal")
+PROFILE_LOCAL, PROFILE_FORMAL = PROFILES
+CONFIRMATION_STATUSES = PENDING_STATUSES
+FUZZY_EXPECTATIONS = (
+    "正常", "正确", "合理", "无异常", "符合预期", "功能可用", "页面无异常",
+    "查询成功", "展示正常", "运行正常", "交互正常", "数据正常",
+    "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确",
+)
+COMMON_ERROR_CODES = (
+    "AMBIGUOUS_MULTI_ENTRY_STEP", "DUPLICATE_XMIND_ARTIFACT",
+    "MARKDOWN_XMIND_NAVIGATION_MISMATCH", "TEMPORARY_SCRIPT_CREATED",
+    "OUTPUT_FILE_NOT_ALLOWED_FOR_PROFILE", "FUZZY_EXPECTED_RESULT",
+)
 DIMENSIONS = (
     "功能测试", "数据测试", "异常测试", "权限测试",
     "导出测试", "兼容性测试", "回归测试", "SQL验证",
@@ -348,57 +361,6 @@ def requirement_schema(version: str) -> dict[str, Any]:
             "captured_timezone": {"enum": list(ALLOWED_TIMEZONES)},
         },
     )
-    original_task_scope = _object(
-        [
-            "request_id", "request_text", "rule_paths", "source_ids",
-            "requested_deliverables", "authorized_at", "continuation_policy",
-        ],
-        {
-            "request_id": _string(), "request_text": _string(), "rule_paths": _strings(1),
-            "source_ids": _strings(1),
-            "requested_deliverables": {
-                "type": "array",
-                "items": {"enum": [
-                    "requirement_analysis", "risk_coverage_matrix", "testcase_model",
-                    "xmind_markdown", "xmind_workbook", "manifest", "index",
-                ]},
-                "minItems": 1,
-                "uniqueItems": True,
-            },
-            "authorized_at": _string(pattern=CAPTURED_AT_PATTERN),
-            "continuation_policy": {"const": "auto_resume"},
-        },
-    )
-    confirmation_checkpoint = _object(
-        [
-            "checkpoint_id", "created_at", "scan_completed", "evidence_saved",
-            "requirement_aspects_scanned", "test_dimensions_scanned",
-            "condition_matrix_assessed", "confirmation_scan_completed",
-            "downstream_artifacts_generated",
-        ],
-        {
-            "checkpoint_id": _string(), "created_at": _string(pattern=CAPTURED_AT_PATTERN),
-            "scan_completed": {"type": "boolean"}, "evidence_saved": {"type": "boolean"},
-            "requirement_aspects_scanned": {
-                "type": "array",
-                "items": {"enum": list(REQUIREMENT_ASPECTS)},
-                "uniqueItems": True,
-            },
-            "test_dimensions_scanned": {
-                "type": "array", "items": {"enum": list(DIMENSIONS)}, "uniqueItems": True,
-            },
-            "condition_matrix_assessed": {"type": "boolean"},
-            "confirmation_scan_completed": {"type": "boolean"},
-            "downstream_artifacts_generated": {
-                "type": "array",
-                "items": {"enum": [
-                    "risk_coverage_matrix", "testcase_model", "xmind_markdown",
-                    "xmind_workbook", "formal_report", "manifest", "index",
-                ]},
-                "uniqueItems": True,
-            },
-        },
-    )
     test_dimension_assessment = _object(
         ["dimension", "status", "reason", "fact_ids", "risk_ids", "confirmation_ids", "testcase_ids", "evidence_references"],
         {
@@ -538,8 +500,6 @@ def requirement_schema(version: str) -> dict[str, Any]:
             "workflow_stage": {"enum": list(WORKFLOW_STAGES)},
             "pre_review_issues": {"type": "array", "items": pre_review_issue},
             "pre_review_conclusion": {"enum": list(PRE_REVIEW_CONCLUSIONS)},
-            "original_task_scope": original_task_scope,
-            "confirmation_checkpoint": confirmation_checkpoint,
             "risk_directions": _strings(),
         },
     )
@@ -1349,50 +1309,6 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
             errors.append("PRE_REVIEW_ISSUES_REQUIRED: 预审必须保存问题清单")
         if data.get("risks"):
             errors.append("PRE_REVIEW_DOWNSTREAM_FORBIDDEN: 预审不得生成正式 Risk")
-        for field in ("original_task_scope", "confirmation_checkpoint"):
-            if field in data:
-                errors.append(f"PRE_REVIEW_FORMAL_WORKFLOW_FORBIDDEN: 预审不得写入 {field}")
-    if workflow_stage == "confirmation_only":
-        scope = data.get("original_task_scope")
-        checkpoint = data.get("confirmation_checkpoint")
-        if not isinstance(scope, dict):
-            errors.append("CONFIRMATION_ONLY_ORIGINAL_SCOPE_REQUIRED: 必须保存完整原始任务范围")
-        elif scope.get("continuation_policy") != "auto_resume":
-            errors.append("CONFIRMATION_ONLY_AUTO_RESUME_REQUIRED: 原始任务必须设置自动续跑")
-        if not isinstance(checkpoint, dict):
-            errors.append("CONFIRMATION_ONLY_CHECKPOINT_REQUIRED: 必须保存最小 Requirement Analysis Checkpoint")
-        else:
-            if checkpoint.get("scan_completed") is not True or checkpoint.get("confirmation_scan_completed") is not True:
-                errors.append("CONFIRMATION_SCAN_INCOMPLETE: 发现首个问题后仍必须完成剩余需求扫描")
-            if checkpoint.get("evidence_saved") is not True:
-                errors.append("CONFIRMATION_ONLY_EVIDENCE_REQUIRED: 必须保存可复验 Evidence")
-            if checkpoint.get("condition_matrix_assessed") is not True:
-                errors.append("CONFIRMATION_ONLY_CONDITION_ASSESSMENT_REQUIRED: 必须判断条件矩阵适用性")
-            if set(checkpoint.get("requirement_aspects_scanned", [])) != set(REQUIREMENT_ASPECTS):
-                errors.append("CONFIRMATION_ONLY_REQUIREMENT_SCAN_INCOMPLETE: 必须扫描十类需求要素")
-            if set(checkpoint.get("test_dimensions_scanned", [])) != set(DIMENSIONS):
-                errors.append("CONFIRMATION_ONLY_DIMENSION_SCAN_INCOMPLETE: 必须完整扫描八类测试维度")
-            if checkpoint.get("downstream_artifacts_generated") != []:
-                errors.append("CONFIRMATION_ONLY_DOWNSTREAM_ARTIFACT_FORBIDDEN: 确认前不得生成下游测试产物")
-        if data.get("risks"):
-            errors.append("CONFIRMATION_ONLY_FORMAL_RISK_FORBIDDEN: 确认前仅记录 risk_directions，不生成正式 Risk")
-        if not isinstance(data.get("risk_directions"), list):
-            errors.append("CONFIRMATION_ONLY_RISK_DIRECTIONS_REQUIRED: 必须记录风险方向")
-        if not isinstance(data.get("test_dimension_assessment"), list):
-            errors.append("CONFIRMATION_ONLY_DIMENSION_ASSESSMENT_REQUIRED: 必须保存八类测试维度扫描")
-        if not isinstance(data.get("condition_matrix_applicability"), dict):
-            errors.append("CONFIRMATION_ONLY_CONDITION_APPLICABILITY_REQUIRED: 必须保存条件矩阵适用性")
-        for point in confirmations:
-            missing_details = [
-                field for field in (
-                    "question", "current_evidence", "uncertainty", "impact_scope", "current_handling",
-                )
-                if not point.get(field)
-            ]
-            if missing_details:
-                errors.append(
-                    f"CONFIRMATION_DETAILS_INCOMPLETE: {point.get('confirmation_id')} 缺少 {missing_details}"
-                )
     assessment = data.get("test_dimension_assessment")
     if assessment is not None:
         items = assessment if isinstance(assessment, list) else []
@@ -1514,7 +1430,7 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
                     f"ENUMERATION_VALUE_UNCOVERED: {dimension_id}={value} 未进入 required/excluded combination"
                 )
         for combination in required:
-            if workflow_stage not in {"pre_review", "confirmation_only"} and not combination.get("covered_by_tc_ids"):
+            if workflow_stage != "pre_review" and not combination.get("covered_by_tc_ids"):
                 errors.append(
                     f"REQUIRED_COMBINATION_UNCOVERED: {combination.get('combination_id')} 未映射 TC"
                 )

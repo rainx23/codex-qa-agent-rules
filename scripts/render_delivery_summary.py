@@ -211,8 +211,10 @@ def _validation_results(
             results["XMind Workbook 完整树"] = "失败"
     results["Manifest"] = "通过" if not validate_manifest_data(manifest, manifest_path) else "失败"
     index = root / "testcases/index.md"
-    if manifest.get("validation_status") == "passed" and index.is_file():
-        from validate_task import validate_current_index_entry
+    formal_root = (root / "testcases").resolve()
+    is_formal_manifest = formal_root in manifest_path.resolve().parents
+    if manifest.get("validation_status") == "passed" and is_formal_manifest and index.is_file():
+        from qa_validation import validate_current_index_entry
         results["Index"] = (
             "通过"
             if not validate_current_index_entry(index, manifest_path, manifest)
@@ -304,7 +306,13 @@ def render_delivery_summary(
     manifest_relative = manifest_path.relative_to(artifact_workspace_root(manifest_path)).as_posix()
     label, purpose = FILE_TYPES["manifest"]
     lines.extend(_artifact_line(label, manifest_relative, purpose, "可用"))
-    index_relative = "testcases/index.md" if status == "passed" else None
+    workspace_root = artifact_workspace_root(manifest_path)
+    formal_root = (workspace_root / "testcases").resolve()
+    index_relative = (
+        "testcases/index.md"
+        if status == "passed" and formal_root in manifest_path.resolve().parents
+        else None
+    )
     label, purpose = FILE_TYPES["index"]
     lines.extend(_artifact_line(label, index_relative, purpose, "已登记" if index_relative else ("未登记" if status == "pending" else "不适用")))
 

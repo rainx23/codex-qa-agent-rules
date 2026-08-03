@@ -5,6 +5,9 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
+import time
 import unicodedata
 import zipfile
 from collections import Counter
@@ -14,16 +17,12 @@ from pathlib import Path
 from typing import Any
 
 from assertion_quality import expectation_quality_error
-
-VALID_DIMENSIONS = {
-    "功能测试", "数据测试", "异常测试", "权限测试",
-    "导出测试", "兼容性测试", "回归测试", "SQL验证",
-}
-FUZZY_ASSERTIONS = (
-    "正常", "正确", "合理", "符合预期", "功能可用", "页面无异常",
-    "查询成功", "展示正常", "运行正常", "交互正常", "数据正常",
-    "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确",
+from qa_contracts import (
+    DIMENSIONS, FUZZY_EXPECTATIONS, SHARED_ENTRY_SCOPE_MIN_ENTRIES, TC_PATTERN,
 )
+
+VALID_DIMENSIONS = set(DIMENSIONS)
+FUZZY_ASSERTIONS = FUZZY_EXPECTATIONS
 LABEL_PREFIXES = (
     "模块：", "模块:", "测试点：", "测试点:",
     "操作步骤：", "操作步骤:", "预期结果：", "预期结果:",
@@ -31,7 +30,7 @@ LABEL_PREFIXES = (
 UNKNOWN_MARKERS = ("待确认", "未知", "未明确", "口径为准", "尚未确认")
 FORBIDDEN_UNKNOWN_RESULTS = ("不展示", "展示为空", "默认过滤", "默认值", "必然", "一定")
 PLACEHOLDER_RE = re.compile(r"(?:xxx|某|假设)(?:表|字段|接口|页面|参数)", re.IGNORECASE)
-TC_RE = re.compile(r"^TC(?P<number>\d{3})$")
+TC_RE = re.compile(TC_PATTERN.replace("\\d{3}", "(?P<number>\\d{3})"))
 TC_LIKE_RE = re.compile(r"^TC", re.IGNORECASE)
 LIST_RE = re.compile(r"^(?P<indent> *)-\s+(?P<title>.*?)\s*$")
 ENTRY_MARKERS = ("页面", "弹窗", "页签", "下钻", "入口")
@@ -42,7 +41,6 @@ SHARED_ENTRY_SCOPE_TITLE = "适用入口（以下全部TC均需逐项执行）"
 SHARED_SCOPE_GROUP_RE = re.compile(
     r"^\[GROUP:(?P<group_id>[^;\]]+);TC:(?P<tc_ids>[^\]]*)\]\s*(?P<name>.+)$"
 )
-SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
 SHARED_ENTRY_ABBREVIATIONS = ("上述", "同上", "前述", "等入口", "其余入口", "其他入口", "同前")
 
 
@@ -1060,3 +1058,165 @@ def navigation_details_from_xmind(path: Path) -> dict[str, Any]:
         "shared_entry_scope": shared_entry_scope_details(outline),
         "tc_order": [node.title for node in outline.tc_nodes],
     }
+
+
+def validate_xmind_pair(xmind: Path, markdown: Path) -> Outline:
+    """Validate one Markdown/workbook pair in-process."""
+
+    outline = validate_markdown_file(markdown)
+    try:
+        validate_xmind_archive(
+            xmind,
+            expected_root=outline.root.title,
+            expected_tc_count=len(outline.tc_nodes),
+            expected_node_count=count_tree_nodes(outline.root),
+            expected_tree=markdown_tree(outline.root),
+        )
+    except ValidationError as exc:
+        raise ValidationError(f"MARKDOWN_XMIND_NAVIGATION_MISMATCH: {exc}") from exc
+    return outline
+
+
+def _validation_stage(records: list[dict[str, Any]], name: str, action: Any) -> list[str]:
+    started = time.perf_counter()
+    try:
+        errors = list(action())
+    except Exception as exc:
+        errors = [str(exc)]
+    records.append({
+        "stage": name,
+        "duration_ms": round((time.perf_counter() - started) * 1000),
+        "status": "failed" if errors else "passed",
+        "error_count": len(errors),
+        "error_summary": errors[:10],
+    })
+    return errors
+
+
+def _run_system_command(root: Path, command: list[str]) -> list[str]:
+    completed = subprocess.run(
+        command, cwd=root, check=False, capture_output=True, text=True,
+        encoding="utf-8", errors="replace",
+    )
+    if completed.returncode == 0:
+        return []
+    output = " | ".join(
+        line for line in (completed.stdout + "\n" + completed.stderr).splitlines()
+        if line.strip()
+    )
+    return [f"exit={completed.returncode}: {output[-2000:]}"]
+
+
+def _repository_root(path: Path) -> Path:
+    resolved = path.resolve()
+    for candidate in (resolved.parent, *resolved.parents):
+        if (candidate / "RULE_VERSION").is_file() and (candidate / "AGENTS.md").is_file():
+            return candidate
+    return resolved.parent
+
+
+def validate_current_index_entry(index: Path, manifest: Path, data: dict[str, Any]) -> list[str]:
+    """Validate only the supplied passed Manifest row in an append-only index."""
+
+    if data.get("validation_status") != "passed":
+        return []
+    from build_testcase_index import build_row
+    from validate_testcase_index import EXPECTED_HEADER, _cells, _normalize_path
+
+    if not index.is_file():
+        return [f"当前 Index 不存在：{index}"]
+    root = _repository_root(index)
+    try:
+        relative = manifest.resolve().relative_to(root).as_posix()
+    except ValueError:
+        return [f"当前 Manifest 必须位于 Index 仓库内：{manifest}"]
+    rows: list[list[str]] = []
+    for line in index.read_text(encoding="utf-8-sig").splitlines():
+        if not line.strip().startswith("|"):
+            continue
+        cells = _cells(line)
+        if len(cells) != len(EXPECTED_HEADER) or cells[0] in {EXPECTED_HEADER[0], "---"}:
+            continue
+        try:
+            candidate = _normalize_path(cells[9])
+        except ValueError:
+            continue
+        if candidate == relative:
+            rows.append(cells)
+    if len(rows) != 1:
+        return [f"当前 Manifest 必须在 Index 唯一登记，实际 {len(rows)} 行：{relative}"]
+    expected = _cells(build_row(data, Path(relative)))
+    return [
+        f"当前 Index 记录与 Manifest 不一致：{field}={actual!r}，expected={wanted!r}"
+        for field, actual, wanted in zip(EXPECTED_HEADER, rows[0], expected)
+        if actual != wanted
+    ]
+
+
+def run_task_validation(
+    manifest: Path | None,
+    index: Path | None,
+    tests: list[str],
+    audit_records: list[dict[str, Any]] | None = None,
+    xmind_outline: Outline | None = None,
+    *,
+    profile: str = "formal",
+    requirement: Path | None = None,
+    diff: Path | None = None,
+    risk: Path | None = None,
+    testcase: Path | None = None,
+    report: Path | None = None,
+    xmind_markdown: Path | None = None,
+    xmind: Path | None = None,
+) -> list[str]:
+    """Validate a current bundle fail-fast; Local never starts another Python."""
+
+    from qa_contracts import PROFILE_FORMAL, PROFILE_LOCAL
+    from validate_models import validate_files as validate_model_files
+    from validate_traceability import validate_files as validate_traceability_files
+
+    records = audit_records if audit_records is not None else []
+    if profile == PROFILE_LOCAL:
+        required = (requirement, risk, testcase, report, xmind_markdown, xmind)
+        if any(value is None for value in required):
+            return ["Local validate 缺少 Requirement/Risk/Testcase/Report/Markdown/XMind"]
+        stages = (
+            ("models", lambda: validate_model_files(requirement, diff, risk, testcase)),
+            ("traceability", lambda: validate_traceability_files(
+                report, xmind_markdown, risk_matrix_path=risk,
+                testcase_model_path=testcase,
+            )[0]),
+            ("xmind_markdown", lambda: (validate_markdown_file(xmind_markdown), [])[1]),
+            ("xmind", lambda: (validate_xmind_pair(xmind, xmind_markdown), [])[1]),
+        )
+        for name, action in stages:
+            errors = _validation_stage(records, name, action)
+            if errors:
+                return errors
+        return []
+
+    if profile != PROFILE_FORMAL or manifest is None or index is None:
+        return [f"未知或不完整的 profile：{profile}"]
+    from validate_manifest import validate_manifest_file
+    from validate_testcase_index import validate_index
+
+    root = _repository_root(manifest)
+    for name, action in (
+        ("manifest", lambda: validate_manifest_file(manifest, xmind_outline=xmind_outline)[1]),
+        ("index", lambda: validate_index(index)),
+    ):
+        errors = _validation_stage(records, name, action)
+        if errors:
+            return errors
+    for target in tests:
+        errors = _validation_stage(
+            records, f"unittest:{target}",
+            lambda target=target: _run_system_command(
+                root, [sys.executable, "-m", "unittest", target, "-v"]
+            ),
+        )
+        if errors:
+            return errors
+    return _validation_stage(
+        records, "git_diff_check", lambda: _run_system_command(root, ["git", "diff", "--check"])
+    )

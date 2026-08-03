@@ -38,7 +38,7 @@ class StrictAnalysisReportTests(unittest.TestCase):
         self.assertTrue(any("FACT-999" in error for error in errors), errors)
 
     def test_manifest_passes_known_model_ids_to_report_validator(self):
-        manifest_path = ROOT / "testcases/manifest.example.json"
+        manifest_path = ROOT / "tests/fixtures/artifacts/manifest-example.json"
         manifest = load_json(manifest_path)
         with patch("validate_manifest.validate_current_rule_dimension_assessment", return_value=[]), \
                 patch("validate_manifest.validate_analysis_report", return_value=[]) as report_validator:

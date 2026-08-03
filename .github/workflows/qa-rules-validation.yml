@@ -12,7 +12,7 @@ on:
       - "rules/**"
       - "scripts/**"
       - "tests/**"
-      - "testcases/manifest.example.json"
+      - "tests/fixtures/artifacts/manifest-example.json"
       - "testcases/index.md"
       - "testcases/**/*.json"
       - "testcases/**/*.md"
@@ -32,7 +32,7 @@ on:
       - "rules/**"
       - "scripts/**"
       - "tests/**"
-      - "testcases/manifest.example.json"
+      - "tests/fixtures/artifacts/manifest-example.json"
       - "testcases/index.md"
       - "testcases/**/*.json"
       - "testcases/**/*.md"
@@ -121,7 +121,7 @@ jobs:
           if python scripts/migrate_schema.py --input tests/fixtures/migration/v1/unrecognized.json --output "${migration_root}/invalid.json" --report "${migration_root}/reports/invalid.json" --strict; then exit 1; fi
       - name: Validate formal Manifests and index
         run: |
-          python scripts/validate_manifest.py testcases/manifest.example.json
+          python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
           python scripts/validate_formal_artifacts.py
           python scripts/repair_text_encoding.py testcases/index.md --check
       - name: Convert and verify XMind fixture in temp directory
@@ -130,7 +130,7 @@ jobs:
           output="${RUNNER_TEMP}/valid_case_workbook.xmind"
           python scripts/validate_xmind_md.py tests/fixtures/valid_case_xmind.md
           python scripts/md_to_xmind.py tests/fixtures/valid_case_xmind.md -o "$output"
-          python scripts/verify_xmind.py "$output" --markdown tests/fixtures/valid_case_xmind.md
+          python scripts/qa.py validate --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --report tests/fixtures/reports/combined_consistent.md --xmind-markdown tests/fixtures/valid_case_xmind.md --xmind "$output"
       - name: Ensure checks leave no generated changes
         run: git diff --exit-code
 

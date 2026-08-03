@@ -2,7 +2,7 @@
 
 本文件是发布入口；正式规则分别位于 rules/core、rules/profiles 和 skills。
 
-规则修改和版本发布统一运行 `python scripts/validate_release.py`；下列命令是该入口必须保留的展开清单。普通业务产物不得使用本清单代替 `python scripts/validate_task.py --manifest <current-manifest>` 的当前任务快速校验。
+规则修改和版本发布统一运行 `python scripts/validate_release.py`；下列命令是该入口必须保留的展开清单。普通业务产物使用 `python scripts/qa.py validate` 做当前任务快速校验。
 
 ## 必须执行
 
@@ -36,8 +36,8 @@
 
 5. Manifest 示例和索引编码：
 
-       python scripts/validate_manifest.py testcases/manifest.example.json
-       python scripts/render_delivery_summary.py --manifest testcases/clearance-permission-20260718-v2/manifest.json --check
+       python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
+       python scripts/render_delivery_summary.py --manifest tests/fixtures/artifacts/manifest-example.json --check
        python scripts/repair_text_encoding.py testcases/index.md --check
        python scripts/validate_formal_artifacts.py
 
@@ -54,7 +54,7 @@
        python scripts/validate_xmind_md.py tests/fixtures/multi_entry_valid_xmind.md
        python scripts/validate_xmind_md.py tests/fixtures/multi_entry_direct_valid_xmind.md
        python scripts/md_to_xmind.py tests/fixtures/valid_case_xmind.md -o 临时输出路径
-       python scripts/verify_xmind.py 临时输出路径 --markdown tests/fixtures/valid_case_xmind.md
+       python scripts/qa.py validate --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --report tests/fixtures/reports/combined_consistent.md --xmind-markdown tests/fixtures/valid_case_xmind.md --xmind 临时输出路径
 
 8. CI 工作流必须覆盖 Python 3.10 和 3.12，并以实际 YAML 解析器检查语法。
 

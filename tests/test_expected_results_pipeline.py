@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -14,6 +14,7 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import build_qa_artifacts
 from build_qa_artifacts import BuildFailure, build_artifacts
 from md_to_xmind import convert_outline
 from qa_artifact_builder import (
@@ -288,8 +289,9 @@ class StatelessFailureGuardTests(unittest.TestCase):
         return json.loads((REAL_STYLE / name).read_text(encoding="utf-8"))
 
     def invoke(self, directory: Path, testcase_path: Path, output_name: str = "output"):
-        return build_artifacts(
-            ROOT,
+        with patch.object(build_qa_artifacts, "run_task_validation", return_value=[]):
+            return build_artifacts(
+                ROOT,
             requirement_path=REAL_STYLE / "requirement-semantic.json",
             risk_path=REAL_STYLE / "risk-semantic.json",
             testcase_path=testcase_path,
@@ -299,8 +301,7 @@ class StatelessFailureGuardTests(unittest.TestCase):
             source_type="requirement",
             source_files=[REAL_STYLE / "source.md"],
             generated_at="2026-07-24 10:00:00",
-            formal_validator=Mock(return_value=[]),
-        )
+            )
 
     def blocked_testcase(self) -> dict:
         testcase = self.load("testcase-semantic.json")

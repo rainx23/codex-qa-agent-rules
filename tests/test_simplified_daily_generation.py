@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,9 +14,11 @@ SCRIPTS = ROOT / "scripts"
 if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
+import build_qa_artifacts
 from build_qa_artifacts import BuildFailure, build_artifacts
 from qa_artifact_builder import build_models, render_evidence_traceability
-from qa_workflow import render_chat_confirmation_questions
+from qa_validation import navigation_details_from_xmind
+from qa import render_chat_confirmation_questions
 
 
 FIXTURES = ROOT / "tests" / "fixtures" / "one_pass_real_style"
@@ -54,13 +57,15 @@ class ChatConfirmationTests(unittest.TestCase):
 
     def test_cli_does_not_require_task_run_or_resume(self):
         completed = subprocess.run(
-            [sys.executable, "scripts/build_qa_artifacts.py", "--help"],
-            cwd=ROOT, check=False, capture_output=True, text=True, encoding="utf-8",
+            [sys.executable, "scripts/qa.py", "--help"],
+            cwd=ROOT, check=False, capture_output=True,
         )
-        self.assertEqual(0, completed.returncode, completed.stderr)
+        stdout = completed.stdout.decode(errors="replace")
+        self.assertEqual(0, completed.returncode, completed.stderr.decode(errors="replace"))
         for marker in ("--task-id", "--run-id", "confirmation-only", "resume", "apply-confirmation"):
-            self.assertNotIn(marker, completed.stdout)
-        self.assertIn("普通用户无需提供", completed.stdout)
+            self.assertNotIn(marker, stdout)
+        for command in ("confirm", "preflight", "build", "validate", "archive"):
+            self.assertIn(command, stdout)
 
 
 class UserConfirmationEvidenceTests(unittest.TestCase):
@@ -74,17 +79,17 @@ class UserConfirmationEvidenceTests(unittest.TestCase):
                 "normalized_conclusion": "主列表与详情弹窗为两个真实入口",
             }, ensure_ascii=False)
             completed = subprocess.run(
-                [sys.executable, "scripts/record_user_confirmation.py", "--output", str(output), "--record-json", record, "--captured-at", "2026-08-03T10:00:00+08:00"],
-                cwd=ROOT, check=False, capture_output=True, text=True, encoding="utf-8",
+                [sys.executable, "scripts/qa.py", "confirm", "--output", str(output), "--record-json", record, "--captured-at", "2026-08-03T10:00:00+08:00"],
+                cwd=ROOT, check=False, capture_output=True,
             )
-            self.assertEqual(0, completed.returncode, completed.stderr)
+            self.assertEqual(0, completed.returncode, completed.stderr.decode(errors="replace"))
             text = output.read_text(encoding="utf-8")
             for marker in ("CONF-001", "核心入口是什么？", "主列表和详情弹窗都要覆盖", "主列表与详情弹窗为两个真实入口", "2026-08-03T10:00:00+08:00", "source_type: user_confirmation"):
                 self.assertIn(marker, text)
             self.assertFalse((Path(temporary) / "qa-tasks").exists())
             second = subprocess.run(
-                [sys.executable, "scripts/record_user_confirmation.py", "--output", str(output), "--record-json", record],
-                cwd=ROOT, check=False, capture_output=True, text=True, encoding="utf-8",
+                [sys.executable, "scripts/qa.py", "confirm", "--output", str(output), "--record-json", record],
+                cwd=ROOT, check=False, capture_output=True,
             )
             self.assertNotEqual(0, second.returncode)
 
@@ -147,6 +152,60 @@ class SimplifiedBuilderTests(unittest.TestCase):
         values.update(overrides)
         return build_artifacts(**values)
 
+    def test_profiles_share_core_outputs_and_formal_only_adds_archive_files(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            root = Path(temporary)
+            outputs = {}
+            expected = {
+                "local": {
+                    "requirement-analysis-report.md", "testcase.xmind.md",
+                    "testcase.xmind", "evidence-traceability.md", "generation-report.md",
+                },
+                "formal": {
+                    "requirement-analysis-report.md", "testcase.xmind.md",
+                    "testcase.xmind", "evidence-traceability.md", "generation-report.md",
+                    "requirement-analysis.json", "risk-coverage-matrix.json",
+                    "testcase-model.json", "manifest.json", "delivery-summary.md",
+                    "pipeline-audit.json", "evidence",
+                },
+            }
+            for profile in ("local", "formal"):
+                with self.subTest(profile=profile):
+                    directory = root / profile
+                    directory.mkdir()
+                    index = directory / "index.md"
+                    index.write_text(
+                        "# index\n\n| 生成时间 | 来源类型 | 分析范围 | 规则版本 | 版本关系 | 校验状态 | 报告 | XMind Markdown | Workbook | Manifest | 备注 |\n"
+                        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",
+                        encoding="utf-8",
+                    )
+                    if profile == "formal":
+                        with patch.object(build_qa_artifacts, "run_task_validation", return_value=[]):
+                            self._build(
+                                directory, profile=profile, index_path=index,
+                                build_audit_path=None,
+                            )
+                        self.assertIn("output/manifest.json", index.read_text(encoding="utf-8"))
+                    else:
+                        self._build(
+                            directory, profile=profile, index_path=index,
+                            build_audit_path=None,
+                        )
+                    outputs[profile] = directory / "output"
+                    self.assertEqual(expected[profile], {path.name for path in outputs[profile].iterdir()})
+                    self.assertEqual(1, len(list(outputs[profile].glob("*.xmind"))))
+                    self.assertFalse(any(outputs[profile].rglob("*.py")))
+                    self.assertFalse(any(path.name.endswith("_workbook.xmind") for path in outputs[profile].rglob("*.xmind")))
+            for name in ("requirement-analysis-report.md", "testcase.xmind.md"):
+                self.assertEqual(
+                    (outputs["local"] / name).read_bytes(),
+                    (outputs["formal"] / name).read_bytes(),
+                )
+            self.assertEqual(
+                navigation_details_from_xmind(outputs["local"] / "testcase.xmind"),
+                navigation_details_from_xmind(outputs["formal"] / "testcase.xmind"),
+            )
+
     def test_local_delivers_five_files_and_runs_each_stage_once(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             directory = Path(temporary)
@@ -166,12 +225,13 @@ class SimplifiedBuilderTests(unittest.TestCase):
                 "requirement_model_read_count", "requirement_model_write_count",
                 "risk_matrix_read_count", "risk_matrix_write_count",
                 "testcase_model_read_count", "testcase_model_write_count",
-                "deterministic_normalization_count", "preflight_count",
+                "preflight_count",
                 "analysis_report_write_count", "markdown_write_count",
                 "xmind_generation_count", "validate_task_count",
                 "evidence_traceability_write_count", "generation_report_write_count",
             ):
                 self.assertEqual(1, counts[field], field)
+            self.assertGreater(counts["deterministic_normalization_count"], 0)
             self.assertEqual(0, counts["automatic_retry_count"])
             traceability = (output / "evidence-traceability.md").read_text(encoding="utf-8")
             self.assertIn("Fact ID", traceability)
@@ -198,14 +258,19 @@ class SimplifiedBuilderTests(unittest.TestCase):
             directory = Path(temporary)
             prohibited = ROOT / ".qa-work" / "simplified-gate-test" / "fix_requirement.py"
 
-            def inject(stage: str) -> None:
-                if stage == "preflight":
-                    prohibited.parent.mkdir(parents=True, exist_ok=True)
-                    prohibited.write_text("raise SystemExit(1)\n", encoding="utf-8")
+            original = build_qa_artifacts.preflight_models_and_rendering
+
+            def create_prohibited(*args, **kwargs):
+                prohibited.parent.mkdir(parents=True, exist_ok=True)
+                prohibited.write_text("raise SystemExit(1)\n", encoding="utf-8")
+                return original(*args, **kwargs)
 
             try:
-                with self.assertRaisesRegex(BuildFailure, "TEMPORARY_SCRIPT_CREATED"):
-                    self._build(directory, failure_injector=inject, build_audit_path=None)
+                with patch.object(
+                    build_qa_artifacts, "preflight_models_and_rendering",
+                    side_effect=create_prohibited,
+                ), self.assertRaisesRegex(BuildFailure, "TEMPORARY_SCRIPT_CREATED"):
+                    self._build(directory, build_audit_path=None)
                 self.assertFalse(prohibited.exists())
                 self.assertFalse((directory / "output").exists())
             finally:
@@ -218,11 +283,11 @@ class SimplifiedBuilderTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             directory = Path(temporary)
 
-            def fail_validation(*args, **kwargs):
-                return ["forced validator error"]
-
-            with self.assertRaises(BuildFailure):
-                self._build(directory, formal_validator=fail_validation, build_audit_path=None)
+            with patch.object(
+                build_qa_artifacts, "run_task_validation",
+                return_value=["forced validator error"],
+            ), self.assertRaises(BuildFailure):
+                self._build(directory, build_audit_path=None)
             self.assertFalse((directory / "output").exists())
             self.assertFalse(any(directory.rglob("generation-report.md")))
             self.assertFalse(any(directory.rglob("*diagnostics-0002*")))

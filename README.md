@@ -466,7 +466,7 @@ python scripts/validate_rule_version.py
 python scripts/validate_repository_mode.py
 python scripts/validate_ci_workflow.py
 python -m unittest discover -s tests -v
-python scripts/validate_manifest.py testcases/manifest.example.json
+python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
 python scripts/repair_text_encoding.py testcases/index.md --check
 ```
 
@@ -854,7 +854,7 @@ codex-qa-agent-rules/
 
 日常业务产物使用：
 
-`python scripts/validate_task.py --manifest <current-manifest>`
+`python scripts/qa.py validate --profile formal --manifest <current-manifest> --index testcases/index.md ...`
 
 修改规则、Skill、Schema、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
 

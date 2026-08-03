@@ -37,7 +37,7 @@ CodeBuddy 原生 Skill 入口位于：
 
 只有用户明确要求归档、登记历史产物或更新 Index 时，才使用：
 
-`python scripts/validate_task.py --manifest <current-manifest>`
+`python scripts/qa.py validate --profile formal --manifest <current-manifest> --index testcases/index.md`
 
 修改规则、Skill、Schema、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
 

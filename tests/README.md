@@ -29,8 +29,7 @@
 | `test_entry_coverage_and_bundle.py` | Risk/TC/shared scope/XMind 入口集合、Evidence 自包含 Bundle、复制复验和 Patch 审计 | 是 |
 | `test_expected_results_pipeline.py` | Model/Outline/Markdown/Workbook 有序预期一致性、格式规范化、详细差异诊断和 blocked 重试保护 | 是 |
 | `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
-| `test_confirmation_workflow.py` | 一次授权、confirmation_only、集中确认、部分/批量回复、自动续跑和快慢校验分层 | 是 |
-| `test_simplified_daily_generation.py` | 聊天确认零文件、无状态用户确认 Evidence、五项 Local 交付、一次构建及无重试门禁 | 是 |
+| `test_simplified_daily_generation.py` | 参数化覆盖 Local/Formal、聊天确认零文件、无状态用户确认 Evidence、核心产物等价、归档追加、一次构建及无重试门禁 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
 | `test_openspec_removal.py` | OpenSpec 来源硬删除、保留来源、当前路由/Skill、生成 Schema 与历史 JSON 无依赖 | 是 |
 | `test_codebuddy_adapter.py` | CodeBuddy 总入口、包装 Skill 清单、名称、描述和正式 Skill 引用一致性 | 是 |
@@ -54,8 +53,8 @@
 - Testcase Value Assessment 测试必须保持整数算法、跨 Python 3.10/3.12 结果、换行归一化 Hash、跨平台路径拒绝、保护规则和 CLI 非阻塞语义稳定。
 - Testcase Value Assessment 仍只验证仓库提供的合法 Fixture，不要求所有测试产物包含该评分模型；但当前 `RULE_VERSION` 的 passed requirement/combined 正式用例产物必须完整包含八类 `test_dimension_assessment`。warning 和 suggestion 仍然非阻塞。
 - 产物治理兼容测试覆盖文本换行/BOM Hash、二进制 Hash、完整 Manifest/index 一致性及 Workbook 完整树复验。
-- 回归测试覆盖 blocking Confirmation 解决后的 Fact/计数迁移、原始任务自动续跑契约、正式产物完整性，以及 XMind 无损语义精简、符号、截断和逻辑优先级行为。
-- 默认聊天确认回归固定覆盖确认前零文件、全部阻断问题集中返回、回答后生成 `user-confirmation.md`、无 task/run/qa-tasks/resume 依赖，以及旧状态模型只保留兼容测试、不进入日常路由。
+- 回归测试覆盖 blocking Confirmation 解决后的 Fact/计数迁移、显式重新构建、正式产物完整性，以及 XMind 无损语义精简、符号、截断和逻辑优先级行为。
+- 默认聊天确认回归固定覆盖确认前零文件、全部阻断问题集中返回、回答后生成 `user-confirmation.md`，且无 task/run/qa-tasks/resume 依赖。
 - pre_review 与 extract_candidate 回归只覆盖新增模式边界，不复制现有 Evidence、Fact、Confirmation、正式产物或知识持久化测试。
 - 回归测试覆盖 `validation_status=passed + sql_status=blocked`、证据精度与索引全量覆盖；这些规则均使用通用 Fixture，不绑定特定业务样例。
 - 对话摘要回归使用正式 passed 产物与临时 pending/failed Fixture，验证固定章节、文件用途、无 Confirmation 时的“无”、计数单一来源、跨平台路径和无 ANSI 输出。
