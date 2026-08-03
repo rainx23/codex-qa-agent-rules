@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import md_to_xmind
 import validate_delivery_summary
 import validate_models
-import validate_task
+import qa_validation
 
 
 class OnePassPipelineTests(unittest.TestCase):
@@ -74,27 +74,30 @@ class OnePassPipelineTests(unittest.TestCase):
             errors = validate_delivery_summary.validate_summary(summary, manifest)
         self.assertEqual([], errors)
 
-    def test_validate_task_records_actual_stages_and_captures_subprocess_output(self):
-        completed = SimpleNamespace(returncode=0, stdout="PASS\n", stderr="")
+    def test_local_validation_runs_all_stages_in_process(self):
         records: list[dict] = []
-        with patch.object(validate_task, "validate_manifest_file", return_value=({"validation_status": "pending"}, [])), patch.object(
-            validate_task.subprocess, "run", return_value=completed
-        ) as runner:
-            errors = validate_task.run_task_validation(
-                Path("manifest.json"), Path("index.md"), ["tests.test_example"], records
+        with patch("validate_models.validate_files", return_value=[]), patch.object(
+            qa_validation, "validate_traceability_files", return_value=([], [])
+        ), patch.object(qa_validation, "validate_markdown_file"), patch.object(
+            qa_validation, "validate_xmind_pair"
+        ):
+            errors = qa_validation.run_task_validation(
+                None, None, records, profile="local",
+                requirement=Path("requirement.json"), risk=Path("risk.json"),
+                testcase=Path("testcase.json"), report=Path("report.md"),
+                xmind_markdown=Path("case.xmind.md"), xmind=Path("case.xmind"),
             )
         self.assertEqual([], errors)
         self.assertEqual(
-            ["validate_manifest_bundle", "validate_current_index_entry", "unittest:tests.test_example", "git_diff_check"],
+            ["models", "traceability", "xmind_markdown", "xmind"],
             [record["stage"] for record in records],
         )
         self.assertTrue(all(record["status"] == "passed" for record in records))
-        self.assertTrue(all(call.kwargs.get("capture_output") is True for call in runner.call_args_list))
 
     def test_daily_skill_excludes_release_only_full_scans(self):
         text = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
         self.assertIn("普通测试用例生成只校验本次", text)
-        self.assertIn("validate_schemas.py` 只用于规则发布和 CI", text)
+        self.assertIn("qa_repo.py schema-check` 只用于规则发布和 CI", text)
         self.assertIn("普通测试用例任务不得生成 Manifest", text)
         self.assertIn("不得更新或校验 `testcases/index.md`", text)
         self.assertIn("不得读取历史 testcase", text)

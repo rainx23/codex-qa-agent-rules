@@ -82,8 +82,6 @@ def prepare_pre_review(
     model["workflow_stage"] = "pre_review"
     model["pre_review_issues"] = copy.deepcopy(issues)
     model["pre_review_conclusion"] = conclusion
-    model.pop("original_task_scope", None)
-    model.pop("confirmation_checkpoint", None)
     matrix = model.get("condition_matrix")
     if isinstance(matrix, dict):
         for combination in matrix.get("required_combinations", []):

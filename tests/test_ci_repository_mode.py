@@ -9,8 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_ci_workflow import validate_workflow
-from validate_repository_mode import validate_mode
+from qa_repo import validate_mode, validate_workflow
 
 
 class CiAndRepositoryModeTests(unittest.TestCase):

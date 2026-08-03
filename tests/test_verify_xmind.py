@@ -11,10 +11,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from md_to_xmind import convert_file
-from verify_xmind import main as verify_main
+from qa_validation import validate_xmind_pair
 
 MARKDOWN = ROOT / "tests/fixtures/valid_case_xmind.md"
-CURRENT_MARKDOWN = ROOT / "testcases/clearance-permission-20260718/clearance-permission.xmind.md"
+CURRENT_ARCHIVE = ROOT / "tests/fixtures/formal_archive/clearance-permission-20260718"
+CURRENT_MARKDOWN = CURRENT_ARCHIVE / "clearance-permission.xmind.md"
 
 
 class VerifyXMindTests(unittest.TestCase):
@@ -40,14 +41,15 @@ class VerifyXMindTests(unittest.TestCase):
                 archive.writestr(name, payload)
 
     def verify(self, markdown: Path = MARKDOWN) -> int:
-        return verify_main([str(self.workbook), "--markdown", str(markdown)])
+        try:
+            validate_xmind_pair(self.workbook, markdown)
+        except (OSError, ValueError, zipfile.BadZipFile):
+            return 1
+        return 0
 
     def test_identical_and_current_real_workbooks_pass(self):
         self.assertEqual(0, self.verify())
-        self.assertEqual(0, verify_main([
-            str(ROOT / "testcases/clearance-permission-20260718/clearance-permission.xmind"),
-            "--markdown", str(ROOT / "testcases/clearance-permission-20260718/clearance-permission.xmind.md"),
-        ]))
+        validate_xmind_pair(CURRENT_ARCHIVE / "clearance-permission.xmind", CURRENT_MARKDOWN)
 
     def test_same_node_count_but_step_or_expected_title_change_fails(self):
         for original in ("输入已确认的客户编号并查询", "返回集合仅包含该客户编号对应记录"):

@@ -44,7 +44,7 @@ class CodeBuddyAdapterValidationTests(unittest.TestCase):
                     "",
                     "原生包装入口位于 .codebuddy/skills/。",
                     "",
-                    "发布前运行 scripts/validate_release.py。",
+                    "发布前运行 scripts/qa_repo.py release。",
                     "",
                 ]
             ),

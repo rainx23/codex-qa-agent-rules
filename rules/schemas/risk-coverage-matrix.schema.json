@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$comment": "Generated from scripts/qa_contracts.py; do not edit manually.",
-  "x-rule-version": "2.17.0",
+  "x-rule-version": "3.0.0",
   "title": "Risk Coverage Matrix",
   "type": "object",
   "additionalProperties": false,
@@ -238,6 +238,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -377,6 +390,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -537,6 +563,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -694,6 +733,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -827,6 +879,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",
@@ -969,6 +1034,19 @@
                 "evidence_status"
               ],
               "properties": {
+                "source_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "confirmation_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "question_hash": {
+                  "type": "string",
+                  "minLength": 1,
+                  "pattern": "^sha256:[0-9a-fA-F]{64}$"
+                },
                 "source_type": {
                   "enum": [
                     "user_confirmation",

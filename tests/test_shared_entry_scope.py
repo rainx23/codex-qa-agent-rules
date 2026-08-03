@@ -40,13 +40,16 @@ class SharedEntryScopeTests(unittest.TestCase):
         data = json.loads((ROOT / "tests/fixtures/models/testcase-model.json").read_text(encoding="utf-8"))
         data["cases"] = [data["cases"][0]]
         data["cases"][0]["shared_entry_scope_id"] = "SCOPE-001"
+        data["cases"][0]["shared_scope_group_id"] = "SCOPE-001-G001"
         data["shared_entry_scope"] = {
             "scope_id": "SCOPE-001",
             "scope_title": "适用入口（以下全部TC均需逐项执行）",
             "applies_to_tc_ids": ["TC001"],
             "groups": [
                 {
+                    "group_id": "SCOPE-001-G001",
                     "group_name": "模拟交易",
+                    "applies_to_tc_ids": ["TC001"],
                     "subgroups": [
                         {
                             "subgroup_name": "汇总卡片",
@@ -59,7 +62,9 @@ class SharedEntryScopeTests(unittest.TestCase):
                     ],
                 },
                 {
+                    "group_id": "SCOPE-001-G002",
                     "group_name": "正式交易",
+                    "applies_to_tc_ids": [],
                     "subgroups": [
                         {
                             "subgroup_name": "汇总卡片",
@@ -81,6 +86,14 @@ class SharedEntryScopeTests(unittest.TestCase):
         scope = shared_entry_scope_details(outline)
         self.assertEqual("适用入口（以下全部TC均需逐项执行）", scope["scope_title"])
         self.assertEqual(6, sum(len(subgroup["entries"]) for group in scope["groups"] for subgroup in group["subgroups"]))
+
+    def test_historical_scope_without_group_binding_remains_compatible(self):
+        data = self.model()
+        data["cases"][0].pop("shared_scope_group_id")
+        for group in data["shared_entry_scope"]["groups"]:
+            group.pop("group_id")
+            group.pop("applies_to_tc_ids")
+        self.assertEqual([], validate_testcase_model(data))
 
     def test_five_entries_must_use_independent_entry_branches(self):
         data = self.model()

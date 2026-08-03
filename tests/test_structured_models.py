@@ -62,11 +62,27 @@ class StructuredModelTests(unittest.TestCase):
 
     def test_resolved_confirmation_requires_updated_fact_and_complete_evidence(self):
         data = self.pending_requirement()
-        data["facts"][-1].update(category="confirmed", handling=None)
+        resolution_evidence = self.resolution_evidence()
+        for item in resolution_evidence:
+            item["source_type"] = "user_confirmation"
+            item["storage_type"] = "snapshot"
+            item["snapshot_path"] = item.pop("source_path")
+            item["source_path"] = None
+            item["source_record_id"] = "snapshot:structured-model-confirmation"
+        data["facts"][-1].update(
+            category="confirmed",
+            handling=None,
+            source_type="user_confirmation",
+            evidence_references=copy.deepcopy(resolution_evidence),
+            source_reference=(
+                f"{resolution_evidence[0]['snapshot_path']}:"
+                f"{resolution_evidence[0]['line_start']}-{resolution_evidence[0]['line_end']}"
+            ),
+        )
         data["confirmation_points"][0].update(
             status="resolved",
             resolution="产品确认分母为期初资产",
-            resolution_evidence_references=self.resolution_evidence(),
+            resolution_evidence_references=resolution_evidence,
             resolved_at="2026-07-17 12:00:00",
         )
         self.assertEqual([], validate_requirement_model(data))
@@ -81,7 +97,15 @@ class StructuredModelTests(unittest.TestCase):
         point["skip_reason"] = "用户决定本轮不确认"
         self.assertTrue(any("decision_evidence" in error for error in validate_requirement_model(data)))
         point["decision_evidence"] = self.resolution_evidence()
-        self.assertEqual([], validate_requirement_model(data))
+        for item in point["decision_evidence"]:
+            item["source_type"] = "user_confirmation"
+            item["storage_type"] = "snapshot"
+            item["snapshot_path"] = item.pop("source_path")
+            item["source_path"] = None
+            item["source_record_id"] = "snapshot:structured-model-skip"
+        self.assertTrue(
+            any("CONFIRMATION_STATE_CONFLICT" in error for error in validate_requirement_model(data))
+        )
         summary = summarize_confirmations(data)
         self.assertEqual(1, summary["skipped_core_count"])
         self.assertEqual(1, summary["blocking_pending_count"])
@@ -288,7 +312,7 @@ class StructuredModelTests(unittest.TestCase):
         self.assertEqual(load_json(GOLDEN / "testcase_model_expected.json"), actual_testcase)
 
     def test_manifest_golden_is_not_empty(self):
-        example = load_json(ROOT / "testcases/manifest.example.json")
+        example = load_json(ROOT / "tests/fixtures/artifacts/manifest-example.json")
         actual = {
             "rule_version": example["rule_version"], "validation_status": example["validation_status"],
             "counts": {key: example[key] for key in ("case_count", "p0_risk_count", "p0_case_count", "pending_count")},

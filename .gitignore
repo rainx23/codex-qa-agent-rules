@@ -24,3 +24,7 @@ dist/
 # Local test output
 /full-test.log
 /validate_release.log
+
+.qa-work/
+qa-output/
+.qa-validation/

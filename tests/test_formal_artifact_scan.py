@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_formal_artifacts import discover_passed_manifests
+from qa_repo import discover_passed_manifests
 
 
 class FormalArtifactScanTests(unittest.TestCase):
@@ -37,10 +37,10 @@ class FormalArtifactScanTests(unittest.TestCase):
             self.assertEqual([], manifests)
             self.assertTrue(any("Manifest 无法读取" in item for item in errors))
 
-    def test_repository_current_passed_manifest_is_discovered(self):
+    def test_repository_is_empty_before_first_formal_archive(self):
         manifests, errors = discover_passed_manifests(ROOT / "testcases")
         self.assertEqual([], errors)
-        self.assertTrue(any(path.name == "manifest.json" for path in manifests))
+        self.assertEqual([], manifests)
 
 
 if __name__ == "__main__":

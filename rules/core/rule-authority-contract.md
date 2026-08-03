@@ -2,7 +2,7 @@
 
 `rules/core/canonical-rules.json` is the structured authority for shared
 enumerations and fixed protocols. `scripts/qa_contracts.py` remains the
-executable authority; `scripts/validate_rule_consistency.py` fails when the two
+executable authority; `scripts/qa_repo.py docs-check` fails when the two
 drift. The complete Zentao evidence order and conflict semantics have one
 textual authority: `rules/profiles/zentao.md`.
 

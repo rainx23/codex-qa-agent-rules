@@ -30,7 +30,7 @@ Manifest 至少记录：
 
 ### Manifest 状态职责
 
-`confirmation_only` 是 Manifest 之前的独立工作流阶段：只保存 Requirement Analysis Checkpoint 和 Evidence，不创建正式或 pending Manifest，不写 Index，也不生成草稿报告、Risk Matrix、Testcase Model、XMind Markdown 或 Workbook。以下 `pending` 契约仅用于历史兼容或显式旧流程，不强制迁移。
+存在 blocking Confirmation 时不创建任何文件。以下 `pending` 契约仅用于显式预审或外部历史包校验，不是日常生成状态机。
 
 - `pending` 表示业务确认尚未完成，不表示模型可以无效。必须填写 `pending_reason`，正式 `report_path`、`risk_matrix_path`、`testcase_model_path`、`xmind_md_path`、`xmind_path` 必须为 null；Requirement 分析必须通过 `draft_report_path`、`draft_risk_matrix_path`、`draft_testcase_model_path` 和至少一个 Requirement `analysis_model_paths` 完整复验草稿。`draft_xmind_md_path` 可为 null，但 `pending_reason` 必须说明未生成原因。
 - `passed` 表示正式产物完成。必须使用正式路径并完整复验报告、模型、Markdown 和 Workbook；`blocking_pending_count`、`skipped_core_count`、`unresolved_core_fact_count` 必须均为 0，且不得存在核心 missing/conflicting Fact。
@@ -62,7 +62,7 @@ Manifest 至少记录：
 4. 记录新增、补充、替代或废弃关系。
 5. 是否执行 Git add、commit 和 push 由用户自行决定，自动流程不得默认提交。
 
-CI 和发布前校验统一调用 `scripts/validate_formal_artifacts.py` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
+CI 和发布前校验统一调用 `scripts/qa_repo.py formal-scan` 扫描 `testcases/**/manifest.json`，跳过 `testcases/drafts/`，并对每个 `validation_status=passed` 的 Manifest 复用完整 Manifest、Requirement/Risk/Testcase Model、XMind Markdown、Workbook 树和索引校验。不得为每个业务目录追加硬编码校验命令。
 
 默认用例链中的模型、Markdown 或 Workbook 任一步失败，都不得宣称测试用例完成。归档链未执行时只标记“本轮未归档”，不得把缺少 Manifest 或 Index 视为测试用例质量失败。失败时保留可用的 Markdown 和报告，不伪造 Workbook 路径。
 

@@ -6,29 +6,65 @@
 
 ## [Unreleased]
 
-### Added
-
-- 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
-- 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
-- 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
-- 新增三类当前语义源模型模板、安全规范化器、真实 Evidence 绑定、UTF-8 分组诊断、追加式阻断审计和真实风格脱敏回归 Fixture。
-- 新增低冗余正式生成运行契约、Risk/TC/shared scope/XMind 入口集合预检、Bundle Evidence 快照和可移植性回归。
+## [3.0.0] - 2026-08-03
 
 ### Changed
 
+- 将日常 QA 正式入口收敛为 `scripts/qa.py`，仓库维护入口收敛为 `scripts/qa_repo.py`，移除旧 CLI 包装器并迁移全部调用方。
+- 将单次构建编排迁移到 `qa_pipeline.py`，支持默认 Local、仓库外 Local、仓库内 Formal、原子回滚和精简阶段 Audit。
+- 将入口布局、步骤/预期一一对应与模糊断言提升到 Testcase Model Contract 阶段，并统一结构化 Issue。
+
+### Removed
+
+- 删除 16 个重复、仅转发或已合并的 Python 脚本，不保留兼容包装入口。
+
+### Removed
+
+- 清空 `testcases/` 下历史业务产物；仍用于自动化回归的示例迁移到 `tests/fixtures/`。
+- 删除旧确认状态机、独立确认/预检/XMind/任务校验包装脚本，以及三份重复流水线测试中的两份。
+
+### Changed
+
+- 日常入口统一为 `scripts/qa.py` 的 `confirm`、`preflight`、`build`、`validate`、`archive` 子命令。
+- Local 校验改为进程内公共函数调用；Builder 审计改为 load、normalize、render、preflight、xmind、validate、publish、archive 阶段事件并自动汇总计数。
+- Shared Entry Scope 构建逻辑从 Normalizer 移入 Artifact Builder，公共 QA 常量统一由 `qa_contracts.py` 提供。
+
+### Added
+
+- 新增无状态聊天确认保存入口、默认 Local 五项用户交付、Evidence Traceability 与 Generation Report，以及多入口歧义和业务目录临时 Python 增量门禁。
+- 新增 Local/Formal Profile 路由、Local 无 Manifest 的 `validate_task`、coverage-plan 数组根节点 CLI 回归以及输出白名单/重复 XMind/临时脚本门禁。
+- 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
+- 新增正式 `qa_pipeline.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
+- 新增确定性字段、条件覆盖、单一来源渲染、预检失败停止和单次正式校验回归测试。
+- 新增三类当前语义源模型模板、安全规范化器、真实 Evidence 绑定、UTF-8 分组诊断、追加式阻断审计和真实风格脱敏回归 Fixture。
+- 新增低冗余正式生成运行契约、Risk/TC/shared scope/XMind 入口集合预检、Bundle Evidence 快照和可移植性回归。
+- 新增多输入 Source Registry、全容器 Evidence 规范化、Confirmation 问题绑定、Shared Scope 分组绑定及 XMind 导航反向恢复回归。
+- 新增真实失败现场只读 Fixture、Local/Formal 复杂度 E2E、十阶段失败注入和真实事件 one-pass Audit 计数。
+
+### Changed
+
+- 日常流程不再创建或依赖 task_id、run_id、qa-tasks、Checkpoint、confirmation-only 或 resume 状态；阻断项只在聊天中集中确认，用户回答保存为 `user-confirmation.md` 后执行一次正式构建。
+- 普通 Skill 只加载一份精简运行契约，默认不读取全部 core、Schema、历史 testcases、其他 smoke-inputs、无关知识或历史产物。
+- 正式入口默认使用 Local；“正式 XMind”不再隐式触发归档，只有明确归档词或 `--profile formal` 才追加 Manifest、Index、Evidence Bundle、Delivery Summary 和完整 Audit。
+- 构建中间文件统一进入内部 `.qa-work/qa-build-*` 并默认清理；Formal Summary 改为在真实 Validator 全部通过后生成。
 - 首次源模型现在严格分离稳定业务入口、`environment_refs` 环境和正式条件字段；环境/场景后缀不再被接受为入口。
 - 六入口以上的无歧义公共集合统一使用既有 `shared_entry_scope`，包括只服务一个 TC 的范围，并保持 Markdown、XMind 和入口覆盖共同识别。
-- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次 blocked 后默认停止，显式受控重试要求源模型 Hash 发生变化。
+- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次失败后停止，不提供自动或受控重试状态。
 - 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
 - Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。
 - Requirement、Testcase 与 Artifact Skills 统一读取同一份源模型模板；无歧义旧字段由共享入口迁移，不可猜测 Risk 业务语义在正式写入前阻断。
+- TC 编号改为按最终 Ordered Outline 深度优先顺序分配；Markdown 与 XMind 只消费该顺序，Shared Scope Group 与适用 TC 建立双向绑定。
+- Local 与 Formal 均执行一次 profile-aware `validate_task`；隔离 Index 使用自身根目录解析 Manifest，不再依赖修改仓库正式 Index 后恢复。
 - 正式 audit 区分确定性规范化、源模型 Patch 和正式产物 Patch；CodeBuddy 日常生成不再重复加载 README、发布说明和完整生成 Schema。
 
 ### Fixed
 
+- 修复 coverage-plan 被对象专用 JSON 读取器拒绝、Validator 错误后继续、成功 Summary 状态硬编码、Local 写入归档产物及重复/临时产物缺少门禁的问题。
 - 修复确定性字段、条件覆盖定位、Risk Evidence、计数和表现层数据在生成后才暴露并依赖临时脚本修补的问题。
 - 修复 Evidence 占位 Hash/时间/行摘录、空入口分支、共享范围标题、模糊预期以及预检失败缺少可审计诊断的问题。
 - 修复 Risk 文本声称覆盖全部入口但 TC/XMind 实际缺失仍可通过，以及 passed Bundle 依赖外部 smoke-inputs 的问题。
+- 修复未登记 Evidence、无真实用户来源的 Confirmation 决策、blocking 状态绕过、已关闭问题重开和维度渲染导致的 TC 顺序重排。
+- 修复失败现场临时脚本、重复 XMind、错误 Manifest 目标、硬编码成功 Summary 及失败后缺少阶段级 Audit 的回归覆盖。
 
 ## [2.17.0] - 2026-07-23
 
@@ -77,7 +113,7 @@
 ### Added
 
 - 新增“一次授权、两阶段执行、集中确认、确认后自动续跑”的 `confirmation_only` Requirement Checkpoint、批量 Confirmation 回复状态迁移和确定性聊天渲染器。
-- 新增 `validate_task.py` 当前业务产物快速校验与 `validate_release.py` 规则发布全量校验入口。
+- 新增 `validate_task.py` 当前业务产物快速校验与 `qa_repo.py release` 规则发布全量校验入口。
 
 ### Changed
 

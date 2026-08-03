@@ -271,12 +271,12 @@ class AntiHallucinationContractTests(unittest.TestCase):
         self.assertTrue(any("模糊" in item for item in errors))
 
     def test_blocking_manifest_cannot_pass(self):
-        data = load_json(ROOT / "testcases/manifest.example.json")
+        data = load_json(ROOT / "tests/fixtures/artifacts/manifest-example.json")
         data.update({"validation_status": "passed", "blocking_pending_count": 1, "pending_count": 1, "pending_reason": "核心公式未确认"})
-        errors = validate_manifest_data(data, ROOT / "testcases/manifest.example.json")
+        errors = validate_manifest_data(data, ROOT / "tests/fixtures/artifacts/manifest-example.json")
         self.assertTrue(any("必须为 pending" in item for item in errors))
         data["validation_status"] = "pending"
-        self.assertFalse(any("必须为 pending" in item for item in validate_manifest_data(data, ROOT / "testcases/manifest.example.json")))
+        self.assertFalse(any("必须为 pending" in item for item in validate_manifest_data(data, ROOT / "tests/fixtures/artifacts/manifest-example.json")))
 
     def test_api_health_check_does_not_claim_business_correctness(self):
         data = self.model("api-automation-valid.json")

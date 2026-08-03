@@ -36,7 +36,7 @@ class SingleSourceRenderingTests(unittest.TestCase):
         markers = [
             "报告模式：需求与Diff联动",
             "Schema Version: 2.0.0",
-            "Rule Version: 2.17.0",
+            f"Rule Version: {read_rule_version(ROOT)}",
             "# 本次分析范围",
             "## 规则拆解",
             "## 证据来源",
@@ -76,7 +76,7 @@ class SingleSourceRenderingTests(unittest.TestCase):
             validate_manifest, "validate_markdown_file", wraps=original
         ) as parser:
             _, errors = validate_manifest.validate_manifest_file(
-                ROOT / "testcases" / "manifest.example.json"
+                ROOT / "tests" / "fixtures" / "artifacts" / "manifest-example.json"
             )
         self.assertEqual([], errors)
         parser.assert_called_once()

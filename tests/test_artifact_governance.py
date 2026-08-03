@@ -16,7 +16,7 @@ from qa_contracts import DIMENSIONS, read_rule_version, stable_source_hash
 from repair_text_encoding import merge_reference_index, repair_text
 from validate_manifest import artifact_workspace_root, resolve_safe_path, validate_manifest_file
 from validate_models import _evidence_root
-from validate_skill_contracts import validate_skill
+from qa_repo import validate_skill
 
 
 class ArtifactGovernanceTests(unittest.TestCase):
@@ -176,7 +176,7 @@ class ArtifactGovernanceTests(unittest.TestCase):
         return validate_manifest_file(manifest)[1]
 
     def test_manifest_example_is_valid_passed(self):
-        _, errors = validate_manifest_file(ROOT / "testcases/manifest.example.json")
+        _, errors = validate_manifest_file(ROOT / "tests/fixtures/artifacts/manifest-example.json")
         self.assertEqual([], errors)
 
     def test_external_workspace_root_artifacts_and_evidence_resolve_locally(self):
@@ -274,7 +274,12 @@ class ArtifactGovernanceTests(unittest.TestCase):
 
     def test_pending_manifest_validates_drafts_without_workbook(self):
         manifest, _, _, _ = self.make_pending_manifest()
-        self.assertEqual([], validate_manifest_file(manifest)[1])
+        self.assertTrue(
+            any(
+                "CONFIRMATION_STATE_CONFLICT" in error
+                for error in validate_manifest_file(manifest)[1]
+            )
+        )
 
     def test_pending_rejects_formal_paths_and_missing_reason(self):
         manifest, data, _, _ = self.make_pending_manifest()
@@ -346,7 +351,18 @@ class ArtifactGovernanceTests(unittest.TestCase):
         requirement_data = json.loads(requirement.read_text(encoding="utf-8"))
         confirmed = copy.deepcopy(requirement_data["facts"][0])
         confirmed.update(fact_id="FACT-003", statement="收益率分母为期初资产")
+        confirmed["source_type"] = "user_confirmation"
         confirmed["affects_core_expectation"] = False
+        for item in confirmed["evidence_references"]:
+            item["source_type"] = "user_confirmation"
+            item["storage_type"] = "snapshot"
+            item["snapshot_path"] = item.pop("source_path")
+            item["source_path"] = None
+            item["source_record_id"] = "snapshot:artifact-governance-confirmation"
+        reference = confirmed["evidence_references"][0]
+        confirmed["source_reference"] = (
+            f"{reference['snapshot_path']}:{reference['line_start']}-{reference['line_end']}"
+        )
         requirement_data["facts"].append(confirmed)
         requirement_data["confirmation_points"] = [{
             "confirmation_id": "CONF-001", "severity": "blocking", "statement": "确认收益率分母",

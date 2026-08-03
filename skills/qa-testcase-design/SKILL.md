@@ -11,18 +11,13 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
 
 ## 规则加载
 
-1. 完整读取 `../../rules/core/testcase-quality-rules.md`。
-2. 完整读取 `../../rules/core/traceability-rules.md`。
-3. 完整读取 `../../rules/core/confirmation-gate.md`。
-4. 完整读取 `../../rules/core/structured-model-contract.md`。
-5. 完整读取 `../../rules/core/conversation-delivery-contract.md`。
-6. 复用本任务已加载的 `../../rules/templates/qa-generation-runtime-contract.md` 和 `../../rules/templates/qa-source-models.md`；未加载时各读取一次，不重复读取 README、发布文档或生成 Schema。
-7. 仅读取与需求匹配的 `../../rules/profiles` 文件。
-8. 设计用例前读取 Requirement Analysis Model、可选的 Diff Impact Model 和可选的历史缺陷。
+1. 复用本任务已加载的 `../../rules/templates/qa-generation-runtime-contract.md`；未加载时只读取这一份精简契约。
+2. 仅读取与当前需求明确匹配的一个 `../../rules/profiles` 文件。
+3. 设计用例前只读取本次 Requirement Analysis、可选 Diff 和当前用户确认；默认不读取历史缺陷或历史产物。
 
 ## 执行流程
 
-1. `workflow_stage=pre_review|confirmation_only` 或存在未解决 blocking 时不得启动本 Skill，不得生成 Risk Coverage Matrix、Testcase Model、草稿用例或 XMind。pre_review 完成后不自动续跑；confirmation_only 阻塞归零并切换到 `formal_generation` 后，接收已回写确认结果的 Requirement Analysis Model，并在同一次原始授权下自动恢复用例任务。
+1. 存在未解决 blocking 时不得启动本 Skill，不得生成 Risk Coverage Matrix、Testcase Model、草稿用例或 XMind。用户回答后直接从当前需求和 `user-confirmation.md` 开始一次普通生成，不依赖工作流状态或续跑迁移。
 2. 先建立并校验 `../../rules/schemas/risk-coverage-matrix.schema.json` 约束的 Risk Coverage Matrix，不得从原始需求文本直接跳到用例。
    - Risk Evidence 只能从关联 Fact/Acceptance Criteria 派生；confirmed TC 的 Risk 与 Fact 链必须全部 confirmed/current。字段结构证据不得扩写为业务行为预期。
    - 每个 Risk 必须显式提供业务对象、核心动作、失败模式、业务影响和可观察 Oracle 等模板规定的语义字段。共享构建器不会从旧字段名、标题或上下文猜测这些业务语义；缺少时在预检阶段阻断。
@@ -34,14 +29,14 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
 5. 每个保留的 TC 都必须映射需求、Diff 或历史缺陷，并具有独立失败诊断。
 6. 建立并校验 `../../rules/schemas/testcase-model.schema.json` 约束的 Testcase Model，然后按入口数量选择受支持的固定 XMind 层级，并从 `TC001` 开始全局连续编号。
    - 语义生成只填写 TC 的真实风险、入口、步骤和确定预期。空数组默认值、稳定 ID、去重键、模块空值、单入口模式、共享范围固定标题和反向引用由共享规范化器派生；不要为了满足结构虚构入口分支或模块层级。
-   - `dimension` 根据核心风险和主要 Oracle 选择并决定唯一 XMind 一级节点；`secondary_dimensions` 只做追踪与统计，不能复制 TC、不能与主维度相同或重复。树按主维度分组后不要求遍历顺序仍按 TC 编号递增。
+   - `dimension` 根据核心风险和主要 Oracle 选择并决定唯一 XMind 一级节点；`secondary_dimensions` 只做追踪与统计，不能复制 TC、不能与主维度相同或重复。TC ID 按最终 Ordered Outline 的深度优先遍历顺序统一分配，所有 Renderer 禁止二次排序。
    - 单入口：保留既有 `TC → 测试点 → 步骤 → 预期` 或直接模块层级，不人为增加入口层。
    - 2 至 5 个入口：分组结构使用 `TC → 测试点 → 具体入口 → 步骤 → 预期`；直连结构使用 `TC → 一级模块 → 二级功能点 → 具体入口 → 步骤 → 预期`。至少包含两个有名称的平级入口、各入口独立的步骤和预期；禁止混入公共直连步骤，也禁止“分别打开/依次进入多个入口”等拼接文本。
    - 不少于 6 个入口且公共步骤、预期和条件完全一致：首次模型直接建立 `shared_entry_scope`，在根节点下使用 `适用入口（以下全部TC均需逐项执行） → 一级范围 → 二级范围 → 具体入口`，TC 继续使用公共步骤层级。所有叶子必须是稳定真实入口并在 XMind 完整列出；模拟交易和正式交易只写入引用 TC 的 `environment_refs`，不得在范围内复制入口。禁止“上述”“同上”“等入口”、省略号或外部清单引用。
-7. 使用 `../../scripts/validate_xmind_md.py` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
-8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/build_qa_artifacts.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
+7. 使用 `../../scripts/qa.py validate` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
+8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/qa_pipeline.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
 9. 消费 Knowledge Search 结果和 Data Validation Model 后再选风险。区分 UI 行为、业务数据断言、SQL 校验、对账和展示检查；XMind 引用 `SQLV###` 或 `REC###`，不嵌入大段 SQL。
-10. 阻塞解除后首次生成 Risk Coverage Matrix，并从该矩阵生成、校验 Testcase Model；确认前不存在可沿用的草稿 Risk/Testcase。若正式阶段后续确认影响已有模型，重新计算 Risk Coverage Matrix 中受影响的 Risk，并只重算受影响 Fact、条件组合和 TC，随后执行完整一致性门禁；不得仅更新 `.xmind.md`。
+10. 阻塞解除后首次生成 Risk Coverage Matrix，并从该矩阵生成、校验 Testcase Model；确认前不存在可沿用的草稿 Risk/Testcase。新的生成请求从两个真实来源重新执行一次完整一致性门禁，不修改旧模型或单独更新 `.xmind.md`。
 11. XMind Markdown 必须由正式构建器从 Testcase Model 的唯一 Outline 渲染；同一 Outline 继续生成 Workbook 并执行追踪比较。`expected_results` 按原顺序逐项保留，单步骤多断言全部成为该步骤的有序子节点，禁止 `zip` 截断、集合排序、文本拆分/合并、手写第二份 Markdown、硬字数门禁、自动截断或删除执行所需语义。
     - 拒绝“按已确认规则处理”“按系统现有逻辑处理”“按现有统计口径一致”“其他功能不受影响”等模糊预期；统计口径必须写明对象、来源和 Oracle，回归断言必须写明变更前基线、同条件比较对象和可观察字段。混合 `AND/OR` 使用括号明确优先级。
 12. 原始任务包含最终用例时，模型与 Markdown 校验通过后自动交接 `qa-artifact-validation`，继续 Workbook 转换和完整树一致性校验。只有用户明确要求归档、登记或更新 Index 时，才继续 Manifest 和索引链。

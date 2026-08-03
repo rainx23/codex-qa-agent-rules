@@ -12,7 +12,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 from qa_contracts import load_json
 from qa_validation import validate_markdown_file, validate_traceability_mapping
-from validate_traceability import validate_files
+from qa_validation import validate_traceability_files as validate_files
 
 
 class TraceabilityTests(unittest.TestCase):

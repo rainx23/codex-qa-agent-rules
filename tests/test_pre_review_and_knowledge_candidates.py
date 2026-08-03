@@ -17,7 +17,6 @@ from qa_modes import (
     render_candidate_extraction_offer, render_pre_review_summary,
     should_offer_candidate_extraction,
 )
-from qa_workflow import WorkflowError, prepare_confirmation_checkpoint
 
 
 class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
@@ -76,8 +75,6 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
             self.assertIn(f"## {heading}", summary)
         for forbidden in ("Risk Matrix", "Testcase Model", ".xmind", "Manifest", "Index", "SQL"):
             self.assertNotIn(forbidden, summary)
-        with self.assertRaises(WorkflowError):
-            prepare_confirmation_checkpoint(model, {}, checkpoint_id="RAC-X", created_at="2026-07-22 10:00:00")
 
     def test_default_does_not_extract_and_success_only_offers_once(self):
         self.assertFalse(is_extract_candidate_requested("分析需求并编写测试用例"))
@@ -135,7 +132,7 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
         ))
 
     def test_extract_candidate_enforces_completed_valid_unblocked_model(self):
-        for stage in ("confirmation_only", "formal_generation"):
+        for stage in ("pre_review", "formal_generation"):
             model = self.completed_model()
             model["workflow_stage"] = stage
             with self.subTest(stage=stage), self.assertRaisesRegex(ModeError, "workflow_stage=completed"):
@@ -148,7 +145,7 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
 
         skipped = self.completed_model()
         skipped["confirmation_points"] = [self.blocking_confirmation(status="skipped", severity="nonblocking")]
-        with self.assertRaisesRegex(ModeError, "skipped_core_count=1"):
+        with self.assertRaisesRegex(ModeError, "UNAUTHORIZED_CONFIRMATION_SKIP"):
             extract_candidates(skipped, [self.candidate_spec()], explicitly_requested=True)
 
         unresolved = self.completed_model()
@@ -190,7 +187,7 @@ class PreReviewAndKnowledgeCandidateTests(unittest.TestCase):
         spec = self.candidate_spec()
         spec["source_fact_ids"] = []
         spec["source_confirmation_ids"] = ["CONF-009"]
-        with self.assertRaisesRegex(ModeError, "不得仅由 code_context"):
+        with self.assertRaisesRegex(ModeError, "CONFIRMATION_DECISION_WITHOUT_SOURCE"):
             extract_candidates(model, [spec], explicitly_requested=True, evidence_root=ROOT)
 
     def test_prompt_is_suppressed_for_pre_review_blocking_or_no_reusable_rule(self):

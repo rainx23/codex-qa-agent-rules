@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from validate_fixture_layout import validate_fixture_layout
+from qa_repo import validate_fixture_layout
 
 
 class FixtureGovernanceTests(unittest.TestCase):
