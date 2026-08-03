@@ -327,15 +327,14 @@ class BundleAndAuditTests(unittest.TestCase):
             ROOT / "rules/templates/qa-generation-runtime-contract.md"
         ).read_text(encoding="utf-8")
         for marker in (
-            "唯一语义来源",
-            "一次 preflight",
-            "`validate_task` 只执行一次",
-            "禁止读取历史 testcase",
-            "临时 Python",
-            "Evidence",
-            "入口",
-            "source_model_patch_count=0",
-            "formal_artifact_patch_count=0",
+            "唯一正式入口",
+            "首次 Preflight",
+            "最终校验",
+            "禁止扫描历史 testcases",
+            "修复脚本",
+            "两个真实来源",
+            "多真实入口规范化",
+            "各执行一次",
         ):
             self.assertIn(marker, text)
 
@@ -409,6 +408,7 @@ class BundleAndAuditTests(unittest.TestCase):
                 source_type="requirement",
                 source_files=[source],
                 index_path=index,
+                build_audit_path=directory / "build-audit.json",
                 profile="formal",
                 generated_at="2026-07-24 10:00:00",
                 formal_validator=validator,

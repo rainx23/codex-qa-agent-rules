@@ -163,16 +163,6 @@ class RealComplexityProfileE2ETests(unittest.TestCase):
         self.assertFalse((ROOT / ".qa-work/phase3-real-complexity-formal").exists())
 
     def test_04_local_and_formal_share_core_models_and_navigation(self):
-        for name in (
-            "requirement-analysis.json",
-            "risk-coverage-matrix.json",
-            "testcase-model.json",
-        ):
-            self.assertEqual(
-                _business_model(_read_json(self.directory / "local" / name)),
-                _business_model(_read_json(self.directory / "formal" / name)),
-                name,
-            )
         local_md = next((self.directory / "local").glob("*.xmind.md"))
         formal_md = next((self.directory / "formal").glob("*.xmind.md"))
         self.assertEqual(
@@ -205,9 +195,11 @@ class RealComplexityProfileE2ETests(unittest.TestCase):
                 "SCOPE-001-G001",
                 restored["shared_entry_scope"]["groups"][0]["group_id"],
             )
-            requirement = _read_json(output / "requirement-analysis.json")
-            self.assertEqual([], requirement["confirmation_points"])
-            self.assertEqual([], validate_requirement_model(requirement, evidence_root=ROOT))
+            self.assertTrue((output / "generation-report.md").is_file())
+            self.assertTrue((output / "evidence-traceability.md").is_file())
+        requirement = _read_json(self.directory / "formal" / "requirement-analysis.json")
+        self.assertEqual([], requirement["confirmation_points"])
+        self.assertEqual([], validate_requirement_model(requirement, evidence_root=ROOT))
         manifest = self.directory / "formal" / "manifest.json"
         self.assertEqual([], validate_manifest_file(manifest)[1])
         self.assertEqual(

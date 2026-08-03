@@ -16,6 +16,7 @@
 | `qa_preflight_diagnostics.py` | UTF-8 完整预检错误及按产物、错误码、重复路径模式汇总 | 是 |
 | `preflight_qa_artifacts.py` | 正式写入前的只读预检入口；输出结构化错误且不调用 `validate_task.py` | 是 |
 | `build_qa_artifacts.py` | 唯一一次生成编排器；默认 Local，仅显式 Formal 时追加 Manifest、Index、Evidence、摘要和完整 Audit | 是 |
+| `record_user_confirmation.py` | 将当前对话中的确认答案一次保存为无状态 `user-confirmation.md` Evidence | 是 |
 | `generate_schemas.py` | 生成或检查 Schema | 是 |
 | `validate_*.py` | 静态校验门禁 | 是 |
 | `validate_models.py` | 一次加载并校验本次实际生成模型、跨模型引用、测试维度评估及可访问证据文件的哈希新鲜度；`--strict` 可提升维度 review warning | 是 |
@@ -24,7 +25,7 @@
 | `validate_formal_artifacts.py` | 扫描全部 passed 正式 Manifest，并统一复验模型、Markdown、Workbook 与索引 | 是 |
 | `render_delivery_summary.py` | 从 Manifest 和结构化模型确定性渲染中文聊天交付摘要 | 是 |
 | `validate_delivery_summary.py` | 校验摘要固定章节、状态、路径、数量和 Confirmation 一致性，不再次调用摘要渲染器 | 是 |
-| `qa_workflow.py` | 管理一次授权、confirmation_only、集中回复回写和自动续跑状态 | 是 |
+| `qa_workflow.py` | 提供聊天确认分组、集中提问和无状态确认 Markdown；旧 Checkpoint 函数仅兼容历史测试 | 是 |
 | `qa_modes.py` | 显式路由 pre_review、知识候选提示和只读 extract_candidate | 是 |
 | `render_confirmation_summary.py` | 从最小 Requirement Checkpoint 渲染第一阶段集中确认回复 | 是 |
 | `validate_task.py` | 当前任务唯一快速复验入口；Local 不依赖 Manifest，Formal 才校验 Manifest、Index 与归档链 | 是 |
@@ -41,9 +42,9 @@
 - XMind 校验拒绝 `...`/`……` 截断标记，并对未加括号的混合 `AND/OR` 输出 warning；不设置任何节点长度 error 或 warning。
 - 正式产物在发布/CI 中运行 `python scripts/validate_formal_artifacts.py`；单个 Workbook 可使用 `python scripts/verify_xmind.py path/to/case.xmind --markdown path/to/case.xmind.md` 复验。
 - 最终聊天交付使用 `python scripts/render_delivery_summary.py --manifest path/to/manifest.json --check`；可选 `--output` 保存副本，独立文件使用 `validate_delivery_summary.py --manifest ... --summary ...` 校验。`--check` 不会再次完整渲染摘要。
-- 第一阶段集中确认使用 `python scripts/render_confirmation_summary.py --requirement path/to/checkpoint.json`；该阶段不得创建 Manifest 或草稿测试产物。
+- 阻断问题直接在聊天中集中确认，不创建文件或调用 Builder。用户回答后使用 `python scripts/record_user_confirmation.py --output <current-input-dir>/user-confirmation.md --record-json '{...}'` 保存真实确认 Evidence；该输入文件不写入最终五项 Local 交付目录。
 - `qa_modes.py` 的 pre_review 与知识候选函数只处理模式边界和结构化结果；候选提示不触发检索或持久化，extract_candidate 也不写入知识库。
-- 日常完整生成使用 `python scripts/build_qa_artifacts.py --requirement ... --risk ... --testcase ... --output-dir ... --artifact-id ... --source-id ... --source-file ...`，默认 `--profile local`；多个输入源按相同顺序重复传入 `--source-id` 与 `--source-file`，统一登记到 Source Registry。只有明确归档任务才使用 `--profile formal`（兼容 `--archive`）。Local 不生成 Manifest、Index、Delivery Summary、Evidence Bundle 或 Pipeline Audit。临时内容统一位于 `.qa-work/<task-id>/<run-id>/` 并默认清理，只有 `--keep-workdir` 保留。coverage plan 使用 JSON 数组根节点。
+- 日常完整生成使用 `python scripts/build_qa_artifacts.py --requirement ... --risk ... --testcase ... --output-dir ... --source-file <requirement-source> [--source-file <user-confirmation.md>]`。`artifact-id` 和 `source-id` 均自动派生，用户无需提供。默认 Local 只交付五个文件；只有明确归档任务才使用 `--profile formal`。内部目录为 `.qa-work/qa-build-*`，成功和失败自动清理；coverage plan 使用 JSON 数组根节点。
 
 ## 正式调用图
 

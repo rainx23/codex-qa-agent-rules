@@ -50,10 +50,11 @@ class RuleContractTests(unittest.TestCase):
         zentao = ROOT / "rules/profiles/zentao.md"
         self.assertTrue(contract.is_file())
         self.assertTrue(zentao.is_file())
-        for skill_name in ("qa-requirement-analysis", "qa-diff-impact-analysis", "qa-artifact-validation"):
+        for skill_name in ("qa-diff-impact-analysis", "qa-artifact-validation"):
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("analysis-report-contract.md", text)
         requirement_skill = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("qa-generation-runtime-contract.md", requirement_skill)
         self.assertIn("profiles/zentao.md", requirement_skill)
 
     def test_readme_links_and_real_inventory(self):
@@ -78,12 +79,12 @@ class RuleContractTests(unittest.TestCase):
         ):
             self.assertIn(script, readme)
 
-    def test_conversation_delivery_contract_is_loaded_by_all_qa_delivery_skills(self):
+    def test_daily_delivery_skills_share_one_compact_runtime_contract(self):
         contract = ROOT / "rules/core/conversation-delivery-contract.md"
         self.assertTrue(contract.is_file())
         for skill_name in ("qa-requirement-analysis", "qa-testcase-design", "qa-artifact-validation"):
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
-            self.assertIn("conversation-delivery-contract.md", text)
+            self.assertIn("qa-generation-runtime-contract.md", text)
 
     def test_artifact_skill_runs_deterministic_delivery_renderer(self):
         artifact = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
@@ -100,17 +101,17 @@ class RuleContractTests(unittest.TestCase):
         self.assertNotIn("排序测试\n", quality)
         self.assertIn("排序属于“功能测试”", readme)
 
-    def test_confirmation_resolution_resumes_original_delivery_chain(self):
+    def test_confirmation_answer_starts_stateless_delivery_chain(self):
         gate = (ROOT / "rules/core/confirmation-gate.md").read_text(encoding="utf-8")
         requirement = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
         testcase = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
         artifact = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")
         for token in ("原始任务", "blocking_pending_count=0", "不要求用户再次", "Risk Coverage Matrix", "XMind Workbook", "Manifest", "index"):
             self.assertIn(token, gate)
-        self.assertIn("确认回复", requirement)
-        self.assertIn("自动交接", requirement)
-        self.assertIn("重新计算 Risk Coverage Matrix", testcase)
-        self.assertIn("不得仅更新 `.xmind.md`", testcase)
+        self.assertIn("用户回答后", requirement)
+        self.assertIn("user-confirmation.md", requirement)
+        self.assertIn("一次普通生成", testcase)
+        self.assertIn("不修改旧模型", testcase)
         self.assertIn("缺少任一项不得声明完成", artifact)
 
     def test_xmind_compaction_contract_has_no_hard_length_limit(self):

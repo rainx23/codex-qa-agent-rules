@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import copy
 import re
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,106 @@ from qa_contracts import (
 
 class WorkflowError(ValueError):
     """Raised when a workflow transition would lose scope or invent a resolution."""
+
+
+def split_chat_confirmations(
+    confirmation_points: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split true blockers from suggestions without creating checkpoint state."""
+
+    blocking = []
+    suggested = []
+    for point in confirmation_points:
+        if not isinstance(point, dict) or point.get("status", "pending") != "pending":
+            continue
+        target = blocking if point.get("severity") == "blocking" else suggested
+        target.append(copy.deepcopy(point))
+    return blocking, suggested
+
+
+def render_chat_confirmation_questions(
+    confirmation_points: list[dict[str, Any]],
+) -> str:
+    """Render all true blockers directly for chat; this function performs no writes."""
+
+    blocking, suggested = split_chat_confirmations(confirmation_points)
+    lines: list[str] = []
+    if blocking:
+        lines.extend(["请一次性确认以下阻断问题：", ""])
+        for point in blocking:
+            lines.append(
+                f"- {point.get('confirmation_id')}：{point.get('question') or point.get('statement')}"
+            )
+    if suggested:
+        if lines:
+            lines.append("")
+        lines.extend(["建议确认项（不阻塞生成）：", ""])
+        for point in suggested:
+            lines.append(
+                f"- {point.get('confirmation_id')}：{point.get('question') or point.get('statement')}"
+            )
+    return "\n".join(lines).rstrip() + ("\n" if lines else "")
+
+
+def render_user_confirmation_markdown(
+    confirmations: list[dict[str, Any]],
+    *,
+    captured_at: str | None = None,
+) -> str:
+    """Render user answers as one stable, evidence-ready Markdown source."""
+
+    timestamp = captured_at or datetime.now().astimezone().isoformat(timespec="seconds")
+    if not confirmations:
+        raise WorkflowError("至少需要一条用户确认记录")
+    lines = [
+        "# 用户确认记录", "",
+        "- source_type: user_confirmation",
+        f"- captured_at: {timestamp}",
+    ]
+    seen: set[str] = set()
+    for index, item in enumerate(confirmations):
+        if not isinstance(item, dict):
+            raise WorkflowError(f"confirmation[{index}] 必须是对象")
+        required = ("confirmation_id", "question", "user_answer", "normalized_conclusion")
+        missing = [
+            field for field in required
+            if not isinstance(item.get(field), str) or not item[field].strip()
+        ]
+        if missing:
+            raise WorkflowError(f"confirmation[{index}] 缺少字段：{', '.join(missing)}")
+        confirmation_id = item["confirmation_id"].strip()
+        if confirmation_id in seen:
+            raise WorkflowError(f"confirmation_id 重复：{confirmation_id}")
+        seen.add(confirmation_id)
+        lines.extend([
+            "", f"## {confirmation_id}", "",
+            f"- confirmation_id: {confirmation_id}",
+            f"- 原问题: {item['question'].strip()}",
+            f"- 用户原始回答: {item['user_answer'].strip()}",
+            f"- 规范化结论: {item['normalized_conclusion'].strip()}",
+            f"- captured_at: {timestamp}",
+            "- source_type: user_confirmation",
+        ])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def write_user_confirmation(
+    output: Path,
+    confirmations: list[dict[str, Any]],
+    *,
+    captured_at: str | None = None,
+) -> Path:
+    """Write the current chat answer once; no task/run/resume state is created."""
+
+    if output.exists():
+        raise WorkflowError(f"用户确认文件已存在，禁止覆盖：{output}")
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        render_user_confirmation_markdown(confirmations, captured_at=captured_at),
+        encoding="utf-8",
+        newline="\n",
+    )
+    return output
 
 
 def _formal_generation_readiness(

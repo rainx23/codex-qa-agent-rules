@@ -265,41 +265,33 @@ class SourceModelNormalizationTests(unittest.TestCase):
             output = directory_path / "formal-output"
             index = directory_path / "index.md"
             index.write_text("unchanged\n", encoding="utf-8")
-            first_diagnostic = None
-            for invocation_number in (1, 2):
-                with self.assertRaises(BuildFailure) as raised:
-                    build_artifacts(
-                        ROOT,
-                        requirement_path=REAL_STYLE / "requirement-semantic.json",
-                        risk_path=REAL_STYLE / "risk-semantic.json",
-                        testcase_path=testcase_path,
-                        output_dir=output,
-                        artifact_id="QA-BLOCKED-AUDIT",
-                        source_id="REQ-STYLE-001",
-                        source_type="requirement",
-                        source_files=[REAL_STYLE / "source.md"],
-                        index_path=index,
-                        generated_at="2026-07-24 10:00:00",
-                        formal_validator=formal,
-                    )
-                self.assertFalse(output.exists())
-                audit = json.loads(
-                    raised.exception.audit_path.read_text(encoding="utf-8")
+            with self.assertRaises(BuildFailure) as raised:
+                build_artifacts(
+                    ROOT,
+                    requirement_path=REAL_STYLE / "requirement-semantic.json",
+                    risk_path=REAL_STYLE / "risk-semantic.json",
+                    testcase_path=testcase_path,
+                    output_dir=output,
+                    artifact_id="QA-BLOCKED-AUDIT",
+                    source_id="REQ-STYLE-001",
+                    source_type="requirement",
+                    source_files=[REAL_STYLE / "source.md"],
+                    index_path=index,
+                    build_audit_path=directory_path / "build-audit.json",
+                    diagnostic_path=directory_path / "preflight-diagnostics.json",
+                    generated_at="2026-07-24 10:00:00",
+                    formal_validator=formal,
                 )
-                self.assertEqual(1, audit["run_count"])
-                run = audit["runs"][-1]
-                self.assertEqual("blocked", run["status"])
-                self.assertEqual(1, run["preflight_run_count"])
-                self.assertEqual(0, run["validate_task_run_count"])
-                self.assertEqual(0, run["written_artifact_count"])
-                self.assertFalse(run["index_updated"])
-                self.assertTrue(raised.exception.diagnostic_path.is_file())
-                if invocation_number == 1:
-                    first_diagnostic = raised.exception.diagnostic_path
-                else:
-                    self.assertEqual(
-                        first_diagnostic, raised.exception.diagnostic_path
-                    )
+            self.assertFalse(output.exists())
+            audit = json.loads(raised.exception.audit_path.read_text(encoding="utf-8"))
+            self.assertEqual(1, audit["run_count"])
+            run = audit["runs"][0]
+            self.assertEqual("blocked", run["status"])
+            self.assertEqual(1, run["preflight_run_count"])
+            self.assertEqual(0, run["validate_task_run_count"])
+            self.assertEqual(0, run["written_artifact_count"])
+            self.assertFalse(run["index_updated"])
+            self.assertTrue(raised.exception.diagnostic_path.is_file())
             self.assertEqual("unchanged\n", index.read_text(encoding="utf-8"))
         formal.assert_not_called()
 

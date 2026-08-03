@@ -211,39 +211,35 @@ Profile 是业务类型专项检查清单。只有需求、Diff、代码或历�
 
 显式“需求预审/评审、完整性检查、缺失冲突歧义检查”且未要求测试用例/XMind，或明确“只分析问题暂不生成用例”时使用 `pre_review`。它复用 Requirement Analysis、Evidence、Fact 和 Confirmation，只输出预审范围、需求理解、已明确内容、问题清单、待确认、风险影响及 `ready / conditionally_ready / not_ready` 结论；不生成 Risk Matrix、Testcase Model、测试用例、XMind、Manifest、Index、SQL 或 API 自动化产物，结束后也不自动进入正式流程。同时要求“需求评审并生成测试用例/XMind”和普通“分析需求并编写测试用例”均不进入该模式，继续执行下述两阶段链。
 
-用户只需一次授权“按指定规则分析需求并编写测试用例”。系统按“一次授权、两阶段执行、集中确认、确认后自动续跑”处理：
+用户只需提出普通生成请求。系统按“聊天集中确认、回答后一次正式生成”处理：
 
-1. 保存完整原始任务范围，读取需求、Diff 和用户补充证据。
-2. 第一阶段 `confirmation_only` 完整扫描业务目标、入口、角色、流程、字段、数据、状态、操作、排除项、验收依据和八类测试维度。
-3. 建立 confirmed、conflicting、inferred、missing Fact，判断条件矩阵适用性并收集全部 Confirmation。
-4. 无 blocking 时自动进入第二阶段；有 blocking 时只保存 Evidence 和最小 Requirement Checkpoint，在一次聊天回复中集中提问，不生成 Risk/Testcase/XMind/Manifest/Index 或对应草稿。
-5. 用户可一次回答多个 Confirmation；只更新被回答项，未回答项保持 pending。全部 blocking 解决后自动恢复原始任务，不要求再次授权。
-6. 第二阶段生成正式 Requirement 报告、Risk Coverage Matrix、Testcase Model 和固定格式 XMind Markdown。
-7. 校验并转换 `.xmind` Workbook，复验完整树、TC 数和节点数。
-8. 生成并校验 Manifest，原子更新 `testcases/index.md`。
-9. 从 Manifest 和结构化模型确定性渲染最终聊天摘要。
+1. 读取当前需求，在内存中分析目标、范围、入口、规则、异常与边界。
+2. 有真正 blocking 时，在一次聊天回复中集中列出全部问题并停止；确认前不创建文件、不调用 Builder。
+3. 用户一次回答多个问题；系统将原问题、用户原文和规范化结论一次保存为 `user-confirmation.md`，无需任务标识、运行标识或续跑命令。
+4. 正式 Builder 一次读取原始需求和用户确认两个真实来源，生成 Requirement、Risk、Testcase、Ordered Outline、Markdown 和唯一 XMind。
+5. 同一次运行完成一次 Preflight、XMind 最终校验、Evidence Traceability 与 Generation Report；首次失败立即停止，不修改模型或自动重试。
+6. 默认 Local 只交付需求分析报告、XMind Markdown、唯一 XMind、Evidence Traceability 和 Generation Report；显式 Formal 才追加 Manifest、Index 和归档产物。
 
 追踪关系必须来自正式 Markdown 表格行，TC 仅出现在普通正文、使用 `TC001-TC010` 范围或缺少风险/证据的文本，都不视为已建立追踪。
 
 ```mermaid
 flowchart TD
-    A["一次授权并保存原始任务范围"] --> B["confirmation_only 完整扫描"]
-    B --> C{"存在 blocking Confirmation？"}
-    C -- "是" --> D["集中返回全部问题<br/>仅保存 Checkpoint 和 Evidence"]
-    C -- "否" --> E["formal_generation 正式阶段"]
-    D --> F{"全部 blocking 已解决？"}
-    F -- "否" --> D
-    F -- "是，自动续跑" --> E
-    E --> G["生成正式 Risk 与 Testcase Model"]
-    G --> H["生成并校验 XMind 与 Workbook"]
-    H --> I["生成 Manifest 并更新索引"]
+    A["读取并分析当前需求"] --> B{"存在 blocking Confirmation？"}
+    B -- "是" --> C["聊天中集中提问并停止"]
+    C --> D["用户回答"]
+    D --> E["保存 user-confirmation.md Evidence"]
+    B -- "否" --> F["一次正式 Builder"]
+    E --> F
+    F --> G["Requirement、Risk、Testcase 与一次 Preflight"]
+    G --> H["Markdown、唯一 XMind 与最终校验"]
+    H --> I["Traceability 与 Generation Report"]
 ```
 
-只有阻塞类问题暂停最终用例；非阻塞类和建议确认类可以继续已明确部分。用户跳过的问题仍需保留，假设不能升级为事实。用户回答解除全部 blocking 后，系统必须回写 Confirmation 与关联 Fact、重算 Risk/Testcase，并按原始任务自动继续未完成的正式产物链，不要求用户重复发送“继续生成”。
+只有阻塞类问题暂停最终用例；非阻塞类和建议确认类可以继续已明确部分。用户跳过的问题仍需保留，假设不能升级为事实。用户回答后从当前真实来源执行一次新的普通正式生成，不依赖历史状态机。
 
 ## 快速校验与发布校验
 
-- 日常完整生成：按 [最小运行契约](rules/templates/qa-generation-runtime-contract.md) 和 [当前源模型模板](rules/templates/qa-source-models.md) 一次生成 Requirement、Risk、Testcase 业务语义，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <new-version-directory> --artifact-id <id> --source-id <id> --source-file <source>`。默认 Local，只生成并校验核心 Model、报告、Markdown 和唯一 XMind；“正式 XMind”仍是 Local。只有明确正式归档时增加 `--profile formal`，在同一核心产物上追加 Manifest、Index、Evidence Bundle、Delivery Summary 和完整 Audit。
+- 日常完整生成：只加载 [精简运行契约](rules/templates/qa-generation-runtime-contract.md)，再运行 `python scripts/build_qa_artifacts.py --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --output-dir <artifact-directory> --source-file <requirement-source> [--source-file <user-confirmation.md>]`。用户无需提供 artifact/source/task/run 标识。默认 Local 只交付五项文件；“正式 XMind”仍是 Local。只有明确正式归档时增加 `--profile formal`。
 - 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/validate_release.py`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

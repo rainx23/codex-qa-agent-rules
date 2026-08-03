@@ -534,6 +534,96 @@ def render_analysis_report(models: BuiltModels, rule_version: str) -> str:
                     lines.append(
                         f"| {requirement_id} | 需求原文 | {risk_id} | {case['tc_id']} |"
                     )
+    lines.extend(["", "## 确认结论", ""])
+    resolved = [
+        item for item in requirement.get("confirmation_points", [])
+        if item.get("status") in {"resolved", "skipped"}
+    ]
+    if resolved:
+        for item in resolved:
+            conclusion = item.get("resolution") or item.get("skip_reason") or "已处理"
+            lines.append(f"- [{item.get('confirmation_id')}] {conclusion}")
+    else:
+        lines.append("- 无需用户确认或当前无已关闭确认项。")
+    lines.extend(["", "## 业务规则", ""])
+    lines.extend(
+        f"- [{fact['fact_id']}] {fact.get('statement', '')}"
+        for fact in requirement.get("facts", [])
+    )
+    lines.extend(["", "## 边界", ""])
+    dispositions = requirement.get("scope_dispositions", [])
+    if dispositions:
+        for item in dispositions:
+            lines.append(
+                f"- {item.get('scope_item') or item.get('scope_id')}: "
+                f"{item.get('disposition')}；{item.get('reason', '')}"
+            )
+    else:
+        lines.append("- 以范围、回归范围和结构化入口边界为准。")
+    lines.extend(["", "## 不适用项", ""])
+    not_applicable = [
+        item for item in requirement.get("test_dimension_assessment", [])
+        if item.get("status") in {"not_applicable", "explicitly_excluded"}
+    ]
+    if not_applicable:
+        lines.extend(
+            f"- {item.get('dimension')}：{item.get('reason')}"
+            for item in not_applicable
+        )
+    else:
+        lines.append("- 无。")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_evidence_traceability(models: BuiltModels) -> str:
+    """Render deterministic Fact -> source -> Risk -> TC coverage links."""
+
+    requirement, risk, testcase = models.requirement, models.risk, models.testcase
+    risks = [item for item in risk.get("risk_items", []) if isinstance(item, dict)]
+    cases = [item for item in testcase.get("cases", []) if isinstance(item, dict)]
+    lines = [
+        "# Evidence Traceability", "",
+        "| Fact ID | 需求或用户确认来源 | Risk ID | Testcase ID | 覆盖状态 |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for fact in requirement.get("facts", []):
+        if not isinstance(fact, dict):
+            continue
+        fact_id = str(fact.get("fact_id", ""))
+        references = [
+            item for item in fact.get("evidence_references", [])
+            if isinstance(item, dict)
+        ]
+        source_labels = []
+        for reference in references:
+            path = reference.get("snapshot_path") or reference.get("source_path") or ""
+            line_range = (
+                f":{reference.get('line_start')}-{reference.get('line_end')}"
+                if reference.get("line_start") and reference.get("line_end") else ""
+            )
+            source_labels.append(
+                f"{reference.get('source_type')}:{reference.get('source_id') or reference.get('source_record_id')}"
+                f"@{path}{line_range}"
+            )
+        linked_risks = [
+            item for item in risks if fact_id in item.get("fact_ids", [])
+        ]
+        if not linked_risks:
+            lines.append(
+                f"| {fact_id} | {'<br>'.join(source_labels) or '未绑定'} | - | - | 未覆盖 |"
+            )
+            continue
+        for risk_item in linked_risks:
+            risk_id = str(risk_item.get("risk_id", ""))
+            tc_ids = sorted({
+                str(case.get("tc_id")) for case in cases
+                if risk_id in case.get("risk_ids", []) and case.get("tc_id")
+            })
+            status = "已覆盖" if tc_ids and risk_item.get("disposition_status") == "covered" else "未覆盖"
+            lines.append(
+                f"| {fact_id} | {'<br>'.join(source_labels) or '未绑定'} | "
+                f"{risk_id} | {', '.join(tc_ids) or '-'} | {status} |"
+            )
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -728,6 +818,38 @@ def validate_entry_coverage_consistency(
             "error_code": code,
             "message": message,
         })
+
+    ambiguous_patterns = (
+        re.compile(r"分别(?:进入|打开)"),
+        re.compile(r"进入[^，。；\n]*[/／][^，。；\n]*"),
+        re.compile(r"多个弹窗"),
+        re.compile(r"查看[^，。；\n]*、[^，。；\n]*入口"),
+    )
+    for case_index, case in enumerate(testcase.get("cases", [])):
+        if not isinstance(case, dict):
+            continue
+        action_fields: list[tuple[str, Any]] = [
+            (f"/testcase/cases/{case_index}/common_entry", case.get("common_entry")),
+            (f"/testcase/cases/{case_index}/steps", case.get("steps", [])),
+        ]
+        for branch_index, branch in enumerate(case.get("entry_branches", [])):
+            if isinstance(branch, dict):
+                action_fields.append((
+                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}/steps",
+                    branch.get("steps", []),
+                ))
+        for pointer, value in action_fields:
+            texts = value if isinstance(value, list) else [value]
+            for text in texts:
+                if isinstance(text, str) and any(
+                    pattern.search(text) for pattern in ambiguous_patterns
+                ):
+                    add(
+                        "AMBIGUOUS_MULTI_ENTRY_STEP",
+                        pointer,
+                        "多个真实入口必须在首次 Preflight 前拆成平级入口分支或独立 TC："
+                        + text,
+                    )
 
     for index, item in enumerate(risk.get("risk_items", [])):
         if not isinstance(item, dict):

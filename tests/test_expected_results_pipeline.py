@@ -283,179 +283,65 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
         self.assertEqual([], issues)
 
 
-class BlockedRetryGuardTests(unittest.TestCase):
+class StatelessFailureGuardTests(unittest.TestCase):
     def load(self, name: str) -> dict:
         return json.loads((REAL_STYLE / name).read_text(encoding="utf-8"))
 
-    def invoke(
-        self,
-        directory: Path,
-        testcase_path: Path,
-        *,
-        allow_retry: bool = False,
-        retry_reason: str | None = None,
-    ):
+    def invoke(self, directory: Path, testcase_path: Path, output_name: str = "output"):
         return build_artifacts(
             ROOT,
             requirement_path=REAL_STYLE / "requirement-semantic.json",
             risk_path=REAL_STYLE / "risk-semantic.json",
             testcase_path=testcase_path,
-            output_dir=directory / "output",
-            artifact_id="QA-RETRY-GUARD",
+            output_dir=directory / output_name,
+            artifact_id="QA-STATELESS-FAILURE",
             source_id="REQ-STYLE-001",
             source_type="requirement",
             source_files=[REAL_STYLE / "source.md"],
-            index_path=directory / "index.md",
-            build_audit_path=directory / "build-audit.json",
             generated_at="2026-07-24 10:00:00",
-            allow_retry=allow_retry,
-            retry_reason=retry_reason,
             formal_validator=Mock(return_value=[]),
         )
 
-    def blocked_testcase(self, value: str) -> dict:
+    def blocked_testcase(self) -> dict:
         testcase = self.load("testcase-semantic.json")
-        testcase["cases"][0]["expected_results"] = [value]
+        testcase["cases"][0]["expected_results"] = ["显示正常"]
         return testcase
 
-    def test_second_default_invocation_reuses_blocked_diagnostic(self):
+    def test_failure_writes_no_state_audit_or_second_diagnostic(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             directory = Path(temporary)
-            (directory / "index.md").write_text("unchanged\n", encoding="utf-8")
             testcase_path = directory / "testcase.json"
             testcase_path.write_text(
-                json.dumps(self.blocked_testcase("显示正常"), ensure_ascii=False),
-                encoding="utf-8",
+                json.dumps(self.blocked_testcase(), ensure_ascii=False), encoding="utf-8"
             )
             with self.assertRaises(BuildFailure) as first:
                 self.invoke(directory, testcase_path)
             with self.assertRaises(BuildFailure) as second:
-                self.invoke(directory, testcase_path)
-            audit = json.loads(
-                (directory / "build-audit.json").read_text(encoding="utf-8")
-            )
-            self.assertEqual(1, audit["run_count"])
-            self.assertEqual(
-                first.exception.diagnostic_path,
-                second.exception.diagnostic_path,
-            )
-            self.assertEqual(1, audit["runs"][0]["preflight_run_count"])
-            self.assertEqual(0, audit["runs"][0]["validate_task_run_count"])
+                self.invoke(directory, testcase_path, "output-2")
+            self.assertIsNone(first.exception.audit_path)
+            self.assertIsNone(second.exception.diagnostic_path)
+            self.assertFalse(any(directory.rglob("run-state.json")))
+            self.assertFalse(any(directory.rglob("*diagnostics-0002*")))
 
-    def test_explicit_unchanged_retry_is_rejected_without_new_run(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
-            directory = Path(temporary)
-            (directory / "index.md").write_text("unchanged\n", encoding="utf-8")
-            testcase_path = directory / "testcase.json"
-            testcase_path.write_text(
-                json.dumps(self.blocked_testcase("显示正常"), ensure_ascii=False),
-                encoding="utf-8",
-            )
-            with self.assertRaises(BuildFailure):
-                self.invoke(directory, testcase_path)
-            with self.assertRaisesRegex(BuildFailure, "Hash 未变化"):
-                self.invoke(
-                    directory,
-                    testcase_path,
-                    allow_retry=True,
-                    retry_reason="人工确认后重试",
-                )
-            audit = json.loads(
-                (directory / "build-audit.json").read_text(encoding="utf-8")
-            )
-            self.assertEqual(1, audit["run_count"])
-
-    def test_changed_explicit_retry_records_hashes_and_reason(self):
-        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
-            directory = Path(temporary)
-            (directory / "index.md").write_text("unchanged\n", encoding="utf-8")
-            testcase_path = directory / "testcase.json"
-            testcase_path.write_text(
-                json.dumps(self.blocked_testcase("显示正常"), ensure_ascii=False),
-                encoding="utf-8",
-            )
-            with self.assertRaises(BuildFailure):
-                self.invoke(directory, testcase_path)
-            testcase_path.write_text(
-                json.dumps(self.blocked_testcase("符合预期"), ensure_ascii=False),
-                encoding="utf-8",
-            )
-            with self.assertRaises(BuildFailure):
-                self.invoke(
-                    directory,
-                    testcase_path,
-                    allow_retry=True,
-                    retry_reason="修正可观察断言",
-                )
-            audit = json.loads(
-                (directory / "build-audit.json").read_text(encoding="utf-8")
-            )
-            self.assertEqual(2, audit["run_count"])
-            retry = audit["runs"][1]
-            self.assertEqual("qa-build-0001", retry["retry_of_run_id"])
-            self.assertEqual("修正可观察断言", retry["retry_reason"])
-            self.assertTrue(retry["external_source_model_change_detected"])
-            self.assertNotEqual(
-                audit["runs"][0]["testcase_model_hash"],
-                retry["testcase_model_hash"],
-            )
-            self.assertEqual(0, retry["builder_internal_patch_count"])
-            self.assertEqual(0, retry["formal_artifact_patch_count"])
-
-    def test_retry_requires_reason_and_never_loops(self):
-        source = (
-            ROOT / "scripts/build_qa_artifacts.py"
-        ).read_text(encoding="utf-8")
+    def test_builder_and_runtime_expose_no_retry_state(self):
+        source = (ROOT / "scripts/build_qa_artifacts.py").read_text(encoding="utf-8")
+        contract = (ROOT / "rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        self.assertNotIn("--retry-reason", source)
+        self.assertNotIn("--allow-retry", source)
         self.assertNotIn("while ", source)
-        self.assertNotIn("for retry", source)
-        self.assertIn("--retry-reason", source)
-
-    def test_runtime_contract_requires_stop_and_explicit_retry(self):
-        text = (
-            ROOT / "rules/templates/qa-generation-runtime-contract.md"
-        ).read_text(encoding="utf-8")
         for marker in (
-            "blocked build audit",
-            "不执行第二次 preflight",
-            "--allow-retry --retry-reason",
-            "expected_results",
-            "唯一 Outline",
+            "第一次失败立即停止",
+            "不得修改源模型",
+            "不得创建任何文件或调用 Builder",
+            "user-confirmation.md",
+            "testcase.xmind",
         ):
+            self.assertIn(marker, contract)
+
+    def test_source_contract_still_contains_semantic_quality_fields(self):
+        text = (ROOT / "rules/templates/qa-source-models.md").read_text(encoding="utf-8")
+        for marker in ("confirmation_points", "fact_ids", "test_dimension_assessment", "scope_dispositions"):
             self.assertIn(marker, text)
-
-    def test_source_contract_contains_first_generation_fields(self):
-        text = (
-            ROOT / "rules/templates/qa-source-models.md"
-        ).read_text(encoding="utf-8")
-        for marker in (
-            "confirmation_points",
-            "statement",
-            "fact_ids",
-            "test_dimension_assessment",
-            "condition_matrix_applicability",
-            "scope_dispositions",
-            "risk_directions",
-            "Evidence excerpt",
-        ):
-            self.assertIn(marker, text)
-
-    def test_success_and_blocked_audit_fields_are_declared_in_builder(self):
-        source = (
-            ROOT / "scripts/build_qa_artifacts.py"
-        ).read_text(encoding="utf-8")
-        for marker in (
-            "requirement_model_hash",
-            "risk_model_hash",
-            "testcase_model_hash",
-            "source_model_paths",
-            "invocation_id",
-            "retry_of_run_id",
-            "retry_reason",
-            "external_source_model_change_detected",
-            "builder_internal_patch_count",
-            "formal_artifact_patch_count",
-        ):
-            self.assertIn(marker, source)
 
 
 if __name__ == "__main__":

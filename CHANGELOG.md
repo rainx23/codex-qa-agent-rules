@@ -8,6 +8,7 @@
 
 ### Added
 
+- 新增无状态聊天确认保存入口、默认 Local 五项用户交付、Evidence Traceability 与 Generation Report，以及多入口歧义和业务目录临时 Python 增量门禁。
 - 新增 Local/Formal Profile 路由、Local 无 Manifest 的 `validate_task`、coverage-plan 数组根节点 CLI 回归以及输出白名单/重复 XMind/临时脚本门禁。
 - 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
 - 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
@@ -19,11 +20,13 @@
 
 ### Changed
 
+- 日常流程不再创建或依赖 task_id、run_id、qa-tasks、Checkpoint、confirmation-only 或 resume 状态；阻断项只在聊天中集中确认，用户回答保存为 `user-confirmation.md` 后执行一次正式构建。
+- 普通 Skill 只加载一份精简运行契约，默认不读取全部 core、Schema、历史 testcases、其他 smoke-inputs、无关知识或历史产物。
 - 正式入口默认使用 Local；“正式 XMind”不再隐式触发归档，只有明确归档词或 `--profile formal` 才追加 Manifest、Index、Evidence Bundle、Delivery Summary 和完整 Audit。
-- 构建中间文件统一进入 `.qa-work/<task-id>/<run-id>/` 并默认清理；Formal Summary 改为在真实 Validator 全部通过后生成。
+- 构建中间文件统一进入内部 `.qa-work/qa-build-*` 并默认清理；Formal Summary 改为在真实 Validator 全部通过后生成。
 - 首次源模型现在严格分离稳定业务入口、`environment_refs` 环境和正式条件字段；环境/场景后缀不再被接受为入口。
 - 六入口以上的无歧义公共集合统一使用既有 `shared_entry_scope`，包括只服务一个 TC 的范围，并保持 Markdown、XMind 和入口覆盖共同识别。
-- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次 blocked 后默认停止，显式受控重试要求源模型 Hash 发生变化。
+- Testcase Model 现在先生成唯一 Outline，并由同一对象渲染 Markdown、Workbook 和执行追踪校验；单步骤多条预期不再被 `zip` 截断。首次失败后停止，不提供自动或受控重试状态。
 - 日常生成链在落盘前完成模型、覆盖、报告、追踪和 Markdown 内存预检，并复用同一个 Markdown outline 完成转换及正式 Manifest 校验。
 - Delivery Summary 可消费已验证结果，正式构建不再为了展示状态重复扫描产物；Codex 与 CodeBuddy 继续共享根目录正式 Skills 和脚本。
 - Requirement、Testcase 与 Artifact Skills 统一读取同一份源模型模板；无歧义旧字段由共享入口迁移，不可猜测 Risk 业务语义在正式写入前阻断。

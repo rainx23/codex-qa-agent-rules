@@ -9,8 +9,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 
 将本 Skill 的根目录解析为当前 `SKILL.md` 向上两级的仓库根目录。
 
-开始校验前完整读取 `../../rules/core/conversation-delivery-contract.md`，并将聊天回复视为正式交付的一部分。
-正式生成阶段复用已加载的 `../../rules/templates/qa-generation-runtime-contract.md` 与 `../../rules/templates/qa-source-models.md`，不重复读取 README、发布文档或生成 Schema。
+正式生成阶段只复用已加载的 `../../rules/templates/qa-generation-runtime-contract.md`，不重复读取 core、README、发布文档、源模型模板或生成 Schema。
 
 ## 执行流程
 
@@ -32,7 +31,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 9. 修改规则、Skill、Schema、脚本、测试、版本或 CI 时，仍运行 `python ../../scripts/validate_release.py`，该命令属于规则仓库发布校验，不属于业务用例生成。
 10. 任一当前质量校验首次失败后立即停止。禁止空模型初始化、JSON Patch、`replace_in_file`、源模型 patch、正式产物 patch、自动修复后重跑或重复执行相同校验。
    - Validator 返回错误时必须立即非零退出；不得继续发布、更新 Index 或生成成功 Summary。Summary、Manifest 与 Audit 状态必须来自真实校验结果。
-   - 临时内容只写入 `.qa-work/<task-id>/<run-id>/` 并默认清理；输出目录执行 Profile 白名单、临时 Python、重复 XMind 与 `*_workbook.xmind` 门禁。
+   - 内部临时内容只写入 `.qa-work/qa-build-*` 并在成功和失败后清理；输出目录执行 Profile 白名单、临时 Python、重复 XMind 与 `*_workbook.xmind` 门禁。
 11. 没有对应知识、SQL、接口自动化或归档产物时，不得搜索默认文件或增加无关调用。
 12. 日常任务只读取用户明确提供的本次输入；历史 testcase、Manifest、Index、Audit、Markdown 和 XMind 只有用户明确要求复用或对比时才允许读取。
 

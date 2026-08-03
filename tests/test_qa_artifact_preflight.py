@@ -101,6 +101,7 @@ class QaArtifactPreflightTests(unittest.TestCase):
                     source_type="requirement",
                     source_files=[ROOT / "tests/fixtures/sources/requirement.md"],
                     index_path=index,
+                    build_audit_path=directory / "build-audit.json",
                     profile="formal",
                     generated_at="2026-07-24 00:00:00",
                     formal_validator=formal,
@@ -121,11 +122,7 @@ class QaArtifactPreflightTests(unittest.TestCase):
             self.assertIn(
                 "requirement_model_hash", build_audit["runs"][0]
             )
-            self.assertFalse(
-                build_audit["runs"][0][
-                    "external_source_model_change_detected"
-                ]
-            )
+            self.assertNotIn("external_source_model_change_detected", build_audit["runs"][0])
             self.assertEqual(
                 ["build_and_render", "preflight", "publish", "validate_task"],
                 [item["stage"] for item in audit["runs"][0]["stages"]],

@@ -101,13 +101,11 @@ class ProfiledBuildTests(unittest.TestCase):
             self.assertEqual("local", result["profile"])
             self.assertEqual(
                 {
-                    "requirement-analysis.json",
-                    "diff-impact.json",
-                    "risk-coverage-matrix.json",
-                    "testcase-model.json",
-                    "requirement-analysis.md",
-                    "qa-profile-local-success.xmind.md",
-                    "qa-profile-local-success.xmind",
+                    "requirement-analysis-report.md",
+                    "testcase.xmind.md",
+                    "testcase.xmind",
+                    "evidence-traceability.md",
+                    "generation-report.md",
                 },
                 names,
             )
@@ -116,29 +114,8 @@ class ProfiledBuildTests(unittest.TestCase):
             update.assert_not_called()
             render_summary.assert_not_called()
             self.assertFalse((ROOT / ".qa-work/qa-profile-local-success").exists())
-            validation = subprocess.run(
-                [
-                    sys.executable,
-                    "scripts/validate_task.py",
-                    "--profile", "local",
-                    "--requirement", result["paths"]["requirement"],
-                    "--diff", result["paths"]["diff"],
-                    "--risk", result["paths"]["risk"],
-                    "--testcase", result["paths"]["testcase"],
-                    "--report", result["paths"]["report"],
-                    "--xmind-markdown", result["paths"]["markdown"],
-                    "--xmind", result["paths"]["xmind"],
-                ],
-                cwd=ROOT,
-                check=False,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-            )
-            self.assertEqual(
-                0, validation.returncode, validation.stdout + validation.stderr
-            )
-            self.assertIn("SUMMARY profile=local passed=1", validation.stdout)
+            self.assertNotIn("requirement", result["paths"])
+            self.assertIn("## XMind 校验结果", (directory / "output/generation-report.md").read_text(encoding="utf-8"))
 
     def test_formal_adds_archive_artifacts_without_second_xmind(self):
         validator = Mock(return_value=[])
