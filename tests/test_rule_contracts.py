@@ -50,11 +50,12 @@ class RuleContractTests(unittest.TestCase):
         zentao = ROOT / "rules/profiles/zentao.md"
         self.assertTrue(contract.is_file())
         self.assertTrue(zentao.is_file())
-        for skill_name in ("qa-requirement-analysis", "qa-diff-impact-analysis", "qa-artifact-validation"):
+        for skill_name in ("qa-diff-impact-analysis", "qa-artifact-validation"):
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("analysis-report-contract.md", text)
         requirement_skill = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
-        self.assertIn("profiles/zentao.md", requirement_skill)
+        self.assertIn("qa-confirmation-runtime-contract.md", requirement_skill)
+        self.assertIn("../../rules/profiles", requirement_skill)
 
     def test_readme_links_and_real_inventory(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -81,9 +82,14 @@ class RuleContractTests(unittest.TestCase):
     def test_conversation_delivery_contract_is_loaded_by_all_qa_delivery_skills(self):
         contract = ROOT / "rules/core/conversation-delivery-contract.md"
         self.assertTrue(contract.is_file())
-        for skill_name in ("qa-requirement-analysis", "qa-testcase-design", "qa-artifact-validation"):
+        for skill_name in ("qa-testcase-design", "qa-artifact-validation"):
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("conversation-delivery-contract.md", text)
+        requirement = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("qa-confirmation-runtime-contract.md", requirement)
+        self.assertIn("用户真实回答且 Confirmation Gate 通过后", requirement)
 
     def test_artifact_skill_runs_deterministic_delivery_renderer(self):
         artifact = (ROOT / "skills/qa-artifact-validation/SKILL.md").read_text(encoding="utf-8")

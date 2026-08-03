@@ -14,7 +14,7 @@
 
 ## confirmation_only 集中确认回复
 
-发现首个 blocking Confirmation 时立即停止下游产物生成，但继续扫描剩余需求；扫描完成后在一次聊天回复中逐项输出全部问题，不得逐个追问。使用 `scripts/render_confirmation_summary.py --requirement <checkpoint>` 渲染以下固定内容：
+发现首个 blocking Confirmation 时立即停止下游产物生成，但继续扫描当前需求中的剩余歧义；扫描完成后在一次聊天回复中逐项输出全部问题，不得逐个追问。只使用 `scripts/build_qa_artifacts.py confirmation-only` 生成并校验一次 Checkpoint 和集中确认摘要，不得直接调用底层渲染器绕过正式入口。输出固定内容：
 
 ```markdown
 ## 分析范围

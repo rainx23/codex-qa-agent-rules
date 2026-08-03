@@ -30,6 +30,7 @@
 | `test_expected_results_pipeline.py` | Model/Outline/Markdown/Workbook 有序预期一致性、格式规范化、详细差异诊断和 blocked 重试保护 | 是 |
 | `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
 | `test_confirmation_workflow.py` | 一次授权、confirmation_only、集中确认、部分/批量回复、自动续跑和快慢校验分层 | 是 |
+| `test_confirmation_only_entry.py` | 原始需求到集中确认的唯一 CLI、来源自动绑定、单次状态机、临时 Python 与下游阻塞门禁 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
 | `test_openspec_removal.py` | OpenSpec 来源硬删除、保留来源、当前路由/Skill、生成 Schema 与历史 JSON 无依赖 | 是 |
 | `test_codebuddy_adapter.py` | CodeBuddy 总入口、包装 Skill 清单、名称、描述和正式 Skill 引用一致性 | 是 |

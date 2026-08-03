@@ -58,7 +58,7 @@
 - 需求分析和测试用例任务的聊天交付严格遵守 rules/core/conversation-delivery-contract.md；文件已写入不等于已完成交付说明，最终摘要由确定性渲染器生成。
 - 每次生成报告或用例后，只校验本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook。只有用户明确要求归档、登记或更新索引时，才按 `rules/core/artifact-governance-rules.md` 生成 Manifest 并更新 Index。
 - 规则相关同名文件在根目录与 codex-qa-agent-rules 中同步；历史索引行可不同，但编码和表结构必须一致。
-- 日常测试用例生成按 `rules/templates/qa-generation-runtime-contract.md`、`rules/templates/qa-source-models.md` 执行，统一使用 `scripts/build_qa_artifacts.py`；只处理本次 Requirement/Risk/Testcase Model、XMind Markdown 和 Workbook，首次质量校验失败后立即停止。普通生成不得生成或校验 Manifest、不得读取或更新 `testcases/index.md`、不得扫描历史 testcase、不得生成 Pipeline Audit，也不得使用临时脚本、JSON Patch、`replace_in_file` 或自动修复重跑。只有用户明确要求归档时才继续完整归档链。修改规则仓库时仍使用 `scripts/validate_release.py`。
+- 普通需求任务的前置阶段只读取 `rules/templates/qa-confirmation-runtime-contract.md`，并且只调用一次 `scripts/build_qa_artifacts.py confirmation-only`；不得先读取完整 core rules、Schema、全部 Profile、历史 testcases、其他 smoke-inputs 或无关 qa-knowledge。用户真实回答且 Confirmation Gate 通过后，才按 `rules/templates/qa-generation-runtime-contract.md`、`rules/templates/qa-source-models.md` 进入现有正式生成链。首次校验失败立即停止，不得使用临时脚本、JSON Patch、`replace_in_file` 或自动修复重跑。
 - 所有构建临时内容只能位于 `.qa-work/<task-id>/<run-id>/`，成功和失败默认清理，只有显式 `--keep-workdir` 才保留；正式输出目录必须符合当前 Profile 白名单，同一任务最终只允许一个 `.xmind`，禁止 `*_workbook.xmind` 和临时 Python。
 - 首次源模型必须将稳定业务入口、环境和条件分开：入口名称不得带环境/状态/场景后缀，环境使用 `environment_refs`，条件使用正式条件字段；六个及以上同规则真实入口直接使用现有 `shared_entry_scope`。
 - 严禁新增数据库连接、数据库探测或 SQL 自动执行；SQL 只能生成和静态校验，没有用户执行结果不得标记 executed/passed/failed。

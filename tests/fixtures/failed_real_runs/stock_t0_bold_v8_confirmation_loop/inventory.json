@@ -1,0 +1,14 @@
+{
+  "fixture_id": "stock_t0_bold_v8_confirmation_loop",
+  "captured_from": "real CodeBuddy smoke failure",
+  "files": [
+    {"fixture_path": "fix_requirement.py.txt", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/fix_requirement.py", "size": 1598, "sha256": "62985049ad49dc6bcb89cf5cb2dd832dabf1b4a04278c1d0fce4cf6c8371472d"},
+    {"fixture_path": "fix_all.py.txt", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/fix_all.py", "size": 4786, "sha256": "fa7a51cf52b390f05167411f5da0e5cedaae57e78fdb8c03fc3a0f2b834f6d75"},
+    {"fixture_path": "fix_condition.py.txt", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/fix_condition.py", "size": 2026, "sha256": "ab91fc55846ca5b1423421f2ba6fef0944a6fc2f3a2411ec9ee9386198847b31"},
+    {"fixture_path": "fix_scope.py.txt", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/fix_scope.py", "size": 1375, "sha256": "c50d16e66aacf24f1376c52c69c72b5edc9f1f13f471f2cee1250dd495f3fa48"},
+    {"fixture_path": "requirement-analysis-checkpoint.json", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/checkpoint/requirement-analysis-checkpoint.json", "size": 39142, "sha256": "a52b60f2c5c2bdf0805739255f142cbbed0b7d7449cff4ca4813a073bd21b816"},
+    {"fixture_path": "risk-coverage-matrix.json", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/models/risk-coverage-matrix.json", "size": 8106, "sha256": "1ad8b27cdba7450d81fe507fce834f05d5389ea4c6efdbcdd7009cc217bd45a0"},
+    {"fixture_path": "testcase-model.json", "original_path": "D:/qa-test-workspace/.qa-work/stock-t0-bold-v8/models/testcase-model.json", "size": 14669, "sha256": "0cc5acbea272cab066c1a008e2b935162f2f164732947520b15cee2fc0167dcd"},
+    {"fixture_path": "coverage-plan.json", "original_path": "D:/qa-test-workspace/rule/codex-qa-agent-rules/qa-tasks/stock-t0-bold-20260803/coverage-plan.json", "size": 3424, "sha256": "d8bff3bfef439b4385ec4c42681a6be54c6efafa127993b760d3276d4624e4bc"}
+  ]
+}

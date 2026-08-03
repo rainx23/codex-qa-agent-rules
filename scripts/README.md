@@ -41,7 +41,7 @@
 - XMind 校验拒绝 `...`/`……` 截断标记，并对未加括号的混合 `AND/OR` 输出 warning；不设置任何节点长度 error 或 warning。
 - 正式产物在发布/CI 中运行 `python scripts/validate_formal_artifacts.py`；单个 Workbook 可使用 `python scripts/verify_xmind.py path/to/case.xmind --markdown path/to/case.xmind.md` 复验。
 - 最终聊天交付使用 `python scripts/render_delivery_summary.py --manifest path/to/manifest.json --check`；可选 `--output` 保存副本，独立文件使用 `validate_delivery_summary.py --manifest ... --summary ...` 校验。`--check` 不会再次完整渲染摘要。
-- 第一阶段集中确认使用 `python scripts/render_confirmation_summary.py --requirement path/to/checkpoint.json`；该阶段不得创建 Manifest 或草稿测试产物。
+- 第一阶段集中确认唯一使用 `python scripts/build_qa_artifacts.py confirmation-only --confirmation-input path/to/minimal-input.json --source-file path/to/requirement.txt --output-dir path/to/output --task-id TASK --run-id RUN`。入口自动保存来源快照并绑定 Evidence，只写一次最小 Checkpoint、校验一次、渲染一次；不得直接调用渲染器拼装前置流程。
 - `qa_modes.py` 的 pre_review 与知识候选函数只处理模式边界和结构化结果；候选提示不触发检索或持久化，extract_candidate 也不写入知识库。
 - 日常完整生成使用 `python scripts/build_qa_artifacts.py --requirement ... --risk ... --testcase ... --output-dir ... --artifact-id ... --source-id ... --source-file ...`，默认 `--profile local`；多个输入源按相同顺序重复传入 `--source-id` 与 `--source-file`，统一登记到 Source Registry。只有明确归档任务才使用 `--profile formal`（兼容 `--archive`）。Local 不生成 Manifest、Index、Delivery Summary、Evidence Bundle 或 Pipeline Audit。临时内容统一位于 `.qa-work/<task-id>/<run-id>/` 并默认清理，只有 `--keep-workdir` 保留。coverage plan 使用 JSON 数组根节点。
 

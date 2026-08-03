@@ -8,6 +8,7 @@
 
 ### Added
 
+- 新增 `build_qa_artifacts.py confirmation-only` 唯一前置入口、最小 Checkpoint 契约、持久 run-state 单次限制和原始来源自动快照/Evidence 绑定。
 - 新增 Local/Formal Profile 路由、Local 无 Manifest 的 `validate_task`、coverage-plan 数组根节点 CLI 回归以及输出白名单/重复 XMind/临时脚本门禁。
 - 新增有序 expected_results 格式规范化、逐项差异诊断、TC003 脱敏 Fixture，以及基于源模型 Hash 的 blocked 重试审计。
 - 新增正式 `build_qa_artifacts.py`、只读 `preflight_qa_artifacts.py` 和共享确定性构建内核，支持从 Requirement/Risk/Testcase 单一模型链一次生成报告、XMind、Manifest、Index、摘要和真实 pipeline audit。
@@ -19,6 +20,7 @@
 
 ### Changed
 
+- 普通需求前置阶段只加载精简集中确认运行契约；完整 Requirement、Risk、Testcase、coverage-plan 和正式 Profile 规则延迟到用户真实确认通过后加载。
 - 正式入口默认使用 Local；“正式 XMind”不再隐式触发归档，只有明确归档词或 `--profile formal` 才追加 Manifest、Index、Evidence Bundle、Delivery Summary 和完整 Audit。
 - 构建中间文件统一进入 `.qa-work/<task-id>/<run-id>/` 并默认清理；Formal Summary 改为在真实 Validator 全部通过后生成。
 - 首次源模型现在严格分离稳定业务入口、`environment_refs` 环境和正式条件字段；环境/场景后缀不再被接受为入口。
@@ -33,6 +35,7 @@
 
 ### Fixed
 
+- 修复 confirmation_only 可在校验失败后修补重跑、在 blocking 未解决时提前生成下游模型，以及临时 Python 门禁未覆盖 Builder 前置阶段的问题。
 - 修复 coverage-plan 被对象专用 JSON 读取器拒绝、Validator 错误后继续、成功 Summary 状态硬编码、Local 写入归档产物及重复/临时产物缺少门禁的问题。
 - 修复确定性字段、条件覆盖定位、Risk Evidence、计数和表现层数据在生成后才暴露并依赖临时脚本修补的问题。
 - 修复 Evidence 占位 Hash/时间/行摘录、空入口分支、共享范围标题、模糊预期以及预检失败缺少可审计诊断的问题。

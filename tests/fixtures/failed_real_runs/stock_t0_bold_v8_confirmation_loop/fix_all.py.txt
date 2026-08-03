@@ -1,0 +1,93 @@
+# -*- coding: utf-8 -*-
+import json, hashlib, re
+from pathlib import Path
+
+base = Path(r"D:\qa-test-workspace\rule\codex-qa-agent-rules\qa-tasks\stock-t0-bold-20260803")
+
+def confirmation_question_hash(source_namespace, confirmation_id, requirement_source_hash, question):
+    payload = "\n".join((
+        str(source_namespace).strip(),
+        str(requirement_source_hash).strip(),
+        re.sub(r"\s+", " ", str(question)).strip(),
+    ))
+    return "sha256:" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+# ---- Fix requirement model ----
+req_path = base / "checkpoint" / "requirement-analysis-checkpoint.json"
+req = json.load(open(req_path, encoding="utf-8"))
+registry = req["source_registry"]
+namespace = ",".join(item["source_id"] for item in registry)
+source_hash = registry[0]["content_hash"]
+for point in req["confirmation_points"]:
+    point["source_namespace"] = namespace
+    point["requirement_source_hash"] = source_hash
+    point["question_hash"] = confirmation_question_hash(namespace, point["confirmation_id"], source_hash, point.get("question") or point.get("statement"))
+    for field in ("decision_evidence", "resolution_evidence_references"):
+        for reference in point.get(field, []):
+            if isinstance(reference, dict):
+                reference["confirmation_id"] = point["confirmation_id"]
+                reference["question_hash"] = point["question_hash"]
+
+req["condition_matrix"] = {
+    "dimensions": [
+        {"dimension_id": "strategy_type", "dimension_name": "策略类型", "values": ["先买后卖", "先卖后买"]},
+        {"dimension_id": "entry", "dimension_name": "入口位置", "values": ["汇总卡", "列表", "弹窗", "历程"]}
+    ],
+    "combination_generation": {
+        "mode": "grouped_cross_product",
+        "groups": [
+            {
+                "group_id": "G-ALL",
+                "fixed_values": {},
+                "variable_dimensions": [
+                    {"dimension_id": "strategy_type", "values": ["先买后卖", "先卖后买"]},
+                    {"dimension_id": "entry", "values": ["汇总卡", "列表", "弹窗", "历程"]}
+                ],
+                "expected_combination_count": 8
+            }
+        ]
+    },
+    "required_combinations": [
+        {"combination_id": "COM-01", "dimension_values": {"strategy_type": "先买后卖", "entry": "汇总卡"}, "covered_by_tc_ids": ["TC001", "TC002"]},
+        {"combination_id": "COM-02", "dimension_values": {"strategy_type": "先卖后买", "entry": "汇总卡"}, "covered_by_tc_ids": ["TC001", "TC002"]},
+        {"combination_id": "COM-03", "dimension_values": {"strategy_type": "先买后卖", "entry": "列表"}, "covered_by_tc_ids": ["TC001", "TC002"]},
+        {"combination_id": "COM-04", "dimension_values": {"strategy_type": "先卖后买", "entry": "列表"}, "covered_by_tc_ids": ["TC001", "TC002"]},
+        {"combination_id": "COM-05", "dimension_values": {"strategy_type": "先买后卖", "entry": "弹窗"}, "covered_by_tc_ids": ["TC003", "TC004"]},
+        {"combination_id": "COM-06", "dimension_values": {"strategy_type": "先卖后买", "entry": "弹窗"}, "covered_by_tc_ids": ["TC003", "TC004"]},
+        {"combination_id": "COM-07", "dimension_values": {"strategy_type": "先买后卖", "entry": "历程"}, "covered_by_tc_ids": ["TC001", "TC002"]},
+        {"combination_id": "COM-08", "dimension_values": {"strategy_type": "先卖后买", "entry": "历程"}, "covered_by_tc_ids": ["TC001", "TC002"]}
+    ],
+    "excluded_combinations": [],
+    "coverage_summary": {
+        "required_combination_count": 8,
+        "covered_combination_count": 8,
+        "excluded_combination_count": 0
+    }
+}
+json.dump(req, open(req_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print("requirement fixed")
+
+# ---- Fix risk model ----
+risk_path = base / "models" / "risk-coverage-matrix.json"
+risk = json.load(open(risk_path, encoding="utf-8"))
+for item in risk["risk_items"]:
+    item["requirement_ids"] = ["REQ-AC-001", "REQ-AC-002"]
+risk["coverage_summary"] = {
+    "total_risks": 3,
+    "covered_risk_count": 3,
+    "p0": 2,
+    "p1": 1,
+    "p2": 0,
+    "covered_by_tc": ["RISK-001", "RISK-002", "RISK-003"],
+    "active": ["RISK-001", "RISK-002", "RISK-003"]
+}
+json.dump(risk, open(risk_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print("risk fixed")
+
+# ---- Fix testcase model requirement_ids ----
+tc_path = base / "models" / "testcase-model.json"
+tc = json.load(open(tc_path, encoding="utf-8"))
+for case in tc["cases"]:
+    case["requirement_ids"] = ["REQ-AC-001", "REQ-AC-002"]
+json.dump(tc, open(tc_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print("testcase fixed")

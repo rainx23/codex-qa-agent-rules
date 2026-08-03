@@ -1,0 +1,307 @@
+{
+  "schema_version": "2.0.0",
+  "model_id": "TC-STOCK-T0-BOLD-V8",
+  "root_title": "T0股气泡悬浮文案颜色与文案调整",
+  "branch_count": 0,
+  "execution_instance_count": 0,
+  "execution_instances": [],
+  "cases": [
+    {
+      "tc_id": "TC001",
+      "dimension": "功能测试",
+      "secondary_dimensions": [],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "PC端各入口指标气泡悬浮说明文字按买红卖绿着色",
+      "steps": [
+        "进入目标入口，找到含买相关内容的指标字段并悬停查看气泡",
+        "找到含卖相关内容的指标字段并悬停查看气泡",
+        "切换先买后卖策略后查看买/卖相关内容气泡",
+        "切换先卖后买策略后查看买/卖相关内容气泡",
+        "悬停查看非买/卖相关字段的气泡悬浮说明"
+      ],
+      "expected_results": [
+        "买相关内容的悬浮说明文字颜色为红色（红=#FF0000）",
+        "卖相关内容的悬浮说明文字颜色为绿色（绿=#00FF00）",
+        "先买后卖策略下买红卖绿规则生效",
+        "先卖后买策略下买红卖绿规则生效",
+        "非买/卖相关字段的悬浮说明文字颜色保持原色"
+      ],
+      "risk_ids": ["RISK-001"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "deduplication_key": "气泡颜色-买红卖绿-全入口|RISK-001",
+      "core_deduplication_factors": {
+        "business_object": "指标气泡悬浮说明文字颜色",
+        "trigger_condition": "买/卖相关内容悬停",
+        "core_action": "悬停查看气泡",
+        "core_assertion": "买红卖绿规则生效且非相关字段保持原色",
+        "risk_semantics": "颜色着色错误",
+        "data_source": "T0股指标数据",
+        "calculation_basis": "买红卖绿着色规则",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    },
+    {
+      "tc_id": "TC002",
+      "dimension": "功能测试",
+      "secondary_dimensions": [],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "T0/底仓盈率与T0/底仓利额悬浮文案按策略公式口径展示",
+      "steps": [
+        "进入汇总卡-T0股弹窗，先买后卖策略下查看T0/底仓盈率悬浮文案",
+        "进入汇总卡-T0股弹窗，先卖后买策略下查看T0/底仓盈率悬浮文案",
+        "进入汇总卡-T0股弹窗，先买后卖策略下查看T0/底仓利额悬浮文案",
+        "进入汇总卡-T0股弹窗，先卖后买策略下查看T0/底仓利额悬浮文案"
+      ],
+      "expected_results": [
+        "T0/底仓盈率悬浮文案为T0/底仓利额÷已买金额*100%（先买后卖仅多股）",
+        "T0/底仓盈率悬浮文案为T0/底仓利额÷(已买金额+最后交易日收盘价*欠股数)*100%（先卖后买仅欠股）",
+        "T0/底仓利额悬浮文案为最后交易日收盘价*多买股数+已卖额-已买额（先买后卖仅多股）",
+        "T0/底仓利额悬浮文案为已卖额-已买额-(最后交易日收盘价*欠股数)（先卖后买仅欠股）"
+      ],
+      "risk_ids": ["RISK-002"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "deduplication_key": "T0底仓盈率利额-公式口径|RISK-002",
+      "core_deduplication_factors": {
+        "business_object": "T0/底仓盈率与利额悬浮文案",
+        "trigger_condition": "先买后卖/先卖后买策略",
+        "core_action": "查看悬浮文案",
+        "core_assertion": "文案公式口径与需求一致",
+        "risk_semantics": "公式口径错误",
+        "data_source": "T0股指标数据",
+        "calculation_basis": "策略公式",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    },
+    {
+      "tc_id": "TC003",
+      "dimension": "功能测试",
+      "secondary_dimensions": [],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "T0合盈、做T额及未母盈率/未母利额/T0盈率/T0利额悬浮文案按弹窗限定展示",
+      "steps": [
+        "进入汇总卡-T0股弹窗，切换策略查看T0合盈悬浮文案",
+        "进入列表及列表弹窗查看做T额悬浮文案",
+        "进入欠股弹窗查看未母盈率/未母利额/T0盈率/T0利额悬浮文案",
+        "进入多买股弹窗查看未母盈率/未母利额/T0盈率/T0利额悬浮文案",
+        "进入其他非欠股/多买股弹窗查看是否存在未母盈率/未母利额/T0盈率/T0利额悬浮文案"
+      ],
+      "expected_results": [
+        "T0合盈悬浮文案为先买后卖:T0合盈额÷ΣT0买额*100%、先卖后买:T0合盈额÷Σ(T0买额+最后交易日收盘价*欠股数)*100%",
+        "做T额悬浮文案为做T对应的Σ(买额+未母买额）",
+        "欠股弹窗展示先卖后买仅欠股口径的未母盈率/未母利额/T0盈率/T0利额悬浮文案",
+        "多买股弹窗展示先买后卖仅多股口径的未母盈率/未母利额/T0盈率/T0利额悬浮文案",
+        "非欠股/多买股弹窗的未母盈率/未母利额字段无悬浮文案展示，T0盈率/T0利额展示通用口径文案"
+      ],
+      "risk_ids": ["RISK-002"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "deduplication_key": "T0合盈做T额未母T0-弹窗限定|RISK-002",
+      "core_deduplication_factors": {
+        "business_object": "T0合盈/做T额/未母盈率利额/T0盈率利额悬浮文案",
+        "trigger_condition": "不同弹窗类型",
+        "core_action": "查看各弹窗悬浮文案",
+        "core_assertion": "各弹窗按限定展示对应文案",
+        "risk_semantics": "弹窗限定展示错误",
+        "data_source": "欠股/多买股数据",
+        "calculation_basis": "策略公式与弹窗限定",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    },
+    {
+      "tc_id": "TC004",
+      "dimension": "功能测试",
+      "secondary_dimensions": [],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "主列表欠股/多买股字段买卖关系悬浮文案展示",
+      "steps": [
+        "进入主列表找到欠股字段并悬停查看悬浮文案",
+        "进入主列表找到多买股字段并悬停查看悬浮文案"
+      ],
+      "expected_results": [
+        "欠股悬浮文案内容为先卖后买、仅欠股策略对应买卖关系：待买入平仓的股票",
+        "多买股悬浮文案内容为先买后卖、仅多股策略对应买卖关系：待卖出平仓的股票"
+      ],
+      "risk_ids": ["RISK-002"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "deduplication_key": "主列表-欠股多买股-买卖关系文案|RISK-002",
+      "core_deduplication_factors": {
+        "business_object": "主列表欠股/多买股买卖关系悬浮文案",
+        "trigger_condition": "悬停欠股/多买股字段",
+        "core_action": "查看悬浮文案",
+        "core_assertion": "买卖关系文案与需求一致",
+        "risk_semantics": "买卖关系文案错误",
+        "data_source": "欠股/多买股数据",
+        "calculation_basis": "买卖关系定义",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    },
+    {
+      "tc_id": "TC005",
+      "dimension": "功能测试",
+      "secondary_dimensions": [],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "汇总卡-实际交易各雷达股指标悬浮文案展示",
+      "steps": [
+        "进入汇总卡-实际交易，查看股盈利比与建底仓股悬浮文案",
+        "进入汇总卡-实际交易，查看底仓浮盈与底仓浮盈额悬浮文案",
+        "进入汇总卡-实际交易，查看T0股悬浮文案",
+        "进入汇总卡-实际交易，切换策略查看T0天盈率悬浮文案",
+        "进入汇总卡-实际交易，查看T0天利额悬浮文案"
+      ],
+      "expected_results": [
+        "股盈利比悬浮文案为T0利额＞0的T0股占比，建底仓股悬浮文案为查询结果中建仓策略买入的股票",
+        "底仓浮盈悬浮文案为底仓盈利时底浮盈额÷持底买额*100%、底仓亏损时底浮盈额÷持底市值*100%，底仓浮盈额悬浮文案为Σ(当天收盘价*底仓股数-底仓买额)",
+        "T0股悬浮文案为查询时间内的做T股票",
+        "T0天盈率悬浮文案为先买后卖仅多股:T0天利额÷已买金额*100%、先卖后买仅欠股:T0天利额÷(已买金额-最后交易日收盘价*欠股数)*100%",
+        "T0天利额悬浮文案为先买后卖仅多股:最后交易日收盘价*多买股数+已卖额-已买额、先卖后买仅欠股:已卖额-已买额-(最后交易日收盘价*欠股数)"
+      ],
+      "risk_ids": ["RISK-002"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "deduplication_key": "汇总卡-实际交易-雷达股指标文案|RISK-002",
+      "core_deduplication_factors": {
+        "business_object": "汇总卡实际交易雷达股指标悬浮文案",
+        "trigger_condition": "查看雷达股指标悬浮文案",
+        "core_action": "查看悬浮文案",
+        "core_assertion": "指标文案与需求公式一致",
+        "risk_semantics": "雷达股指标文案错误",
+        "data_source": "雷达股指标数据",
+        "calculation_basis": "指标公式",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    },
+    {
+      "tc_id": "TC006",
+      "dimension": "回归测试",
+      "secondary_dimensions": ["功能测试"],
+      "common_entry": "气泡悬浮文案入口",
+      "module_level_1": null,
+      "module_level_2": null,
+      "test_point": "悬浮文案颜色与文案调整未影响既有气泡展示与其他字段",
+      "steps": [
+        "在PC端各入口查看未调整字段的气泡悬浮说明",
+        "查看非买/卖相关字段的悬浮文案",
+        "对比调整前后未调整字段的悬浮文案内容与颜色"
+      ],
+      "expected_results": [
+        "未调整字段的悬浮说明文字内容与变更前逐字段一致",
+        "非买/卖相关字段的悬浮文案颜色与变更前一致（保持原色）",
+        "未调整字段的悬浮说明文字中未出现买红卖绿着色"
+      ],
+      "risk_ids": ["RISK-003"],
+      "requirement_ids": ["REQ-AC-001", "REQ-AC-002"],
+      "change_ids": [],
+      "historical_defect_ids": [],
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "regression_scope": "关联回归",
+      "deduplication_key": "回归-气泡既有展示-未受影响|RISK-003",
+      "core_deduplication_factors": {
+        "business_object": "既有气泡悬浮说明与其他字段",
+        "trigger_condition": "调整前后对比",
+        "core_action": "对比未调整字段悬浮文案",
+        "core_assertion": "未调整字段内容与颜色保持原状",
+        "risk_semantics": "回归影响",
+        "data_source": "既有气泡数据",
+        "calculation_basis": "既有展示规则",
+        "exception_handling": "未定义额外异常兜底"
+      },
+      "shared_entry_scope_id": "SES-STOCK-T0-BOLD"
+    }
+  ],
+  "shared_entry_scope": {
+    "scope_id": "SES-STOCK-T0-BOLD",
+    "scope_title": "适用入口（以下全部TC均需逐项执行）",
+    "applies_to_tc_ids": ["TC001", "TC002", "TC003", "TC004", "TC005", "TC006"],
+    "groups": [
+      {
+        "group_name": "汇总卡类弹窗",
+        "subgroups": [
+          {
+            "subgroup_name": "汇总卡弹窗",
+            "entries": [
+              {"entry_name": "汇总卡-T0股弹窗"},
+              {"entry_name": "汇总卡-检查策略弹窗"},
+              {"entry_name": "汇总卡-实际交易"},
+              {"entry_name": "汇总卡-欠股弹窗"},
+              {"entry_name": "汇总卡-多买股弹窗"}
+            ]
+          },
+          {
+            "subgroup_name": "汇总卡弹窗-历程",
+            "entries": [
+              {"entry_name": "汇总卡-T0股弹窗-历程"},
+              {"entry_name": "汇总卡-检查策略弹窗-历程"}
+            ]
+          }
+        ]
+      },
+      {
+        "group_name": "列表及列表弹窗",
+        "subgroups": [
+          {
+            "subgroup_name": "主列表",
+            "entries": [
+              {"entry_name": "主列表"}
+            ]
+          },
+          {
+            "subgroup_name": "列表弹窗",
+            "entries": [
+              {"entry_name": "列表-预选股弹窗"},
+              {"entry_name": "列表-成交股弹窗"},
+              {"entry_name": "列表-已买股弹窗"},
+              {"entry_name": "列表-已卖股弹窗"},
+              {"entry_name": "列表-欠股弹窗"},
+              {"entry_name": "列表-多买股弹窗"}
+            ]
+          },
+          {
+            "subgroup_name": "列表弹窗-历程",
+            "entries": [
+              {"entry_name": "列表-预选股/成交股/已买股/已卖股-历程"}
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

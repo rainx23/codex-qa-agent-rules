@@ -8,6 +8,9 @@ import sys
 from pathlib import Path
 
 from qa_contracts import load_json, validate_requirement_model
+from qa_workflow import (
+    MINIMAL_CONFIRMATION_CHECKPOINT, validate_minimal_confirmation_checkpoint,
+)
 
 
 def _evidence_root(path: Path) -> Path:
@@ -18,10 +21,51 @@ def _evidence_root(path: Path) -> Path:
     return resolved.parent
 
 
-def render_confirmation_summary(model: dict, *, evidence_root: Path | None = None) -> str:
+def _render_minimal_confirmation_summary(model: dict) -> str:
+    lines = ["## 分析范围", ""]
+    lines.extend(f"- {item}" for item in model["scope"])
+    lines.extend(["", "## 最小事实摘要", ""])
+    lines.extend(
+        f"- {item['fact_id']}：{item['statement']}"
+        for item in model["fact_summary"]
+    )
+    lines.extend(["", "## 集中确认问题", ""])
+    for point in model["confirmation_points"]:
+        lines.extend([
+            f"### {point['confirmation_id']}", "",
+            f"- 问题：{point['question']}",
+            f"- 级别：{point['severity']}",
+            f"- 原因：{point['reason']}",
+            f"- 影响项：{'、'.join(point['affected_items'])}",
+            f"- 原始证据：{point['source_reference']['excerpt']}",
+            "",
+        ])
+    lines.extend([
+        "## 当前状态", "",
+        "- 已停止在 confirmation_only，等待用户集中回答。",
+        "- 未生成 Risk Matrix、Testcase Model、coverage-plan、Markdown 或 XMind。",
+    ])
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def render_confirmation_summary(
+    model: dict,
+    *,
+    evidence_root: Path | None = None,
+    validated: bool = False,
+) -> str:
     if model.get("workflow_stage") != "confirmation_only":
         raise ValueError("仅 confirmation_only 阶段可渲染集中确认回复")
-    errors = validate_requirement_model(model, evidence_root=evidence_root)
+    if model.get("checkpoint_type") == MINIMAL_CONFIRMATION_CHECKPOINT:
+        errors = [] if validated else validate_minimal_confirmation_checkpoint(
+            model, evidence_root=evidence_root or Path.cwd()
+        )
+        if errors:
+            raise ValueError("Requirement checkpoint 无效：" + "; ".join(errors))
+        return _render_minimal_confirmation_summary(model)
+    errors = [] if validated else validate_requirement_model(
+        model, evidence_root=evidence_root
+    )
     if errors:
         raise ValueError("Requirement checkpoint 无效：" + "; ".join(errors))
 

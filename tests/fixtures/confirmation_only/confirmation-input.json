@@ -1,0 +1,22 @@
+{
+  "fact_summary": [
+    {
+      "statement": "支持按证券代码查询基础股份",
+      "excerpt": "支持按证券代码查询基础股份，并展示当前可用数量。"
+    }
+  ],
+  "scope": [
+    "证券代码查询",
+    "基础股份数量展示"
+  ],
+  "confirmations": [
+    {
+      "confirmation_id": "CONF-001",
+      "question": "查询范围是否包含冻结股份与未交收股份？",
+      "severity": "blocking",
+      "reason": "原始需求未定义数量口径",
+      "affected_items": ["数量计算", "查询结果"],
+      "excerpt": "查询范围是否包含冻结股份与未交收股份，原始需求没有说明。"
+    }
+  ]
+}

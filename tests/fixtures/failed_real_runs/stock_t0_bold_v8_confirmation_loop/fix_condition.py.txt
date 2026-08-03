@@ -1,0 +1,31 @@
+# -*- coding: utf-8 -*-
+import json
+from pathlib import Path
+
+base = Path(r"D:\qa-test-workspace\rule\codex-qa-agent-rules\qa-tasks\stock-t0-bold-20260803")
+tc_path = base / "models" / "testcase-model.json"
+tc = json.load(open(tc_path, encoding="utf-8"))
+
+coverage_by_tc = {
+    "TC001": [
+        {"combination_id": "COM-01", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先买后卖", "entry": "汇总卡"}, "expected_match_state": "匹配"},
+        {"combination_id": "COM-03", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先买后卖", "entry": "列表"}, "expected_match_state": "匹配"},
+        {"combination_id": "COM-07", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先买后卖", "entry": "历程"}, "expected_match_state": "匹配"}
+    ],
+    "TC002": [
+        {"combination_id": "COM-02", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先卖后买", "entry": "汇总卡"}, "expected_match_state": "匹配"},
+        {"combination_id": "COM-04", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先卖后买", "entry": "列表"}, "expected_match_state": "匹配"},
+        {"combination_id": "COM-08", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先卖后买", "entry": "历程"}, "expected_match_state": "匹配"}
+    ],
+    "TC003": [
+        {"combination_id": "COM-05", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先买后卖", "entry": "弹窗"}, "expected_match_state": "匹配"},
+        {"combination_id": "COM-06", "coverage_type": "behavior", "dimension_values": {"strategy_type": "先卖后买", "entry": "弹窗"}, "expected_match_state": "匹配"}
+    ]
+}
+
+for case in tc["cases"]:
+    if case["tc_id"] in coverage_by_tc:
+        case["condition_coverage"] = coverage_by_tc[case["tc_id"]]
+
+json.dump(tc, open(tc_path, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+print("condition coverage added")
