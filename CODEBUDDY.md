@@ -17,7 +17,7 @@
 5. 执行脚本时继续使用仓库根目录的 `scripts/`，不得在 `.codebuddy/` 下复制脚本、Schema 或正式规则。
 6. CodeBuddy 包装 Skill 与原始 Skill 冲突时，始终以根目录 `AGENTS.md`、`skills/` 和 `rules/` 为准。
 
-普通需求任务的前置阶段只读取 `rules/templates/qa-confirmation-runtime-contract.md`，且只调用一次 `scripts/build_qa_artifacts.py confirmation-only`。不要读取历史 testcases、其他 smoke-inputs、无关 qa-knowledge、完整 core rules 或生成 Schema；确定性来源与 Evidence 字段由脚本绑定。存在 blocking 或首次校验失败时立即停止，不得创建临时 Python、修改 Checkpoint 或以同一 run_id 重跑。用户真实回答且 Confirmation Gate 通过后，正式产物生成阶段才追加读取 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md`。
+正式产物生成阶段只追加读取 `rules/templates/qa-generation-runtime-contract.md` 和 `rules/templates/qa-source-models.md`。首次源模型必须将稳定业务入口、`environment_refs` 环境和正式条件字段分开，六个及以上同规则入口直接使用现有 `shared_entry_scope`。不要重复读取根 README、测试 README、发布检查清单或完整生成 Schema；Schema 由正式脚本加载。首次 preflight blocked 后必须停止；不得修改源模型并自动再次调用。人工受控重试只能显式使用 builder 的 `--allow-retry --retry-reason`。
 
 ## CodeBuddy Skill
 

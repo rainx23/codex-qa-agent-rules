@@ -11,26 +11,37 @@ confirmed Fact 必须有非 inference 的可验证来源，不能使用 low conf
 
 ## 规则加载
 
-1. 普通需求任务的前置阶段只完整读取 `../../rules/templates/qa-confirmation-runtime-contract.md`，不展开全部 core rules、Schema 或正式生成契约。
-2. 仅当当前需求明确命中某个业务 Profile 时加载对应一个 `../../rules/profiles` 文件；不得枚举或加载无关 Profile。
-3. 用户真实回答且 Confirmation Gate 通过后，才读取 `../../rules/templates/qa-generation-runtime-contract.md` 和 `../../rules/templates/qa-source-models.md`，并交给现有正式生成链。
-4. 显式 `pre_review` 或其他非普通交付模式，只按该模式直接需要的单一契约加载；不读取历史产物学习格式。
+1. 完整读取 `../../rules/core/evidence-rules.md`。
+2. 完整读取 `../../rules/core/confirmation-gate.md`。
+3. 完整读取 `../../rules/core/analysis-report-contract.md`。
+4. 完整读取 `../../rules/core/traceability-rules.md`。
+5. 完整读取 `../../rules/core/structured-model-contract.md`。
+6. 完整读取 `../../rules/core/conversation-delivery-contract.md`。
+7. 正式生成时读取 `../../rules/templates/qa-generation-runtime-contract.md` 和 `../../rules/templates/qa-source-models.md`；同一任务只加载一次，不重复读取 README、发布文档或生成 Schema。
+8. 对禅道或同类分段需求，读取 `../../rules/profiles/zentao.md`，并以第三部分产品规则作为默认验收依据。
+9. 仅读取与需求匹配的其他 `../../rules/profiles` 文件。
+10. 用户要求生成最终用例时，将结构化结果交给 `../qa-testcase-design/SKILL.md`。
 
 ## 执行流程
 
 0. 先判断显式意图。只有用户明确要求需求预审/评审、完整性检查、缺失冲突歧义检查且未要求测试用例/XMind，或明确“只分析问题、暂不生成测试用例”时进入 `workflow_stage=pre_review`；同时要求预审/评审和生成/编写测试用例或 XMind 时必须进入 delivery，和普通“分析需求并编写测试用例”一样记录完整原始任务范围并执行 confirmation_only 两阶段链。若本轮消息是在回答已有 Confirmation，则读取此前 Checkpoint，将消息作为确认回复处理，不把它误判为独立新需求，也不要求用户重复“继续生成”。
 1. 确认每个需求来源均可读取，并说明本次分析范围。
-2. 只读取用户本轮明确提供的当前需求来源；不扫描历史 testcases、其他 smoke-inputs、无关 qa-knowledge 或历史产物。
-3. 只提取可由原文支持的最小事实摘要和 scope，不提前建立完整 Requirement Model、Acceptance Criteria 或测试维度矩阵。
-4. 扫描当前来源中的缺失、冲突和歧义并集中形成 Confirmation；每项只提供问题、级别、原因、影响项和可唯一定位的原文 excerpt。
-5. 进入 `workflow_stage=confirmation_only`，只提取最小事实摘要、scope 和全部 Confirmation；不得提前完成十类需求要素、八类测试维度、条件矩阵或 Acceptance Criteria。
-6. 将最小语义输入交给 `scripts/build_qa_artifacts.py confirmation-only`。来源登记、Evidence、稳定 ID、Hash、时间、行号和 excerpt 由脚本绑定；同一 run_id 只允许一次 Checkpoint 写入、一次校验和一次渲染。
-7. 前置阶段聊天只输出入口生成的集中确认问题、停止状态和必要路径，不回显完整模型或校验日志。
+2. 分析禅道需求时，区分第一部分业务背景与第三部分产品实现规则；优先采用用户确认的范围，不把普通背景与计划差异直接判定为阻塞冲突。
+3. 提取业务目标、系统或页面入口、角色、主流程、字段规则、数据定义、验收标准、异常行为和明确排除项。
+4. 建立事实表，区分确定事实、冲突事实、推断事实和缺失事实；每个核心结论都必须附允许的证据来源标签。
+   - 每个 Fact 引用与其陈述直接对应的精确行号和 excerpt；验收标准只复用关联 Fact 的 Evidence。字段存在、字段清单或支持多值/可追加多个值只证明结构或容量，不得推导过滤、统计、自动去重、重复拒绝/合并、保存、删除、继承或唯一性等行为；confirmed 行为 Fact 必须有明确表达同类行为的 current Evidence。
+   - 识别入口范围时只记录稳定页面、弹窗、接口或业务操作名称；环境、设备、状态和黑灰/非黑灰等条件必须作为独立维度。确认结果使用“全部某类入口”等汇总口径时，Requirement 必须保留可追踪的逐项入口映射或明确要求下游展开，不得把汇总文本当作已完成的结构化覆盖。
+   - 明确列出两个及以上条件维度时，在 Risk 之前建立结构化条件矩阵；按业务有效分组声明 fixed values、variable dimensions 和 expected count，由确定性 grouped cross product 生成 expected set，并要求 required + excluded 完整覆盖；配置存在性不得冒充行为覆盖。
+   - 对正式用例任务固定扫描八个测试分类维度并填写 `test_dimension_assessment`；每类只能出现一次，未覆盖必须记录 not_applicable、explicitly_excluded、pending 或 blocked 的证据化原因。另用 `condition_matrix_applicability` 判断业务条件矩阵是否适用，并用 `scope_dispositions` 记录正式范围项处置。
+5. 进入确认前置阶段 `workflow_stage=confirmation_only`。发现首个 blocking Confirmation 后立即停止 Risk Coverage Matrix、Testcase Model、XMind、正式报告、Manifest 和 Index 的生成，但不得停止剩余需求分析；继续完成全部来源、十类需求要素、八类测试维度、条件矩阵适用性和剩余 Confirmation 扫描。
+6. 建立并校验 `../../rules/schemas/requirement-analysis.schema.json` 约束的最小 Requirement Analysis Checkpoint。保存完整 Evidence、原始任务范围、Fact、验收依据、八维扫描、条件维度、风险方向和全部 Confirmation；`downstream_artifacts_generated` 必须为空。不要创建 pending Manifest，也不要生成草稿报告、草稿 Risk、草稿 Testcase 或草稿 XMind。
+   - Fact 和 Acceptance Criteria 只填写模板列出的当前语义字段；不要输出旧字段别名。Evidence 必须引用真实 UTF-8 来源、物理行范围和可核对 excerpt，Hash、时间格式、状态及 Acceptance/Risk 派生 Evidence 交给共享规范化器确定性处理。
+7. 只有需求输入时，输出纯需求分析契约：分析范围、需求理解、规则拆解、证据、待确认点、风险、测试点摘要和回归范围；不强制要求疑似缺陷章节。
 8. 存在 Diff 证据时，将 Requirement Analysis Model 交给 Diff Skill，并在设计用例前切换到联合分析契约。
 9. 只有用户明确要求知识检索或任务确需历史知识/DDL/指标复用时，才按需调用 `qa-knowledge-management` 的 `search` 模式；默认正式任务完成后不自动搜索或提取知识。
-10. 只有 Confirmation Gate 通过并进入正式生成后，才填充数据影响、验证决策和 SQL 状态。
-11. 只有用户显式要求 DDL/知识复用且 Confirmation Gate 已通过时，才进入相应后续分析。
-12. 只消费正式入口生成的 `confirmation-summary.md` 集中展示全部 Confirmation；不得直接调用渲染器绕过入口，也不得回显完整 Checkpoint 或完整校验日志。
+10. 填充数据影响与验证决策：`data_validation_required`、原因、推荐方式、SQL 生成状态、指标定义缺口和阻塞问题。指标准确性默认采用 SQL，除非用户提供明确且可信的对账依据。
+11. 用户粘贴完整 DDL 时，解析草稿并与知识库比较规范化哈希；只提供少量字段时标记为 partial，不创建或覆盖完整表 DDL。
+12. 扫描完成后使用 `../../scripts/render_confirmation_summary.py` 在一次聊天回复中集中展示全部 Confirmation。每项至少包含 `confirmation_id`、问题、当前证据、不确定点、影响范围、确有明确选项时的可选答案和当前处理状态；不得虚构正式或草稿产物路径。
 13. 处理确认回复时，只更新答案覆盖的 Confirmation，保存用户原文快照为 `user_confirmation` Evidence，填写 resolution 或 skip 决策，并同步更新关联 Fact 和验收标准。未回答项保持 pending；新答案产生冲突时允许新增 Confirmation。
 14. 重新计算统一 Confirmation Summary。若仍有 blocking，保留 `confirmation_only` Checkpoint 并再次集中展示剩余问题；若 `blocking_pending_count=0` 且原始任务要求测试用例，切换到 `formal_generation` 并立即自动交接给 `qa-testcase-design`，无需用户再次发送继续指令、规则路径或需求内容。
 15. 没有 blocking Confirmation 时不暂停，自动进入第二阶段。requirement-only 任务结束时，使用对话交付契约展示分析状态、blocking/nonblocking/suggested 全部分组、报告和 Requirement Model 路径；没有待确认点也必须明确写“无”。

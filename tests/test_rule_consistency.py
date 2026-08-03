@@ -20,16 +20,10 @@ class RuleConsistencyTests(unittest.TestCase):
         profile = (ROOT / "rules/profiles/zentao.md").read_text(encoding="utf-8")
         canonical = " > ".join(CANONICAL_PRIORITY)
         self.assertEqual(1, profile.count(canonical))
-        for path in [ROOT / "AGENTS.md", ROOT / "README.md"]:
+        for path in [ROOT / "AGENTS.md", ROOT / "README.md", ROOT / "skills/qa-requirement-analysis/SKILL.md"]:
             text = path.read_text(encoding="utf-8")
             self.assertNotIn(canonical, text, path.as_posix())
             self.assertIn("rules/profiles/zentao.md", text, path.as_posix())
-        requirement_skill = (
-            ROOT / "skills/qa-requirement-analysis/SKILL.md"
-        ).read_text(encoding="utf-8")
-        self.assertNotIn(canonical, requirement_skill)
-        self.assertIn("../../rules/profiles", requirement_skill)
-        self.assertIn("不得枚举或加载无关 Profile", requirement_skill)
 
     def test_canonical_contract_contains_cross_rule_values(self):
         data = json.loads((ROOT / "rules/core/canonical-rules.json").read_text(encoding="utf-8"))

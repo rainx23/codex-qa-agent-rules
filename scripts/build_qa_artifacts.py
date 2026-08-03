@@ -31,14 +31,6 @@ from qa_contracts import load_json, load_json_value, read_rule_version
 from qa_model_normalizer import NormalizationError
 from qa_preflight_diagnostics import summarize_issues
 from qa_validation import ValidationError
-from qa_workflow import (
-    MINIMAL_CONFIRMATION_CHECKPOINT,
-    normalize_minimal_confirmation_checkpoint,
-    pending_blocking_confirmation_ids,
-    validate_minimal_confirmation_checkpoint,
-)
-from file_hash_utils import stable_file_content_hash
-from render_confirmation_summary import render_confirmation_summary
 from render_delivery_summary import render_delivery_summary
 from validate_delivery_summary import validate_summary
 from validate_manifest import validate_manifest_file
@@ -602,198 +594,6 @@ def _cleanup_workdir(root: Path, task_work_root: Path, work_dir: Path) -> None:
         pass
 
 
-def _temporary_python_files(root: Path) -> list[Path]:
-    """Find executable scratch files without reading historical business artifacts."""
-
-    root = root.resolve()
-    scan_roots = [root]
-    cwd = Path.cwd().resolve()
-    if cwd != root and (cwd in root.parents or root in cwd.parents):
-        scan_roots.append(cwd)
-    found: set[Path] = set()
-    for scan_root in scan_roots:
-        found.update(path.resolve() for path in scan_root.glob("*.py") if path.is_file())
-        for relative in (".qa-work", "qa-tasks", "testcases", "temp-sources"):
-            directory = scan_root / relative
-            if directory.is_dir():
-                found.update(
-                    path.resolve() for path in directory.rglob("*.py") if path.is_file()
-                )
-    return sorted(found, key=lambda path: str(path).lower())
-
-
-def _assert_no_temporary_python(root: Path) -> None:
-    python_files = _temporary_python_files(root)
-    if python_files:
-        raise BuildFailure(
-            "TEMPORARY_SCRIPT_CREATED: Python files are allowed only under scripts/** and tests/**: "
-            + ", ".join(str(path) for path in python_files)
-        )
-
-
-def _confirmation_timestamp(value: str | None) -> str:
-    if value:
-        try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00")).strftime(
-                "%Y-%m-%d %H:%M:%S"
-            )
-        except ValueError as exc:
-            raise BuildFailure("--generated-at must be an ISO timestamp") from exc
-    return datetime.now().astimezone().strftime("%Y-%m-%d %H:%M:%S")
-
-
-def build_confirmation_only(
-    root: Path,
-    *,
-    confirmation_input_path: Path,
-    source_files: list[Path],
-    output_dir: Path,
-    task_id: str,
-    run_id: str,
-    source_type: str = "requirement",
-    generated_at: str | None = None,
-    keep_workdir: bool = False,
-    checkpoint_validator: Callable[..., list[str]] = validate_minimal_confirmation_checkpoint,
-    confirmation_renderer: Callable[..., str] = render_confirmation_summary,
-) -> dict[str, Any]:
-    """Official one-shot raw-requirement to concentrated-confirmation entry."""
-
-    root = root.resolve()
-    output_dir = output_dir.resolve()
-    if output_dir != root and root not in output_dir.parents:
-        raise BuildFailure(f"confirmation output must be inside repository: {output_dir}")
-    if not source_files:
-        raise BuildFailure("confirmation-only requires at least one --source-file")
-    _assert_no_temporary_python(root)
-    if output_dir.exists() and any(output_dir.iterdir()):
-        state = output_dir / "run-state.json"
-        if state.is_file():
-            raise BuildFailure(
-                f"CONFIRMATION_RUN_ALREADY_EXECUTED: task_id={task_id} run_id={run_id}"
-            )
-        raise BuildFailure(f"confirmation output directory must be new and empty: {output_dir}")
-
-    output_dir.mkdir(parents=True, exist_ok=True)
-    state_path = output_dir / "run-state.json"
-    checkpoint_path = output_dir / "requirement-analysis-checkpoint.json"
-    summary_path = output_dir / "confirmation-summary.md"
-    created_at = _confirmation_timestamp(generated_at)
-    state: dict[str, Any] = {
-        "task_id": task_id,
-        "run_id": run_id,
-        "status": "running",
-        "official_entry_invocation_count": 1,
-        "checkpoint_write_count": 0,
-        "confirmation_validation_count": 0,
-        "confirmation_render_count": 0,
-        "first_error": None,
-    }
-    try:
-        with state_path.open("x", encoding="utf-8", newline="\n") as stream:
-            json.dump(state, stream, ensure_ascii=False, indent=2)
-            stream.write("\n")
-    except FileExistsError as exc:
-        raise BuildFailure(
-            f"CONFIRMATION_RUN_ALREADY_EXECUTED: task_id={task_id} run_id={run_id}"
-        ) from exc
-
-    task_work_root = root / ".qa-work" / re_safe_slug(task_id)
-    work_dir = task_work_root / re_safe_slug(run_id)
-    if work_dir.exists():
-        state["status"] = "failed"
-        state["first_error"] = "CONFIRMATION_RUN_ALREADY_EXECUTED"
-        atomic_write_json(state_path, state)
-        raise BuildFailure(
-            f"CONFIRMATION_RUN_ALREADY_EXECUTED: task_id={task_id} run_id={run_id}"
-        )
-    work_dir.mkdir(parents=True)
-    try:
-        semantic_input = load_json(confirmation_input_path)
-        sources_dir = output_dir / "sources"
-        sources_dir.mkdir()
-        source_registry: list[dict[str, Any]] = []
-        for index, source in enumerate(source_files, start=1):
-            resolved = source.resolve()
-            if not resolved.is_file():
-                raise BuildFailure(f"requirement source does not exist: {source}")
-            source_id = f"SOURCE-{index:03d}"
-            safe_name = re_safe_slug(resolved.stem) + (resolved.suffix.lower() or ".txt")
-            snapshot = sources_dir / f"{source_id}-{safe_name}"
-            shutil.copyfile(resolved, snapshot)
-            relative = _relative(root, snapshot)
-            source_registry.append({
-                "source_id": source_id,
-                "source_type": source_type,
-                "storage_type": "snapshot",
-                "source_path": None,
-                "snapshot_path": relative,
-                "source_record_id": f"snapshot:{run_id}:{source_id}",
-                "content_hash": stable_file_content_hash(snapshot),
-                "captured_at": created_at,
-                "captured_timezone": "Asia/Shanghai",
-                "_absolute_snapshot_path": str(snapshot),
-            })
-
-        checkpoint = normalize_minimal_confirmation_checkpoint(
-            semantic_input,
-            run_id=run_id,
-            created_at=created_at,
-            captured_timezone="Asia/Shanghai",
-            source_registry=source_registry,
-        )
-        atomic_write_json(checkpoint_path, checkpoint)
-        state["checkpoint_write_count"] = 1
-        atomic_write_json(state_path, state)
-        _assert_no_temporary_python(root)
-
-        state["confirmation_validation_count"] = 1
-        atomic_write_json(state_path, state)
-        errors = checkpoint_validator(checkpoint, evidence_root=root)
-        if errors:
-            state["status"] = "failed"
-            state["first_error"] = errors[0]
-            atomic_write_json(state_path, state)
-            raise BuildFailure(
-                "confirmation validation failed: " + errors[0],
-                [{
-                    "artifact": "requirement-analysis-checkpoint.json",
-                    "json_pointer": "/",
-                    "error_code": "CONFIRMATION_CHECKPOINT_INVALID",
-                    "message": errors[0],
-                }],
-            )
-
-        state["confirmation_render_count"] = 1
-        atomic_write_json(state_path, state)
-        summary = confirmation_renderer(
-            checkpoint, evidence_root=root, validated=True
-        )
-        atomic_write_text(summary_path, summary)
-        _assert_no_temporary_python(root)
-        blocking_ids = pending_blocking_confirmation_ids(checkpoint)
-        state["status"] = (
-            "waiting_for_confirmation" if blocking_ids else "confirmation_complete"
-        )
-        state["blocking_confirmation_ids"] = blocking_ids
-        atomic_write_json(state_path, state)
-        return {
-            "status": state["status"],
-            "checkpoint": _relative(root, checkpoint_path),
-            "confirmation_summary": _relative(root, summary_path),
-            "run_state": _relative(root, state_path),
-            "blocking_confirmation_ids": blocking_ids,
-        }
-    except Exception as exc:
-        if state.get("status") == "running":
-            state["status"] = "failed"
-            state["first_error"] = str(exc)
-            atomic_write_json(state_path, state)
-        raise
-    finally:
-        if not keep_workdir:
-            _cleanup_workdir(root, task_work_root, work_dir)
-
-
 def build_artifacts(
     root: Path,
     *,
@@ -825,7 +625,6 @@ def build_artifacts(
     pipeline_started = time.perf_counter()
     root = root.resolve()
     output_dir = output_dir.resolve()
-    _assert_no_temporary_python(root)
     profile = resolve_profile(explicit_profile=profile)
     if archive is not None:
         compatibility_profile = PROFILE_FORMAL if archive else PROFILE_LOCAL
@@ -880,16 +679,6 @@ def build_artifacts(
     started = time.perf_counter()
     requirement_source = load_json(requirement_path)
     event_counts["requirement_model_read_count"] += 1
-    blocking_confirmation_ids = pending_blocking_confirmation_ids(requirement_source)
-    if blocking_confirmation_ids:
-        raise BuildFailure(
-            "BLOCKING_CONFIRMATION_PENDING: downstream generation is forbidden: "
-            + ", ".join(blocking_confirmation_ids)
-        )
-    if requirement_source.get("checkpoint_type") == MINIMAL_CONFIRMATION_CHECKPOINT:
-        raise BuildFailure(
-            "CONFIRMATION_ONLY_CHECKPOINT_NOT_FINAL: user confirmation must be applied before formal generation"
-        )
     diff_source = load_json(diff_path) if diff_path else None
     risk_source = load_json(risk_path)
     event_counts["risk_matrix_read_count"] += 1
@@ -1145,7 +934,6 @@ def build_artifacts(
     index_updated = False
     try:
         started = time.perf_counter()
-        _assert_no_temporary_python(root)
         for staged_path, relative in staged_evidence:
             target = root / Path(relative)
             atomic_write_text(target, staged_path.read_text(encoding="utf-8"))
@@ -1291,7 +1079,6 @@ def build_artifacts(
                 audit_path, root, paths["manifest"], stages, "passed", invocation
             )
             published.append(audit_path)
-        _assert_no_temporary_python(root)
         _validate_output_profile(output_dir, profile, paths)
         event_counts["created_files"] = [
             _relative(root, path) for path in published if path.is_file()
@@ -1379,53 +1166,7 @@ def re_safe_slug(value: str) -> str:
     return "-".join(part for part in result.split("-") if part) or "qa-artifact"
 
 
-def _confirmation_only_main(argv: list[str]) -> int:
-    parser = argparse.ArgumentParser(
-        prog="build_qa_artifacts.py confirmation-only",
-        description="Create and validate one minimal confirmation checkpoint, render once, then stop.",
-    )
-    parser.add_argument("--confirmation-input", required=True, type=Path)
-    parser.add_argument("--source-file", action="append", required=True, type=Path)
-    parser.add_argument("--output-dir", required=True, type=Path)
-    parser.add_argument("--task-id", required=True)
-    parser.add_argument("--run-id", required=True)
-    parser.add_argument("--source-type", default="requirement")
-    parser.add_argument("--generated-at")
-    parser.add_argument("--keep-workdir", action="store_true")
-    args = parser.parse_args(argv)
-    root = Path(__file__).resolve().parents[1]
-    try:
-        result = build_confirmation_only(
-            root,
-            confirmation_input_path=args.confirmation_input,
-            source_files=args.source_file,
-            output_dir=args.output_dir,
-            task_id=args.task_id,
-            run_id=args.run_id,
-            source_type=args.source_type,
-            generated_at=args.generated_at,
-            keep_workdir=args.keep_workdir,
-        )
-    except BuildFailure as exc:
-        print(json.dumps({
-            "status": "failed",
-            "message": str(exc),
-            **summarize_issues(exc.issues),
-        }, ensure_ascii=False, indent=2), file=sys.stderr)
-        return 1
-    except (OSError, ValueError, json.JSONDecodeError) as exc:
-        print(json.dumps({
-            "status": "failed", "message": str(exc), "errors": [],
-        }, ensure_ascii=False, indent=2), file=sys.stderr)
-        return 1
-    print(json.dumps(result, ensure_ascii=False, indent=2))
-    return 0
-
-
 def main(argv: list[str] | None = None) -> int:
-    raw_argv = list(sys.argv[1:] if argv is None else argv)
-    if raw_argv[:1] == ["confirmation-only"]:
-        return _confirmation_only_main(raw_argv[1:])
     parser = argparse.ArgumentParser(
         description="从 Requirement/Risk/Testcase 单一模型链一次构建 QA 测试用例；默认不归档"
     )
@@ -1471,7 +1212,7 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="保留 .qa-work/<task-id>/<run-id>/ 以便诊断；默认成功和失败均清理",
     )
-    args = parser.parse_args(raw_argv)
+    args = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     try:
         explicit_profile = args.profile or (PROFILE_FORMAL if args.archive else None)
