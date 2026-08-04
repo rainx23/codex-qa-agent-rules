@@ -171,7 +171,7 @@ class PhaseTwoContractAndPathTests(unittest.TestCase):
 
     def test_model_contract_step_expectation_and_fuzzy_oracles(self):
         scenarios = (
-            (["一", "二", "三"], ["A", "B"], "STEP_EXPECTATION_COUNT_MISMATCH"),
+            (["一", "二", "三"], ["A", "B"], "STEP_EXPECTATION_MAPPING_AMBIGUOUS"),
             (["打开弹窗"], ["弹窗正常打开"], "FUZZY_EXPECTED_RESULT"),
         )
         for steps, expected, code in scenarios:

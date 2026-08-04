@@ -18,6 +18,7 @@ from typing import Any
 
 from qa_contracts import (
     DIMENSIONS, FUZZY_EXPECTATIONS, SHARED_ENTRY_SCOPE_MIN_ENTRIES, TC_PATTERN,
+    StepExpectationMappingError, build_step_expectation_groups,
     expectation_quality_error,
 )
 
@@ -230,16 +231,19 @@ def validate_testcase_model_contract(testcase: dict[str, Any]) -> list[dict[str,
         dimension = str(case.get("dimension") or "") or None
         step_values = steps if isinstance(steps, list) else []
         expected_values = expected if isinstance(expected, list) else []
-        if len(step_values) != len(expected_values):
+        try:
+            build_step_expectation_groups(step_values, expected_values)
+        except StepExpectationMappingError as exc:
             issues.append(make_issue(
-                "testcase_model", "STEP_EXPECTATION_COUNT_MISMATCH", pointer,
-                f"{tc_id or '<unknown>'} 的 steps 与 expected_results 必须一一对应",
+                "testcase_model", exc.error_code, pointer,
+                f"{tc_id or '<unknown>'}：{exc}",
                 tc_id=tc_id, dimension=dimension,
                 details={
+                    "tc_id": tc_id,
                     "step_count": len(step_values),
                     "expected_result_count": len(expected_values),
-                    "steps_json_pointer": pointer + "/steps",
-                    "expected_results_json_pointer": pointer + "/expected_results",
+                    "steps_pointer": pointer + "/steps",
+                    "expected_results_pointer": pointer + "/expected_results",
                 },
             ))
         for expected_index, value in enumerate(expected_values):
@@ -292,8 +296,9 @@ def validate_testcase_model_contract(testcase: dict[str, Any]) -> list[dict[str,
                 tc_id=tc_id, dimension=dimension,
                 details={"conflicting_tc_ids": [tc_id] if tc_id else []},
             ))
-        validate_pair(case_index, case, case.get("steps"), case.get("expected_results"), pointer)
         branches = case.get("entry_branches") if isinstance(case.get("entry_branches"), list) else []
+        if not branches:
+            validate_pair(case_index, case, case.get("steps"), case.get("expected_results"), pointer)
         for branch_index, branch in enumerate(branches):
             if isinstance(branch, dict):
                 validate_pair(
@@ -853,19 +858,12 @@ def validate_expected_results_consistency(
         steps: list[Any],
         expected_results: list[Any],
         pointer: str,
-        *,
-        allow_one_to_many: bool,
     ) -> None:
-        valid = (
-            len(steps) == len(expected_results)
-            or (
-                allow_one_to_many
-                and len(steps) == 1
-                and len(expected_results) >= 1
-            )
-        )
-        if valid:
+        try:
+            build_step_expectation_groups(steps, expected_results)
             return
+        except StepExpectationMappingError:
+            pass
         issues.append({
             "artifact": "traceability",
             "error_code": "EXPECTED_RESULT_STEP_LINK_MISMATCH",
@@ -989,7 +987,6 @@ def validate_expected_results_consistency(
                     branch.get("steps", []),
                     branch.get("expected_results", []),
                     f"/testcase/cases/{case_index}/entry_branches/{branch_index}",
-                    allow_one_to_many=False,
                 )
                 compare(
                     tc_id,
@@ -1005,7 +1002,6 @@ def validate_expected_results_consistency(
                 case.get("steps", []),
                 case.get("expected_results", []),
                 f"/testcase/cases/{case_index}",
-                allow_one_to_many=True,
             )
             compare(
                 tc_id,

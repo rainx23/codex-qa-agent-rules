@@ -22,6 +22,7 @@ from qa_contracts import (
     stable_source_hash,
     summarize_confirmations,
     validate_schema_shape,
+    build_step_expectation_groups,
 )
 from qa_model_normalizer import normalize_source_models
 from qa_validation import (
@@ -711,21 +712,12 @@ def _append_step_expectations(
 ) -> None:
     """Render every expected result without zip truncation."""
 
-    for value in expected_results:
-        canonicalize_expected_result(value)
-    if len(steps) == 1:
-        lines.append(f"{'    ' * indent_level}- {steps[0]}")
-        for expected in expected_results:
+    groups = build_step_expectation_groups(steps, expected_results)
+    for group in groups:
+        lines.append(f"{'    ' * indent_level}- {group['step']}")
+        for expected in group["expected_results"]:
+            canonicalize_expected_result(expected)
             lines.append(f"{'    ' * (indent_level + 1)}- {expected}")
-        return
-    for index, step in enumerate(steps):
-        lines.append(f"{'    ' * indent_level}- {step}")
-        if index < len(expected_results):
-            lines.append(
-                f"{'    ' * (indent_level + 1)}- {expected_results[index]}"
-            )
-    for expected in expected_results[len(steps):]:
-        lines.append(f"{'    ' * (indent_level + 1)}- {expected}")
 
 
 def _render_testcase_markdown_source(testcase: dict[str, Any]) -> str:

@@ -18,6 +18,7 @@ import qa_pipeline
 from qa_pipeline import BuildFailure, build_artifacts
 from md_to_xmind import convert_outline
 from qa_artifact_builder import (
+    build_step_expectation_groups,
     build_models,
     preflight_models_and_rendering,
     render_analysis_report,
@@ -90,6 +91,49 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
         outline = self.outline(model)
         self.assertEqual(2, len(self.expected_nodes(outline)))
         self.assertEqual([], self.issues(model, outline))
+
+    def test_step_expectation_group_cardinality_contract(self):
+        for expected_count in (1, 2, 3):
+            expected = [f"字段{index}显示为可观察值" for index in range(expected_count)]
+            groups = build_step_expectation_groups(["执行唯一步骤"], expected)
+            self.assertEqual(expected, groups[0]["expected_results"])
+        groups = build_step_expectation_groups(
+            ["执行第一步", "执行第二步"], ["结果一可见", "结果二可见"],
+        )
+        self.assertEqual([["结果一可见"], ["结果二可见"]], [
+            group["expected_results"] for group in groups
+        ])
+
+    def test_model_contract_accepts_one_step_multiple_expectations(self):
+        from qa_validation import validate_testcase_model_contract
+
+        for expected_count in (1, 2, 3):
+            model = self.model([
+                f"字段{index}显示为可观察值" for index in range(expected_count)
+            ])
+            self.assertNotIn(
+                "STEP_EXPECTATION_COUNT_MISMATCH",
+                [issue["error_code"] for issue in validate_testcase_model_contract(model)],
+            )
+
+    def test_model_contract_rejects_ambiguous_and_missing_mappings(self):
+        from qa_validation import validate_testcase_model_contract
+
+        scenarios = (
+            (["步骤一", "步骤二"], ["结果一", "结果二", "结果三"], "STEP_EXPECTATION_MAPPING_AMBIGUOUS"),
+            (["步骤一", "步骤二", "步骤三"], ["结果一", "结果二"], "STEP_EXPECTATION_MAPPING_AMBIGUOUS"),
+            (["步骤一"], [], "TESTCASE_EXPECTED_RESULT_MISSING"),
+            ([], ["结果一"], "TESTCASE_STEP_MISSING"),
+        )
+        for steps, expected, error_code in scenarios:
+            model = self.model(expected)
+            model["cases"][0]["steps"] = steps
+            model["cases"][0]["expected_results"] = expected
+            issues = validate_testcase_model_contract(model)
+            issue = next(item for item in issues if item["error_code"] == error_code)
+            self.assertEqual("TC001", issue["details"]["tc_id"])
+            self.assertIn("steps_pointer", issue["details"])
+            self.assertIn("expected_results_pointer", issue["details"])
 
     def test_chinese_and_english_punctuation_are_format_equivalent(self):
         self.assertEqual(
@@ -221,13 +265,14 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
         )
 
     def test_ambiguous_multi_step_link_is_rejected(self):
+        from qa_validation import validate_testcase_model_contract
+
         model = self.model()
         model["cases"][0]["steps"] = ["执行第一步", "执行第二步"]
         model["cases"][0]["expected_results"].append("第三个字段值等于 1")
-        outline = self.outline(model)
         self.assertIn(
-            "EXPECTED_RESULT_STEP_LINK_MISMATCH",
-            [issue["error_code"] for issue in self.issues(model, outline)],
+            "STEP_EXPECTATION_MAPPING_AMBIGUOUS",
+            [issue["error_code"] for issue in validate_testcase_model_contract(model)],
         )
 
     def test_tc003_sanitized_fixture_passes_first_preflight(self):

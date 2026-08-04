@@ -57,6 +57,7 @@ Requirement Model 校验结构、Fact/Confirmation 引用、核心 missing Fact 
 
 - Testcase Model 可选 `entry_branches`；它只用于 2 至 5 个真实入口，每个分支严格包含 `entry_name`、`steps`、`expected_results`，可附带需求、Diff 和风险关联字段。
 - 单入口时 `entry_branches` 缺省或为空，顶层 `steps`、`expected_results` 必须非空；多入口时至少两个分支，顶层步骤和预期必须为空，禁止两种表达混用。
+- 扁平 `steps` 与 `expected_results` 采用确定性派生：单步骤允许一个或多个预期，全部作为该步骤的直接子节点；多步骤仅在预期数量相等时按数组顺序一一对应。多步骤与非等量预期在没有显式映射时必须以 `STEP_EXPECTATION_MAPPING_AMBIGUOUS` 失败；步骤或预期为空分别以 `TESTCASE_STEP_MISSING`、`TESTCASE_EXPECTED_RESULT_MISSING` 失败。
 - 分支顺序、入口名称、步骤和预期必须与 XMind Markdown 一一对应；校验器比较分支数量、顺序、名称、步骤和预期，不以分支数量替代 TC 数量。
 - 同一组步骤和预期适用于不少于 6 个完整入口时，Testcase Model 必须使用唯一 `shared_entry_scope`。范围包含稳定 `scope_id`、固定 `scope_title`、`applies_to_tc_ids` 以及带稳定 `group_id`、`applies_to_tc_ids` 的“一级分组 → 二级分组 → 完整入口”；引用 TC 同时填写 `shared_entry_scope_id` 与 `shared_scope_group_id`、保留顶层公共 `steps`/`expected_results`，不得再填写 `entry_branches` 或继承未绑定分组。
 - `shared_entry_scope` 的完整入口叶子少于 6 个时校验失败；单个 TC 出现 6 个及以上 `entry_branches` 时同样失败。叶子只列稳定真实入口，模拟/正式等环境写入引用 TC 的 `environment_refs`，不得复制入口扩大范围；禁止“上述”“同上”“前述”“等入口”“其余入口”“其他入口”“同前”和省略号。

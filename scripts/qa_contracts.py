@@ -21,6 +21,48 @@ from validate_evidence import (
 
 SCHEMA_VERSION = "2.0.0"
 REPORT_MODES = ("requirement", "diff", "combined")
+
+
+class StepExpectationMappingError(ValueError):
+    """A flat testcase cannot be deterministically mapped into step groups."""
+
+    def __init__(self, error_code: str, message: str) -> None:
+        super().__init__(message)
+        self.error_code = error_code
+
+
+def build_step_expectation_groups(
+    steps: Any,
+    expected_results: Any,
+) -> list[dict[str, Any]]:
+    """Derive the only supported step-to-expectation mapping for flat models."""
+
+    step_values = steps if isinstance(steps, list) else []
+    expected_values = expected_results if isinstance(expected_results, list) else []
+    if not step_values:
+        raise StepExpectationMappingError(
+            "TESTCASE_STEP_MISSING", "测试用例必须至少包含一个操作步骤",
+        )
+    if not expected_values:
+        raise StepExpectationMappingError(
+            "TESTCASE_EXPECTED_RESULT_MISSING", "每个操作步骤必须至少包含一个预期结果",
+        )
+    if len(step_values) == 1:
+        return [{
+            "step_index": 0,
+            "step": step_values[0],
+            "expected_results": list(expected_values),
+        }]
+    if len(step_values) == len(expected_values):
+        return [{
+            "step_index": index,
+            "step": step,
+            "expected_results": [expected_values[index]],
+        } for index, step in enumerate(step_values)]
+    raise StepExpectationMappingError(
+        "STEP_EXPECTATION_MAPPING_AMBIGUOUS",
+        "多步骤与非等量预期缺少显式映射，无法确定预期结果归属",
+    )
 FACT_CATEGORIES = ("confirmed", "conflicting", "inferred", "missing")
 SOURCE_TYPES = (
     "user_confirmation", "requirement", "zentao_section_3",
