@@ -259,8 +259,12 @@ def validate_testcase_model_contract(testcase: dict[str, Any]) -> list[dict[str,
                 ))
         for step_index, value in enumerate(step_values):
             text = str(value)
-            if not case.get("shared_entry_scope_id") and any(
+            if (
+                "/entry_branches/" not in pointer
+                and not case.get("shared_entry_scope_id")
+                and any(
                 pattern.search(text) for pattern in _AMBIGUOUS_ENTRY
+                )
             ):
                 issues.append(make_issue(
                     "testcase_model", "AMBIGUOUS_MULTI_ENTRY_STEP",

@@ -26,7 +26,7 @@
 - 将每个确认答案用 `python scripts/qa.py confirm` 一次写成 `user-confirmation.md`；保存 confirmation_id、原问题、用户原始回答、规范化结论、captured_at 和 `source_type: user_confirmation`。
 - 正式 Builder 一次读取原始需求与 `user-confirmation.md` 两个真实来源。Hash、行号、excerpt、source_id 和 Evidence 反向关系由脚本规范化；模型只提供 Fact、Risk、Testcase 的语义引用。
 - 统一使用 `python scripts/qa.py build` 完成 Local 链，Formal 使用 `qa.py archive`；两者复用同一个 Builder。不得新增平行 Builder、临时 Python、JSON Patch、文本替换或自动重试。
-- 首次 Preflight 或 Validator 失败立即停止并清理本次 `.qa-work/qa-build-*`；不修改源模型、不生成 `fix_*.py`、不创建第二份诊断，也不询问是否允许重试。用户再次请求生成是一次新的普通请求。
+- Draft Model 的入口、步骤—预期、模块字段和 Risk 显示名先由 Builder 确定性规范化；正式 Preflight 或 Validator 首次失败后才立即停止并清理本次 `.qa-work/qa-build-*`，不得失败后修改模型或自动重试。只有真实业务信息缺失或 Evidence 冲突才要求用户确认。
 
 ## Profile 与交付
 
@@ -37,7 +37,7 @@
 ## 质量门禁
 
 - Confirmation Gate、Requirement Analysis、Risk Coverage、Testcase Model、多真实入口规范化、一次 Preflight、XMind 最终校验、Evidence/Traceability 和最终报告均不得省略。
-- 多真实入口在首次 Preflight 前拆成平级分支或独立 TC；模拟/正式、欠股/多买股、主列表/弹窗/历程分别建真实入口。同一入口的不同数据条件可做条件分支，公共前置可复用。禁止“分别进入 A、B”“进入 A/B”“在多个弹窗中验证”“查看欠股、多买股入口”。
+- 多真实入口在正式 Preflight 前规范化成同一 TC 的平级入口分支或独立 TC；选择取决于业务执行独立性，不再强制一入口一 TC。需求已列出具体入口时，Builder 必须展开自己生成的“相关弹窗”等概括词。
 - 业务运行中只有 `scripts/**` 与 `tests/**` 可以新增 `.py`；仓库根目录、内部工作目录、产物目录和临时来源目录出现新 Python 时以 `TEMPORARY_SCRIPT_CREATED` 失败。
 - 同一次正式生成中 Requirement、Risk、Testcase、规范化、Preflight、Markdown、XMind、最终校验、Generation Report 和 Evidence Traceability 各执行一次；同一输出目录只允许一个 `.xmind`，禁止 `*_workbook.xmind`。
 - SQL 只能生成和静态校验，禁止新增数据库连接、探测或自动执行；没有用户执行结果不得标记 executed/passed/failed。
