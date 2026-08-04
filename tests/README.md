@@ -1,6 +1,6 @@
 # Tests
 
-规则、脚本、Schema 和 CI 契约的离线自动化测试。
+规则、脚本、Python 可执行契约和 CI 契约的离线自动化测试。
 
 ## 目录定位
 
@@ -25,13 +25,13 @@
 | `test_one_pass_pipeline.py` | 模型单次读取、Markdown 单次解析、摘要不二次渲染、当前任务真实阶段审计和发布/日常门禁分离 | 是 |
 | `test_deterministic_artifact_builder.py` | 确定性字段、稳定 ID、Risk Evidence、条件覆盖定位/汇总及幂等生成 | 是 |
 | `test_qa_artifact_preflight.py` | 预检结构化失败、零正式写入、零正式校验及成功链单次 `validate_task` 审计 | 是 |
-| `test_source_model_normalization.py` | 旧字段安全迁移、Evidence 绑定、确定性默认值、UTF-8 诊断、阻断审计和真实风格脱敏 Fixture | 是 |
+| `test_source_model_normalization.py` | 旧字段安全归一化、Evidence 绑定、确定性默认值、UTF-8 诊断、阻断审计和真实风格脱敏 Fixture | 是 |
 | `test_entry_coverage_and_bundle.py` | Risk/TC/shared scope/XMind 入口集合、Evidence 自包含 Bundle、复制复验和 Patch 审计 | 是 |
 | `test_expected_results_pipeline.py` | Model/Outline/Markdown/Workbook 有序预期一致性、格式规范化、详细差异诊断和 blocked 重试保护 | 是 |
 | `test_single_source_rendering.py` | 模型到报告/追踪/XMind Markdown 的单一来源渲染及 outline 复用 | 是 |
 | `test_simplified_daily_generation.py` | 参数化覆盖 Local/Formal、聊天确认零文件、无状态用户确认 Evidence、核心产物等价、归档追加、一次构建及无重试门禁 | 是 |
 | `test_pre_review_and_knowledge_candidates.py` | 显式 pre_review 路由/禁产物/不续跑，以及知识候选提示、来源边界和不自动持久化 | 是 |
-| `test_openspec_removal.py` | OpenSpec 来源硬删除、保留来源、当前路由/Skill、生成 Schema 与历史 JSON 无依赖 | 是 |
+| `test_openspec_removal.py` | OpenSpec 来源硬删除、保留来源、当前路由/Skill、内存契约与历史 JSON 无依赖 | 是 |
 | `test_codebuddy_adapter.py` | CodeBuddy 总入口、包装 Skill 清单、名称、描述和正式 Skill 引用一致性 | 是 |
 | `test_dimension_assessment.py` | 八类测试维度扫描、主辅维度、covered 引用和单主维度复核 warning | 是 |
 | `test_analysis_report_validation.py` | 分析报告主摘要 ID 唯一性与 passed 正式用例措辞门禁 | 是 |
@@ -49,7 +49,7 @@
 
 ## 维护约束
 
-- 改变规则、脚本、Schema、CI 或产物契约时必须补充或更新测试。
+- 改变规则、脚本、Python 契约、CI 或产物契约时必须补充或更新测试。
 - Testcase Value Assessment 测试必须保持整数算法、跨 Python 3.10/3.12 结果、换行归一化 Hash、跨平台路径拒绝、保护规则和 CLI 非阻塞语义稳定。
 - Testcase Value Assessment 仍只验证仓库提供的合法 Fixture，不要求所有测试产物包含该评分模型；但当前 `RULE_VERSION` 的 passed requirement/combined 正式用例产物必须完整包含八类 `test_dimension_assessment`。warning 和 suggestion 仍然非阻塞。
 - 产物治理兼容测试覆盖文本换行/BOM Hash、二进制 Hash、完整 Manifest/index 一致性及 Workbook 完整树复验。

@@ -31,7 +31,7 @@ description: 用于分析 Git Diff、Commit、范围、分支、工作区变更�
 8. 没有需求基线时，输出纯 Diff 契约：对比范围、变更文件、核心改动、疑似风险、明确的疑似缺陷结论、测试点和回归范围；不强制要求追踪矩阵。
 9. 有需求模型时，切换为联合契约，输出需求理解、Diff 理解、追踪矩阵、风险和具备完整双侧证据的疑似缺陷。
 
-`impact_chains`、`risks` 和 `suspected_defects` 必须按 Diff Impact Schema 生成强类型对象；所有 Change、Fact、Risk、Defect 与 Evidence Reference ID 在交接前执行存在性和双向校验。Diff 证据必须定位 Commit、文件、行区间并保存内容哈希，不能只写泛化来源名称。
+`impact_chains`、`risks` 和 `suspected_defects` 必须按 Python Diff Impact 契约生成强类型对象；所有 Change、Fact、Risk、Defect 与 Evidence Reference ID 在交接前执行存在性和双向校验。Diff 证据必须定位 Commit、文件、行区间并保存内容哈希，不能只写泛化来源名称。
 
 对于仅文档、注释、日志文案、格式、锁文件或无语义重命名变更，不生成业务测试用例。
 

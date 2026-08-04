@@ -4,13 +4,13 @@
 
 本目录保存 CodeBuddy 对当前 QA 规则仓库的原生适配入口。
 
-正式 QA 规则、工作流、Schema、脚本和测试仍保存在仓库根目录的 `AGENTS.md`、`skills/`、`rules/`、`scripts/` 和 `tests/` 中。本目录不得成为第二份正式规则来源。
+正式 QA 规则、工作流、Python 契约、脚本和测试保存在仓库根目录的 `AGENTS.md`、`skills/`、`rules/`、`scripts/` 和 `tests/` 中。本目录不得成为第二份正式规则来源。
 
 ## 主要内容
 
 - `skills/`：CodeBuddy 原生 Skill 包装入口。
 - 各包装 Skill 只引用根目录对应的正式 `skills/*/SKILL.md`。
-- 本目录不保存核心规则、业务 Profile、Schema、校验脚本或测试产物。
+- 本目录不保存核心规则、业务 Profile、Python 契约、校验脚本或测试产物。
 
 ## 使用入口
 

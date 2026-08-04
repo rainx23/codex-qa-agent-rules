@@ -24,7 +24,7 @@
 - 本目录不含自动生成文件。
 - 确认回复处理必须保留原始任务范围；blocking 归零后由需求、用例和产物 Skill 自动续跑，不要求重复指令。
 - 需求 Skill 建立条件矩阵，用例 Skill 消费行为覆盖并执行多入口核心去重：2 至 5 个入口逐分支设计，不少于 6 个同规则入口使用完整全局适用入口范围。
-- 产物 Skill 的普通测试用例链使用 `qa.py validate` 校验本次模型、XMind Markdown 和 Workbook；只有用户明确要求归档时，才使用 `qa.py archive` 追加 Manifest、Index 和 Evidence Bundle。全量 Schema 与发布扫描只属于发布/CI 门禁。
+- 产物 Skill 的普通测试用例链使用 `python scripts/qa.py validate` 校验本次模型、XMind Markdown 和 Workbook；只有用户明确要求归档时，才使用 `python scripts/qa.py archive` 追加 Manifest、Index 和 Evidence Bundle。内存 Schema 检查与发布扫描只属于发布/CI 门禁。
 - 正式链不得采用空模型初始化、JSON Patch 自动修复循环或重复调用同一校验脚本；确定性错误由代码处理，业务语义错误才返回模型。
 
 版本与完整变更历史统一见 [CHANGELOG.md](../CHANGELOG.md)。

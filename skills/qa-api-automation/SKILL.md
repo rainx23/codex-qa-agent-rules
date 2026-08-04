@@ -13,7 +13,7 @@ description: 用于接口自动化影响分析、新接口自动化生成和现�
 
 1. 完整读取 `../../rules/core/api-automation-rules.md`；需要 Groovy/SQL 细节时再读取 `../../rules/profiles/api-automation-groovy-sql.md`。
 2. 需求输入先交给 `../qa-requirement-analysis/SKILL.md`，Diff 输入先交给 `../qa-diff-impact-analysis/SKILL.md`；在各自报告中追加接口自动化影响评估，不改变人工 XMind 层级。
-3. 使用 `../../scripts/qa_contracts.py` 中的 API Automation Model 作为唯一结构化交接模型；运行 `../../scripts/qa_repo.py schema-check` 在内存校验 Schema，不手工维护或提交副本。
+3. 使用 `../../scripts/qa_contracts.py` 中的 API Automation Model 作为唯一结构化交接模型；不手工维护或提交 JSON Schema 副本。
 
 ## 执行流程
 
@@ -23,7 +23,7 @@ description: 用于接口自动化影响分析、新接口自动化生成和现�
 4. 建立参数—分支关系，按有效分支生成最小参数组合；禁止无依据笛卡尔积。默认一个接口生成一条 Excel 行。
 5. 新建用例使用 `AUTO-模块-页面路径-接口功能-接口名称`；维护用例保留原名并最小修改，保留有效 body、headers、优先级和接口 code。
 6. 生成 `<slug>-case.xlsx` 和 `<slug>-parameter.txt`，参数变量只使用 `$name`；不生成参数 CSV。
-7. Excel 生成使用 `../../scripts/generate_api_automation_excel.py`，完成后运行 `../../scripts/validate_api_automation_artifacts.py` 与 `../../scripts/qa_repo.py schema-check`。任一失败都不得宣称产物完成。
+7. Excel 生成使用 `../../scripts/generate_api_automation_excel.py`，完成后运行 `../../scripts/validate_api_automation_artifacts.py`。任一失败都不得宣称产物完成；`schema-check` 仅属于发布/CI 的内存契约门禁。
 
 ## 边界
 

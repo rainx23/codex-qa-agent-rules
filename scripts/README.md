@@ -21,8 +21,8 @@ QA 规则仓库的确定性构建、校验和发布工具。业务产物由统�
 ## 发布入口
 
 - `python scripts/qa_repo.py release`：完整发布门禁。
-- `python scripts/qa_repo.py schema-check`：在内存中生成、序列化并检查 Schema 结构；不写仓库。
-- `python scripts/qa_repo.py schema-export --output <directory>`：仅在明确需要时导出临时 Schema。
+- `python scripts/qa_repo.py schema-check`：在内存中生成并 JSON 序列化 Schema，检查必要基础结构，并用合法 Fixture 调用对应 Python Validator；不读取或写入仓库 Schema 文件。
+- `python scripts/qa_repo.py schema-export --output <directory>`：仅在用户明确执行时导出临时 Schema；导出内容不提交 Git、不进入 Local/Formal 构建，也不是第二维护来源。
 - `python scripts/qa_repo.py docs-check`：检查目录文档、版本和 CHANGELOG。
 - `python scripts/qa_repo.py formal-scan`：扫描实际 Formal 归档；空 `testcases/` 合法。
 

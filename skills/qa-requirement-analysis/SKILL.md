@@ -9,7 +9,7 @@ description: 分析当前 QA 需求，建立基于证据的事实、集中确认
 
 1. 普通生成只完整读取 `../../rules/templates/qa-generation-runtime-contract.md`。
 2. 禅道需求额外读取 `../../rules/profiles/zentao.md`；其他任务只读取明确命中的一个 Profile。
-3. 不读取完整 core、Schema、根 README、测试 README、历史 `testcases/**`、其他 `smoke-inputs/**`、无关 `qa-knowledge/**` 或历史产物。校验细节由正式 Python 入口负责。
+3. 不读取完整 core、展开后的内存 Schema、根 README、测试 README、历史 `testcases/**`、其他 `smoke-inputs/**`、无关 `qa-knowledge/**` 或历史产物。校验细节由正式 Python 入口负责。
 
 ## 执行流程
 

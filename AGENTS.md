@@ -9,7 +9,7 @@
 ## 日常任务路由
 
 - 需求、Markdown、截图或粘贴文本进入 `skills/qa-requirement-analysis/SKILL.md`；Diff 再接 `qa-diff-impact-analysis`；测试用例接 `qa-testcase-design`；产物校验接 `qa-artifact-validation`。
-- 普通生成只读取 `rules/templates/qa-generation-runtime-contract.md` 这一份精简运行契约。不要完整读取全部 core、Schema、README 或发布文档；Schema 和跨模型格式由 Python 校验。
+- 普通生成只读取 `rules/templates/qa-generation-runtime-contract.md` 这一份精简运行契约。不要完整读取全部 core、README 或发布文档；模型结构和跨模型格式由 Python 可执行契约校验。
 - 只读取当前需求、当前对话中的确认、明确提供的 Diff，以及确实命中的一个 Profile。默认不扫描历史 `testcases/**`、其他 `smoke-inputs/**`、无关 `qa-knowledge/**` 或历史产物来学习格式。
 - 禅道需求命中时只追加读取 `rules/profiles/zentao.md`，其证据优先级仍是唯一权威定义。
 - 只有用户明确要求需求预审、完整性检查或“只分析问题，暂不生成用例”时进入 `pre_review`；完成后停止。
@@ -25,7 +25,7 @@
 
 - 将确认答案通过 Python 结构化对象或 UTF-8 `--record-file` 一次写成 `user-confirmation.md`；日常流程禁止 PowerShell 内联 JSON。保存 confirmation_id、原问题、用户原始回答、规范化结论、captured_at 和 `source_type: user_confirmation`。
 - Local 在正式 Preflight 前将对话文字、可访问链接和仓库外文件只读复制到 `.qa-work/<artifact-id>/sources/`，注册内部 Source Snapshot，并在成功或失败后清理；不要求用户创建 `business-inputs/` 或移动文件。正式 Builder 一次读取原始需求与 `user-confirmation.md` 两个真实来源。Hash、行号、excerpt、source_id 和 Evidence 反向关系由脚本规范化；模型只提供 Fact、Risk、Testcase 的语义引用。
-- 统一使用 `python scripts/qa.py build` 完成 Local 链，Formal 使用 `qa.py archive`；两者复用同一个 Builder。不得新增平行 Builder、临时 Python、JSON Patch、文本替换或自动重试。
+- 统一使用 `python scripts/qa.py build` 完成 Local 链，Formal 使用 `python scripts/qa.py archive`；两者复用同一个 Builder。不得新增平行 Builder、临时 Python、JSON Patch、文本替换或自动重试。
 - Draft Model 的入口、步骤—预期、模块字段和 Risk 显示名先由 Builder 确定性规范化；正式 Preflight 或 Validator 首次失败后才立即停止并清理本次 `.qa-work/qa-build-*`，不得失败后修改模型或自动重试。只有真实业务信息缺失或 Evidence 冲突才要求用户确认。
 
 ## Profile 与交付

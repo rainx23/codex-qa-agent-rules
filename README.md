@@ -3,7 +3,7 @@
 ## 目录导航
 
 - [Skills](skills/README.md)：按任务类型执行的 QA 工作流。
-- [Rules](rules/README.md)：核心规则、业务 Profile 与生成 Schema 的正式入口。
+- [Rules](rules/README.md)：核心规则、业务 Profile 与源模型模板入口。
 - [核心规则](rules/core/README.md)：跨场景的正式规则与仓库治理约束。
 - [业务 Profiles](rules/profiles/README.md)：按业务场景补充的专项规则。
 - [Python 可执行契约](scripts/qa_contracts.py)：唯一正式模型契约来源；JSON Schema 仅在显式导出时临时生成，不提交到仓库。
@@ -24,7 +24,7 @@
 
 `codex-qa-agent-rules` 是一套面向软件测试工作的 Codex QA 规则与 Skills 框架，并通过轻量适配层支持 CodeBuddy。它把需求分析、Diff 影响分析、风险识别、测试用例设计、XMind 产物生成、自动质量校验和测试产物治理串成一条可复用工作流。
 
-当前规则版本以根目录 [RULE_VERSION](RULE_VERSION) 为唯一来源；Schema、Manifest、CI 和产物索引都校验该版本，禁止在多个脚本中分别维护版本号。
+当前规则版本以根目录 [RULE_VERSION](RULE_VERSION) 为唯一来源；Python 契约、Manifest、CI 和产物索引都校验该版本，禁止在多个脚本中分别维护版本号。
 
 它支持禅道、Markdown、截图、用户补充规则、Git Diff、Commit、分支和代码上下文，重点解决测试工作中常见的规则遗漏、无证据推断、重复用例、模糊预期、Diff 影响范围不完整和交付格式不统一。
 
@@ -48,7 +48,7 @@
 
 CodeBuddy 使用仓库根目录的 [CODEBUDDY.md](CODEBUDDY.md) 作为显式适配入口，并通过 `@AGENTS.md` 导入 [AGENTS.md](AGENTS.md)。`AGENTS.md` 仍是角色边界、任务路由、规则优先级和全局门禁的唯一权威来源。
 
-CodeBuddy 原生 Skill 包装入口位于 [.codebuddy/skills](.codebuddy/skills/)。包装文件仅负责引用根目录 `skills/*/SKILL.md`，不复制正式工作流、核心规则、业务 Profile、Schema 或校验脚本。
+CodeBuddy 原生 Skill 包装入口位于 [.codebuddy/skills](.codebuddy/skills/)。包装文件仅负责引用根目录 `skills/*/SKILL.md`，不复制正式工作流、核心规则、业务 Profile、Python 契约或校验脚本。
 
 日常优化仍只维护根目录的 `AGENTS.md`、`skills/`、`rules/`、`scripts/` 和 `tests/`。只有新增、删除、重命名 Skill，或者明显调整 Skill 触发场景时，才需要同步维护 `.codebuddy/skills/` 中对应的包装入口。
 
@@ -186,11 +186,13 @@ Skill 的工作流说明、章节标题、边界和用户可见提示词统一�
 | [traceability-rules.md](rules/core/traceability-rules.md) | 需求、Diff、风险和测试点追踪 |
 | [artifact-governance-rules.md](rules/core/artifact-governance-rules.md) | 报告、XMind、Manifest 和索引治理 |
 | [sql-coding-standards.md](rules/core/sql-coding-standards.md) | 验证 SQL 唯一编写规范和安全边界 |
-| [structured-model-contract.md](rules/core/structured-model-contract.md) | 4 个核心交付链 Skills 的结构化交接模型、生命周期和 Schema 生成规则 |
+| [structured-model-contract.md](rules/core/structured-model-contract.md) | 4 个核心交付链 Skills 的结构化交接模型、生命周期和可执行契约边界 |
 | [conversation-delivery-contract.md](rules/core/conversation-delivery-contract.md) | 聊天框最终交付、Confirmation 摘要、文件用途和 passed/pending/failed 模板 |
 | [api-automation-rules.md](rules/core/api-automation-rules.md) | 接口自动化影响、参数化、固定 Excel 和健康校验规则 |
 
 4 个核心交付链 Skills 通过 Requirement Analysis、Diff Impact、Risk Coverage Matrix、Testcase Model 依次交接。Python 契约定义在 [qa_contracts.py](scripts/qa_contracts.py)，是唯一正式来源；JSON Schema 仅通过 `qa_repo.py schema-export` 显式导出到临时目录，不提交到仓库。
+
+自 4.0.0 起不再提供旧 V1 模型到当前模型的自动迁移命令；输入模型必须直接符合当前 Python 契约。
 
 ## 业务 Profiles
 
@@ -240,7 +242,7 @@ flowchart TD
 ## 快速校验与发布校验
 
 - 日常完整生成：只加载 [精简运行契约](rules/templates/qa-generation-runtime-contract.md)，再运行 `python scripts/qa.py build --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --source-file <requirement-source> [--source-file <user-confirmation.md>]`。`build` 固定为 Local 并只交付五项文件；明确要求仓库 Formal 归档时改用 `python scripts/qa.py archive ...`，不再使用 profile 参数或自然语言模式推断。
-- 规则或版本发布：修改 rules、skills、schemas、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/qa_repo.py release`。该入口保留全量单元测试、全部正式历史产物、Schema、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
+- 规则或版本发布：修改 rules、skills、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/qa_repo.py release`。该入口保留全量单元测试、全部正式历史产物、内存契约、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式
 
@@ -703,7 +705,7 @@ codex-qa-agent-rules/
 │   ├── README.md
 │   ├── core/README.md
 │   ├── profiles/README.md
-│   └── schemas/README.md
+│   └── templates/README.md
 ├── scripts/README.md
 ├── tests/README.md
 ├── testcases/README.md
@@ -783,7 +785,7 @@ codex-qa-agent-rules/
 | Manifest | 必填字段、计数、路径、状态和版本关系 |
 | 索引 | UTF-8 编码、`artifact_id` 唯一性和原子更新 |
 | 规则仓库 | Python 语法、单元测试、Golden Case、引用和双目录同步 |
-| CI | Python 3.10/3.12、Schema 生成漂移、仓库模式、完整测试和临时 Workbook 转换 |
+| CI | Python 3.10/3.12、内存契约、仓库模式、完整测试和临时 Workbook 转换 |
 
 任何必需校验失败时，都不能宣称产物已经完整生成。
 
@@ -853,7 +855,7 @@ codex-qa-agent-rules/
 
 `python scripts/qa.py validate --manifest <current-manifest> --index testcases/index.md`
 
-修改规则、Skill、Schema、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
+修改规则、Skill、Python 契约、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
 
 `python scripts/qa_repo.py release`
 

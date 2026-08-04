@@ -15,7 +15,7 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 - Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/qa_pipeline.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。
 - `schema_version`、`rule_version`、时间、Hash、稳定编号、计数、汇总、Risk Evidence 派生和双向引用属于代码字段；语义生成阶段不得猜测或自行修补。
 - `required_combinations` 只定义条件组合；行为覆盖只存在于 `Testcase Model.cases[].condition_coverage`，并由构建器根据真实入口、步骤和预期建立定位及反向 `covered_by_tc_ids`。
-- `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名迁移、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。
+- `rules/templates/qa-source-models.md` 是三类语义源模型的生成模板。`scripts/qa_model_normalizer.py` 只执行无歧义字段别名归一化、真实 Evidence 绑定和确定性默认值派生；字段冲突立即失败。Risk 的业务对象、核心动作、失败模式、业务影响和 Oracle 属于不可猜测语义，缺少时必须返回结构化预检错误。
 - Risk `business_entries` 只保存稳定、去重的页面、弹窗、接口或业务操作入口；环境、设备、状态和条件不得拼接到入口名称。每个入口必须由关联 TC 的真实 `entry_branches` 或被该 TC 引用的 `shared_entry_scope` 覆盖，主入口属于该集合；模拟/正式环境使用 TC `environment_refs` 并对该 TC 的每个入口同时生效。`disposition_reason` 的入口数必须等于结构化唯一入口数，环境数单独声明，数量或共享范围文字不得替代结构化关系。
 
 ## 交接顺序
@@ -112,7 +112,7 @@ Testcase Value Assessment Model 保存可复算的测试用例价值评估结果
 - 完整 DDL 使用 `schema_scope=complete` 并保存原始/规范化哈希；原文中明确存在的主键、唯一键、Duplicate/Aggregate Key、分区、分桶、索引、Engine 和 Properties 必须全部稳定提取，否则降级为 `partial` 或 `blocked`。局部字段使用 `partial`，不得覆盖 complete 版本。
 - Data Validation Model 使用 `required`、`optional`、`not_required`、`blocked`；验证方式使用 `sql`、`cross_source_reconciliation`、`mixed`、`not_applicable`、`blocked`。指标准确性默认必须有关联 SQL。
 - Validation SQL 使用全局 `SQLV###`，直接对数使用 `REC###`；它们可被多个 TC 复用，必须与需求、风险和 TC 建立引用关系。知识、SQL 和对数模型不得成为新的 XMind 层级。
-Schema contract version is `2.0.0`; it is distinct from the repository `RULE_VERSION`. Models with `schema_version=1.0.0` require the explicit migration script and re-confirmation before validation.
+Schema contract version is `2.0.0`; it is distinct from the repository `RULE_VERSION`. 自仓库 4.0.0 起不再提供 V1→V2 自动迁移脚本；输入模型必须直接符合当前 Python 契约，否则校验失败。
 
 ## DDL 完整消费门禁
 

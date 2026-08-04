@@ -19,7 +19,7 @@
        python -m unittest discover -s tests -p test_anti_hallucination_fixtures.py -v
        python -m unittest discover -s tests -v
 
-4. 单一版本、生成 Schema 和仓库模式：
+4. 单一版本、内存契约和仓库模式：
 
        python scripts/qa_repo.py schema-check
        python scripts/qa_repo.py docs-check
@@ -56,7 +56,7 @@
 
 ### Testcase Value Assessment
 
-- [ ] Assessment Schema 由 `qa_contracts.py` 生成。
+- [ ] Assessment Schema 可由 `qa_contracts.py` 在内存中生成并序列化，无仓库文件依赖。
 - [ ] `algorithm_version` 明确。
 - [ ] 评分公式只有一处实现。
 - [ ] `dimensions`、`total_score` 和 `reason_codes` 可重算。
@@ -101,7 +101,6 @@
 - Manifest 来源哈希、规则版本、时区、待确认/P0 计数、安全路径、supersedes 循环、状态语义和 Workbook 损坏。
 - Manifest `validation_status`/`sql_status` 独立状态、passed+blocked、pending draft 契约，以及 passed Manifest 索引唯一登记和正式路径存在性。
 - 输出文件已存在、两份批量成功加一份局部失败、失败无伪 Workbook、索引 artifact_id 重复。
-- 真实历史 XMind Markdown 原样识别，迁移样例合并重复、移除模糊预期且不降低 P0 业务覆盖。
 - 2 至 5 个入口的有效分支、无公共入口多入口、单入口多余层级、混合直接步骤、单分支、占位入口名和拼接入口步骤；普通组合操作不得被误报。
 - 不少于 6 个同规则入口必须使用唯一全局适用入口范围；模拟/正式等范围逐项完整展开，禁止“上述”“同上”“等入口”、省略号和外部清单代替；5 个及以下不得使用该结构。
 - 多入口转换后 TC 数保持不变，分支或全局范围的顺序和 golden topic 顺序保持不变；Testcase Model 与 XMind 的分支或范围树数量、顺序、名称、步骤、预期和 TC 引用一致。

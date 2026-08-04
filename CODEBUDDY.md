@@ -13,11 +13,11 @@
 1. 根据 `AGENTS.md` 判断当前任务类型和执行边界。
 2. 按 `AGENTS.md` 的任务路由读取仓库根目录 `skills/` 下对应的 `SKILL.md`。
 3. 普通生成只读取精简运行契约；仅按 Skill 要求读取当前命中的一个 Profile。
-4. 所有规则、脚本、Schema、测试和产物路径均以仓库根目录为基准。
-5. 执行脚本时继续使用仓库根目录的 `scripts/`，不得在 `.codebuddy/` 下复制脚本、Schema 或正式规则。
+4. 所有规则、脚本、Python 契约、测试和产物路径均以仓库根目录为基准。
+5. 执行脚本时继续使用仓库根目录的 `scripts/`，不得在 `.codebuddy/` 下复制脚本、Python 契约或正式规则。
 6. CodeBuddy 包装 Skill 与原始 Skill 冲突时，始终以根目录 `AGENTS.md`、`skills/` 和 `rules/` 为准。
 
-普通生成只加载 `rules/templates/qa-generation-runtime-contract.md`。首次源模型必须将稳定业务入口、环境和条件分开；不要读取历史产物、根 README、测试 README、完整 core 或 Schema。首次 Preflight 失败后立即停止，不得修改源模型、创建临时 Python、自动重试或生成第二份诊断。
+普通生成只加载 `rules/templates/qa-generation-runtime-contract.md`。首次源模型必须将稳定业务入口、环境和条件分开；不要读取历史产物、根 README、测试 README 或完整 core。首次 Preflight 失败后立即停止，不得修改源模型、创建临时 Python、自动重试或生成第二份诊断。
 
 ## CodeBuddy Skill
 
@@ -39,6 +39,6 @@ CodeBuddy 原生 Skill 入口位于：
 
 `python scripts/qa.py archive --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --source-file <requirement-source>`
 
-修改规则、Skill、Schema、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
+修改规则、Skill、Python 契约、脚本、测试、版本、CHANGELOG、目录或 CI 时使用：
 
 `python scripts/qa_repo.py release`

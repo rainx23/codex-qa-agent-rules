@@ -1,6 +1,6 @@
 # QA 日常生成精简运行契约
 
-本文件是普通需求到测试用例的唯一必读运行契约。Schema、字段默认值、Hash、行号、excerpt、source_id、计数和跨模型一致性由 Python 实现，模型无需展开读取全部 core 或 Schema。
+本文件是普通需求到测试用例的唯一必读运行契约。模型结构、字段默认值、Hash、行号、excerpt、source_id、计数和跨模型一致性由 Python 实现，模型无需展开读取全部 core 或完整 Python 契约。
 
 ## 确认前
 

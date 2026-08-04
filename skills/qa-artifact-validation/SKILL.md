@@ -9,7 +9,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 
 将本 Skill 的根目录解析为当前 `SKILL.md` 向上两级的仓库根目录。
 
-正式生成阶段只复用已加载的 `../../rules/templates/qa-generation-runtime-contract.md`，不重复读取 core、README、发布文档、源模型模板或生成 Schema。
+正式生成阶段只复用已加载的 `../../rules/templates/qa-generation-runtime-contract.md`，不重复读取 core、README、发布文档、源模型模板或展开内存 Schema。
 
 ## 执行流程
 
@@ -24,11 +24,11 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
 8. 只有用户明确要求归档，且具体表达为正式归档、`formal` 模式、生成 Manifest、更新 Index、生成 Evidence Bundle 或执行完整归档 Audit 时，才在当前用例链全部通过后继续 Formal：
    - 生成并校验 Manifest；
    - 原子更新当前 Index 记录；
-   - 运行一次 `qa.py archive`，其中包含 Formal 校验；
+   - 运行一次 `python ../../scripts/qa.py archive`，其中包含 Formal 校验；
    - 由 `python ../../scripts/qa.py archive` 在同一事务内生成并复验确定性归档摘要；该摘要作为显式归档任务的最终聊天回复主体。
    - 按需生成 Pipeline Audit 和归档摘要。
    - 普通测试用例任务不调用 Manifest 摘要渲染器。
-9. 修改规则、Skill、Schema、脚本、测试、版本或 CI 时，仍运行 `python ../../scripts/qa_repo.py release`，该命令属于规则仓库发布校验，不属于业务用例生成。
+9. 修改规则、Skill、Python 契约、脚本、测试、版本或 CI 时，仍运行 `python ../../scripts/qa_repo.py release`，该命令属于规则仓库发布校验，不属于业务用例生成。
 10. 任一当前质量校验首次失败后立即停止。禁止空模型初始化、JSON Patch、`replace_in_file`、源模型 patch、正式产物 patch、自动修复后重跑或重复执行相同校验。
    - Validator 返回错误时必须立即非零退出；不得继续发布、更新 Index 或生成成功 Summary。Summary、Manifest 与 Audit 状态必须来自真实校验结果。
    - 内部临时内容只写入 `.qa-work/qa-build-*` 并在成功和失败后清理；输出目录执行 Profile 白名单、临时 Python、重复 XMind 与 `*_workbook.xmind` 门禁。

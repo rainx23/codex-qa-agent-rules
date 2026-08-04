@@ -13,7 +13,7 @@ description: 分析当前 QA 需求，建立基于证据的事实、集中确认
 
 ## 执行约束
 
-- 所有规则、脚本、Schema、测试和产物路径均以仓库根目录为基准。
+- 所有规则、脚本、Python 契约、测试和产物路径均以仓库根目录为基准。
 - 不得将 .codebuddy/skills 解析为正式规则仓库根目录。
 - 必须按正式 Skill 指定的顺序加载 rules/core 和命中的 rules/profiles。
 - 不得在本包装文件中复制、改写或弱化正式 Skill 的规则。
