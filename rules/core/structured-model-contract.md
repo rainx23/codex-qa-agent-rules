@@ -9,7 +9,7 @@ Testcase Model 的 `dimension` 是决定 XMind 一级节点的唯一主维度；
 ## 单一来源
 
 - 执行契约、枚举和跨字段规则只维护在 `scripts/qa_contracts.py`。
-- `rules/schemas/*.schema.json` 由 `scripts/qa_repo.py schema-check` 生成，不手工维护。
+- Python 可执行契约是唯一正式来源。`scripts/qa_repo.py schema-check` 仅在内存中生成并校验 Schema；JSON Schema 只在显式执行 `schema-export` 时临时导出，不提交到仓库。
 - 运行时使用标准库执行同一契约生成的必填、类型、枚举、正则、唯一性和跨模型 ID 校验，不依赖 `jsonschema`，避免 Schema 只生成不执行。
 - `RULE_VERSION` 是规则版本唯一来源，Manifest 不得自行填写其他版本。
 - Requirement/Risk/Testcase 是报告、追踪矩阵、XMind Markdown、Workbook、Manifest 和 Delivery Summary 的语义单一来源。正式链使用 `scripts/qa_pipeline.py` 确定性生成，不允许手写第二份表现层数据或生成后 JSON Patch。

@@ -6,7 +6,7 @@
 - [Rules](rules/README.md)：核心规则、业务 Profile 与生成 Schema 的正式入口。
 - [核心规则](rules/core/README.md)：跨场景的正式规则与仓库治理约束。
 - [业务 Profiles](rules/profiles/README.md)：按业务场景补充的专项规则。
-- [Schema 契约](rules/schemas/README.md)：由可执行契约生成的 JSON Schema。
+- [Python 可执行契约](scripts/qa_contracts.py)：唯一正式模型契约来源；JSON Schema 仅在显式导出时临时生成，不提交到仓库。
 - [Scripts](scripts/README.md)：离线生成、转换、索引和静态校验工具。
 - [Tests](tests/README.md)：规则、脚本和契约的自动化测试。
 - [Testcases](testcases/README.md)：可追踪的测试产物与 Manifest。
@@ -190,7 +190,7 @@ Skill 的工作流说明、章节标题、边界和用户可见提示词统一�
 | [conversation-delivery-contract.md](rules/core/conversation-delivery-contract.md) | 聊天框最终交付、Confirmation 摘要、文件用途和 passed/pending/failed 模板 |
 | [api-automation-rules.md](rules/core/api-automation-rules.md) | 接口自动化影响、参数化、固定 Excel 和健康校验规则 |
 
-4 个核心交付链 Skills 通过 Requirement Analysis、Diff Impact、Risk Coverage Matrix、Testcase Model 依次交接。Python 契约定义在 [qa_contracts.py](scripts/qa_contracts.py)，`rules/schemas/*.schema.json` 是生成产物，不是第二份手工维护的规则正文。
+4 个核心交付链 Skills 通过 Requirement Analysis、Diff Impact、Risk Coverage Matrix、Testcase Model 依次交接。Python 契约定义在 [qa_contracts.py](scripts/qa_contracts.py)，是唯一正式来源；JSON Schema 仅通过 `qa_repo.py schema-export` 显式导出到临时目录，不提交到仓库。
 
 ## 业务 Profiles
 

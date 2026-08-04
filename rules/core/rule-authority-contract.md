@@ -48,7 +48,6 @@ forbidden.
 - SQL Identifier Evidence: `rules/core/sql-validation-contract.md`.
 - API fixed parameter-health protocol: `rules/core/api-automation-contract.md`.
 - Execution history and reruns: `rules/core/execution-instance-contract.md`.
-- Schema migration: `rules/core/schema-migration-contract.md`.
 
 Profiles and Skills may link to these authorities but must not weaken or
 reorder their fixed rules.

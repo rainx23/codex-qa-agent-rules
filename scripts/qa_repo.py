@@ -266,18 +266,18 @@ def validate_formal_artifacts(testcase_root: Path, index_path: Path) -> tuple[li
     return active + historical, list(dict.fromkeys(errors))
 
 
-def schema_check(root: Path = ROOT, *, write: bool = False) -> list[str]:
+def schema_check(root: Path = ROOT) -> list[str]:
     errors: list[str] = []
-    target = root / "rules" / "schemas"
     documents = schema_documents(root)
     for name, schema in documents.items():
-        path = target / name
-        expected = render_schema(schema)
-        if write:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(expected, encoding="utf-8", newline="\n")
-        elif not path.is_file() or path.read_text(encoding="utf-8-sig") != expected:
-            errors.append(f"{path}: Schema 不是 qa_contracts.py 的最新生成结果")
+        try:
+            decoded = json.loads(render_schema(schema))
+        except (TypeError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{name}: Schema 无法 JSON 序列化: {exc}")
+            continue
+        missing = sorted({"$schema", "title", "type", "properties"} - decoded.keys())
+        if missing:
+            errors.append(f"{name}: Schema 缺少必要结构: {missing}")
 
     fixture_dir = root / "tests" / "fixtures" / "models"
     fixture_names = {
@@ -307,6 +307,17 @@ def schema_check(root: Path = ROOT, *, write: bool = False) -> list[str]:
             )
         )
     return list(dict.fromkeys(errors))
+
+
+def schema_export(output: Path, root: Path = ROOT) -> list[str]:
+    """Explicitly export generated Schemas; normal checks never write them."""
+    try:
+        output.mkdir(parents=True, exist_ok=True)
+        for name, schema in schema_documents(root).items():
+            (output / name).write_text(render_schema(schema), encoding="utf-8", newline="\n")
+    except (OSError, TypeError, ValueError) as exc:
+        return [str(exc)]
+    return []
 
 
 def docs_check(root: Path = ROOT) -> list[str]:
@@ -382,8 +393,9 @@ def _run(name: str, action: Callable[[], list[str]]) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="QA 仓库维护统一入口")
     commands = parser.add_subparsers(dest="command", required=True)
-    schema = commands.add_parser("schema-check", help="检查或生成 Schema")
-    schema.add_argument("--write", action="store_true")
+    commands.add_parser("schema-check", help="在内存中生成并校验 Schema")
+    schema_export_parser = commands.add_parser("schema-export", help="显式导出临时 JSON Schema")
+    schema_export_parser.add_argument("--output", type=Path, required=True)
     commands.add_parser("release", help="运行完整仓库发布门禁")
     commands.add_parser("formal-scan", help="扫描 Formal 产物与 Index")
     commands.add_parser("docs-check", help="校验文档、版本和 Skill 目录")
@@ -394,7 +406,9 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     if args.command == "schema-check":
-        return _run("schema-check", lambda: schema_check(ROOT, write=args.write))
+        return _run("schema-check", lambda: schema_check(ROOT))
+    if args.command == "schema-export":
+        return _run("schema-export", lambda: schema_export(args.output, ROOT))
     actions: dict[str, Callable[[], list[str]]] = {
         "release": lambda: release(ROOT),
         "formal-scan": lambda: formal_scan(ROOT),

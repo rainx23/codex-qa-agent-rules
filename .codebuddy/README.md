@@ -29,7 +29,7 @@ CodeBuddy 开始任务时先读取仓库根目录：
 ## 维护约束
 
 - 不得在本目录复制根目录 Skill 的完整工作流正文。
-- 不得复制 `rules/core`、`rules/profiles`、`rules/schemas` 或 `scripts`。
+- 不得复制 `rules/core`、`rules/profiles` 或 `scripts`。
 - 修改正式规则和现有 Skill 时，只修改根目录唯一正文。
 - 新增、删除或重命名正式 Skill 时，需要同步调整对应的 CodeBuddy 包装 Skill。
 - 包装 Skill 的名称、描述和目标路径必须与正式 Skill 保持一致。

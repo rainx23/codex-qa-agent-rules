@@ -12,6 +12,14 @@
 - `qa.py confirm` 新增 UTF-8 `--record-file` 与标准输入入口，并使用同目录临时文件和原子 rename 保存，避免 PowerShell 内联 JSON 转义及半成品文件。
 - 修复单入口 TC 同时保留 `common_entry` 与模块路径导致的双布局、XMind 追踪分叉；多入口统一稳定分支 ID 并清空冲突顶层字段。Local Risk 覆盖改由关联 TC 的明确步骤和预期判定，Formal 的完整 Oracle 与入口覆盖保持不变。
 
+## [4.0.0] - 2026-08-04
+
+### Changed
+
+- Python 可执行契约成为唯一正式模型来源；仓库不再提交生成式 JSON Schema，`schema-check` 改为纯内存校验，并新增显式临时导出入口。
+- 删除仅服务于 1.0.0 到 2.0.0 的旧模型迁移脚本、契约、Fixture、测试和 CI 自循环；当前 Local 与 Formal 流程继续直接使用现行模型。
+- 合并 Codex 兼容跳转文档，移除一次性 release blocked 过程报告，并删除 CI 中重复执行的测试发现步骤。
+
 ## [3.0.3] - 2026-08-04
 
 ### Fixed

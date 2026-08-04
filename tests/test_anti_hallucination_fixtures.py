@@ -64,13 +64,9 @@ class AntiHallucinationFixtureTests(unittest.TestCase):
             "execution_passed_without_evidence", "execution_failed_fake_defect", "execution_blocked_fake_confirmation",
             "execution_skipped_without_decision", "execution_rerun_cross_branch", "execution_rerun_cycle",
             "execution_evidence_hash_mismatch", "execution_manifest_unpassed_core", "execution_ci_context_required",
-            "migration_version_only", "migration_confirmed_without_evidence", "migration_conflict_auto_resolved",
-            "migration_risk_auto_accepted", "migration_sql_field_auto_confirmed", "migration_api_protocol_rewritten",
-            "migration_execution_passed_without_evidence", "migration_unknown_field_dropped", "migration_non_idempotent",
-            "migration_partial_write", "migration_bundle_broken_reference", "migration_ci_missing_validation",
             "rule_zentao_priority_conflict", "rule_pending_failed_conflict", "rule_api_protocol_conflict",
             "rule_sql_identifier_weak_description", "rule_execution_history_conflict",
-            "rule_migration_version_only_description", "fixture_in_source_directory", "rule_reference_missing_file",
+            "fixture_in_source_directory", "rule_reference_missing_file",
         }
         self.assertEqual(expected, {path.stem for path in FIXTURES.glob("*.json")})
         for path in FIXTURES.glob("*.json"):

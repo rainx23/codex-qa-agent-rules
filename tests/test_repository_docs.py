@@ -25,8 +25,7 @@ def create_repository(root: Path) -> None:
     for relative in REQUIRED_README_DIRECTORIES:
         path = root / relative / "README.md"
         path.parent.mkdir(parents=True, exist_ok=True)
-        extra = "\n自动生成\n" if relative == "rules/schemas" else ""
-        path.write_text("# Test\n\n## 目录定位\n\nTest.\n\n## 维护约束\n\nTest.\n" + extra, encoding="utf-8")
+        path.write_text("# Test\n\n## 目录定位\n\nTest.\n\n## 维护约束\n\nTest.\n", encoding="utf-8")
 
     (root / ".codebuddy/skills").mkdir(parents=True, exist_ok=True)
     (root / "CODEBUDDY.md").write_text(
@@ -77,9 +76,6 @@ class RepositoryDocumentationTests(unittest.TestCase):
 
     def test_readme_history_fails(self):
         self.assertTrue(any("独立完整版本历史" in item for item in self.validate_fixture(lambda root: (root / "skills/README.md").write_text("## 目录定位\n## 维护约束\n## [2.4.0]\n", encoding="utf-8"))))
-
-    def test_schema_generation_boundary_is_required(self):
-        self.assertTrue(any("自动生成" in item for item in self.validate_fixture(lambda root: (root / "rules/schemas/README.md").write_text("## 目录定位\n## 维护约束\n", encoding="utf-8"))))
 
     def test_governance_rule_contains_exemption_and_history_guards(self):
         self.assertTrue(any("缺少规则" in item for item in self.validate_fixture(lambda root: (root / "rules/core/repository-documentation-rules.md").write_text("", encoding="utf-8"))))

@@ -77,8 +77,6 @@ jobs:
         run: |
           set -o pipefail
           {
-            python -m unittest discover -s tests -p test_schema_migration.py -v
-            python -m unittest discover -s tests -p test_anti_hallucination_fixtures.py -v
             python -m unittest discover -s tests -v
           } 2>&1 | tee full-test.log
       - name: Upload failed behavior test log
@@ -89,18 +87,10 @@ jobs:
           path: full-test.log
           if-no-files-found: ignore
           retention-days: 7
-      - name: Validate Schema migration, Bundle, negative cases and idempotence
-        shell: bash
+      - name: Validate executable model contracts
         run: |
-          migration_root="${RUNNER_TEMP}/schema-migration"
-          mkdir -p "${migration_root}/reports"
-          python scripts/migrate_schema.py --input tests/fixtures/migration/v1/requirement.json --output "${migration_root}/requirement.json" --report "${migration_root}/reports/requirement.json" --from-version 1.0.0 --to-version 2.0.0 --strict
-          python scripts/migrate_schema.py --input-dir tests/fixtures/migration/v1/bundle --output-dir "${migration_root}/bundle" --report "${migration_root}/reports/bundle.json" --from-version 1.0.0 --to-version 2.0.0 --strict
-          python scripts/migrate_schema.py --input "${migration_root}/requirement.json" --output "${migration_root}/requirement-second.json" --report "${migration_root}/reports/requirement-second.json" --strict
-          cmp "${migration_root}/requirement.json" "${migration_root}/requirement-second.json"
           python scripts/qa_repo.py schema-check
           python scripts/validate_models.py --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json
-          if python scripts/migrate_schema.py --input tests/fixtures/migration/v1/unrecognized.json --output "${migration_root}/invalid.json" --report "${migration_root}/reports/invalid.json" --strict; then exit 1; fi
       - name: Validate formal Manifests and index
         run: |
           python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json

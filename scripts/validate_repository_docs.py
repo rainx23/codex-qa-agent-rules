@@ -12,7 +12,7 @@ from qa_contracts import read_rule_version
 
 
 REQUIRED_README_DIRECTORIES = (
-    "skills", "rules", "rules/core", "rules/profiles", "rules/schemas",
+    "skills", "rules", "rules/core", "rules/profiles",
     "scripts", "tests", "testcases", "docs/codex", "qa-knowledge",
     ".codebuddy",
 )
@@ -76,8 +76,6 @@ def validate_readmes(root: Path) -> list[str]:
         for heading in README_HEADINGS:
             if heading not in text:
                 errors.append(f"{relative}/README.md 缺少 {heading}")
-        if relative == "rules/schemas" and "自动生成" not in text:
-            errors.append("rules/schemas/README.md 未说明 Schema 是否自动生成")
         if re.search(r"^## \[\d+\.\d+\.\d+\]", text, flags=re.MULTILINE):
             errors.append(f"{relative}/README.md 不得维护独立完整版本历史")
         for target in MARKDOWN_LINK.findall(text):

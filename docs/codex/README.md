@@ -8,7 +8,7 @@
 ## 主要内容
 
 - `rule-validation-checklist.md`：发布前必跑命令。
-- `*-rules.md`、`*-templates.md`：兼容文档和使用说明。
+- 需求分析、Diff、用例层级、模板和优先级均直接链接正式 Skill、Profile 与 core 规则，不再维护重复兼容文档。
 
 ## 使用入口
 - 发布前执行 `rule-validation-checklist.md` 的完整校验。

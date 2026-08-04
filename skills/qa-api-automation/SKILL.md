@@ -13,7 +13,7 @@ description: 用于接口自动化影响分析、新接口自动化生成和现�
 
 1. 完整读取 `../../rules/core/api-automation-rules.md`；需要 Groovy/SQL 细节时再读取 `../../rules/profiles/api-automation-groovy-sql.md`。
 2. 需求输入先交给 `../qa-requirement-analysis/SKILL.md`，Diff 输入先交给 `../qa-diff-impact-analysis/SKILL.md`；在各自报告中追加接口自动化影响评估，不改变人工 XMind 层级。
-3. 使用 `../../scripts/qa_contracts.py` 中的 API Automation Model 作为唯一结构化交接模型；运行 `../../scripts/qa_repo.py schema-check` 生成 Schema，不手工维护副本。
+3. 使用 `../../scripts/qa_contracts.py` 中的 API Automation Model 作为唯一结构化交接模型；运行 `../../scripts/qa_repo.py schema-check` 在内存校验 Schema，不手工维护或提交副本。
 
 ## 执行流程
 
