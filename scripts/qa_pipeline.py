@@ -6,9 +6,12 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import re
 import shutil
 import tempfile
 import time
+import urllib.error
+import urllib.request
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -665,7 +668,7 @@ def _cleanup_workdir(root: Path, work_dir: Path) -> None:
         pass
 
 
-def build_artifacts(
+def _build_artifacts_internal(
     root: Path,
     *,
     requirement_path: Path,
@@ -1187,3 +1190,152 @@ def re_safe_slug(value: str) -> str:
         for character in value
     )
     return "-".join(part for part in result.split("-") if part) or "qa-artifact"
+
+
+def _expand_source_files(source_files: list[Path]) -> list[Path]:
+    expanded: list[Path] = []
+    for source in source_files:
+        resolved = source.resolve()
+        if not resolved.exists():
+            raise BuildFailure(f"Evidence 来源不存在或无法读取：{source}")
+        if resolved.is_dir():
+            expanded.extend(path for path in sorted(resolved.rglob("*")) if path.is_file())
+        elif resolved.is_file():
+            expanded.append(resolved)
+        else:
+            raise BuildFailure(f"Evidence 来源不是可读取文件或目录：{source}")
+    return expanded
+
+
+def _stage_local_file(stage_root: Path, source: Path, name: str) -> Path:
+    target = stage_root / name
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with source.open("rb") as reader, target.open("xb") as writer:
+            shutil.copyfileobj(reader, writer)
+    except OSError as exc:
+        raise BuildFailure(f"输入文件无法读取或建立 Source Snapshot：{source}") from exc
+    return target
+
+
+def _rewrite_staged_model_source_paths(
+    model_paths: list[Path], mapping: dict[str, str],
+) -> None:
+    def visit(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, item in list(value.items()):
+                if key in {"source_path", "snapshot_path"} and isinstance(item, str) and item in mapping:
+                    value[key] = mapping[item]
+                else:
+                    visit(item)
+        elif isinstance(value, list):
+            for item in value:
+                visit(item)
+
+    for path in model_paths:
+        model = load_json(path)
+        visit(model)
+        atomic_write_json(path, model)
+
+
+def build_artifacts(
+    root: Path,
+    *, requirement_path: Path, risk_path: Path, testcase_path: Path,
+    output_dir: Path, artifact_id: str, source_id: str | list[str] | None,
+    source_type: str, source_files: list[Path], diff_path: Path | None = None,
+    coverage_plan_path: Path | None = None, relation: str = "新增",
+    supersedes: str | None = None, index_path: Path | None = None,
+    audit_path: Path | None = None, build_audit_path: Path | None = None,
+    diagnostic_path: Path | None = None, generated_at: str | None = None,
+    profile: str = PROFILE_LOCAL, source_texts: list[str] | None = None,
+    source_urls: list[str] | None = None,
+) -> dict[str, Any]:
+    """Stage Local inputs before the one official preflight."""
+
+    arguments = {
+        "output_dir": output_dir, "artifact_id": artifact_id,
+        "source_id": source_id, "source_type": source_type,
+        "relation": relation, "supersedes": supersedes,
+        "index_path": index_path, "audit_path": audit_path,
+        "build_audit_path": build_audit_path, "diagnostic_path": diagnostic_path,
+        "generated_at": generated_at, "profile": profile,
+    }
+    if profile != PROFILE_LOCAL:
+        if source_texts or source_urls:
+            raise BuildFailure("Formal 请先建立正式 Evidence Bundle，不接受临时对话或链接 Source")
+        return _build_artifacts_internal(
+            root, requirement_path=requirement_path, risk_path=risk_path,
+            testcase_path=testcase_path, source_files=source_files,
+            diff_path=diff_path, coverage_plan_path=coverage_plan_path, **arguments,
+        )
+
+    root = root.resolve()
+    work_parent = root / ".qa-work" / re_safe_slug(artifact_id)
+    source_stage = work_parent / "sources"
+    if work_parent.exists():
+        raise BuildFailure(f"Local 输入准备目录已存在，请清理残留后重试：{work_parent}")
+    source_stage.mkdir(parents=True)
+    try:
+        staged_requirement = _stage_local_file(source_stage, requirement_path.resolve(), "models/requirement-analysis.json")
+        staged_risk = _stage_local_file(source_stage, risk_path.resolve(), "models/risk-coverage-matrix.json")
+        staged_testcase = _stage_local_file(source_stage, testcase_path.resolve(), "models/testcase-model.json")
+        staged_diff = _stage_local_file(source_stage, diff_path.resolve(), "models/diff-impact.json") if diff_path else None
+        staged_coverage = _stage_local_file(source_stage, coverage_plan_path.resolve(), "models/coverage-plan.json") if coverage_plan_path else None
+        expanded_sources = _expand_source_files(source_files)
+        staged_sources: list[Path] = []
+        name_counts = Counter(path.name for path in expanded_sources)
+        occurrences: Counter[str] = Counter()
+        for source in expanded_sources:
+            occurrences[source.name] += 1
+            name = source.name if name_counts[source.name] == 1 else f"{occurrences[source.name]:03d}-{source.name}"
+            staged_sources.append(_stage_local_file(source_stage, source, f"evidence/{name}"))
+        for index, content in enumerate(source_texts or [], 1):
+            target = source_stage / "evidence" / f"conversation-{index:03d}.md"
+            atomic_write_text(target, content)
+            staged_sources.append(target)
+        for index, url in enumerate(source_urls or [], 1):
+            try:
+                with urllib.request.urlopen(url, timeout=30) as response:
+                    charset = response.headers.get_content_charset() or "utf-8"
+                    content = response.read().decode(charset)
+            except (OSError, UnicodeError, urllib.error.URLError) as exc:
+                raise BuildFailure(f"链接无权限或内容无法获取：{url}") from exc
+            target = source_stage / "evidence" / f"link-{index:03d}.md"
+            atomic_write_text(target, f"# 链接内容快照\n\n- source_url: {url}\n\n{content}")
+            staged_sources.append(target)
+        source_mapping: dict[str, str] = {}
+        for source, staged in zip(expanded_sources, staged_sources):
+            staged_relative = _relative(root, staged)
+            if name_counts[source.name] == 1:
+                source_mapping[source.name] = staged_relative
+            source_mapping[str(source)] = staged_relative
+            source_mapping[source.as_posix()] = staged_relative
+            source_mapping[str(source.resolve())] = staged_relative
+            source_mapping[source.resolve().as_posix()] = staged_relative
+            try:
+                source_mapping[source.resolve().relative_to(root).as_posix()] = staged_relative
+            except ValueError:
+                pass
+        for model_path in (staged_requirement, staged_risk, staged_testcase, staged_diff):
+            if not model_path:
+                continue
+            model_text = model_path.read_text(encoding="utf-8")
+            for source, staged in zip(expanded_sources, staged_sources):
+                if name_counts[source.name] == 1:
+                    for matched in set(re.findall(r'[^"\n]*' + re.escape(source.name), model_text)):
+                        source_mapping[matched] = _relative(root, staged)
+        _rewrite_staged_model_source_paths(
+            [path for path in (staged_requirement, staged_risk, staged_testcase, staged_diff) if path],
+            source_mapping,
+        )
+        return _build_artifacts_internal(
+            root, requirement_path=staged_requirement, risk_path=staged_risk,
+            testcase_path=staged_testcase, source_files=staged_sources,
+            diff_path=staged_diff, coverage_plan_path=staged_coverage, **arguments,
+        )
+    finally:
+        shutil.rmtree(work_parent, ignore_errors=True)
+        try:
+            (root / ".qa-work").rmdir()
+        except OSError:
+            pass

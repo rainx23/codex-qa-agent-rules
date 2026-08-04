@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import hashlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -20,6 +22,7 @@ from qa_artifact_builder import (
     build_models, render_evidence_traceability, render_testcase_outline,
     validate_entry_coverage_consistency,
 )
+from qa_contracts import validate_risk_matrix
 from qa_validation import (
     navigation_details_from_xmind, testcase_details,
     validate_expected_results_consistency, validate_testcase_model_contract,
@@ -75,6 +78,23 @@ class ChatConfirmationTests(unittest.TestCase):
 
 
 class UserConfirmationEvidenceTests(unittest.TestCase):
+    def test_record_file_preserves_utf8_quotes_newlines_and_backslashes_atomically(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            record_file = directory / "record.json"
+            output = directory / "user-confirmation.md"
+            answer = '中文“引号”\n双引号 "value" 与路径 C:\\需求\\文件'
+            record_file.write_text(json.dumps({
+                "confirmation_id": "CONF-001", "question": "请确认？",
+                "user_answer": answer, "normalized_conclusion": answer,
+            }, ensure_ascii=False), encoding="utf-8")
+            completed = subprocess.run([
+                sys.executable, "scripts/qa.py", "confirm", "--output", str(output),
+                "--record-file", str(record_file),
+            ], cwd=ROOT, check=False, capture_output=True)
+            self.assertEqual(0, completed.returncode, completed.stderr.decode(errors="replace"))
+            self.assertIn(answer, output.read_text(encoding="utf-8"))
+            self.assertFalse(any(directory.glob("*.tmp")))
     def test_cli_writes_deterministic_user_confirmation_markdown(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
             output = Path(temporary) / "user-confirmation.md"
@@ -156,6 +176,30 @@ class PhaseTwoContractAndPathTests(unittest.TestCase):
             "MIXED_ENTRY_LAYOUT_IN_DIMENSION",
             {issue["error_code"] for issue in validate_testcase_model_contract(mixed)},
         )
+
+    def test_local_risk_uses_linked_testcase_instead_of_duplicate_oracle(self):
+        risk = json.loads((FIXTURES / "risk-semantic.json").read_text(encoding="utf-8"))
+        risk["risk_items"][0]["core_assertion"] = "分类为取作假"
+        self.assertFalse(any("core_assertion" in error for error in validate_risk_matrix(risk, evidence_root=ROOT, profile="local")))
+        risk["risk_items"][0]["testcase_ids"] = []
+        self.assertTrue(any("至少关联一条 TC" in error for error in validate_risk_matrix(risk, evidence_root=ROOT, profile="local")))
+        self.assertTrue(any("core_assertion" in error for error in validate_risk_matrix(risk, evidence_root=ROOT, profile="formal")))
+
+    def test_normalizer_selects_one_stable_layout_without_losing_steps(self):
+        load = lambda name: json.loads((FIXTURES / name).read_text(encoding="utf-8"))
+        requirement, risk, testcase = load("requirement-semantic.json"), load("risk-semantic.json"), load("testcase-semantic.json")
+        case = testcase["cases"][0]
+        original_steps = list(case["steps"])
+        original_expected = list(case["expected_results"])
+        case.update(module_level_1="模块", module_level_2="功能", common_entry='持/清“底+T”合盈弹窗', entry_branches=[])
+        models = build_models(requirement, risk, testcase, evidence_root=ROOT,
+            source_files=["tests/fixtures/one_pass_real_style/source.md", "tests/fixtures/one_pass_real_style/user-confirmation.md"],
+            source_ids=["REQ-SOURCE", "CONF-SOURCE"], profile="local")
+        normalized = models.testcase["cases"][0]
+        self.assertIsNone(normalized["common_entry"])
+        self.assertNotIn("entry_branches", normalized)
+        self.assertEqual(original_steps, normalized["steps"])
+        self.assertEqual(original_expected, normalized["expected_results"])
         common = {"cases": [self.case("TC001"), self.case("TC002")]}
         self.assertEqual([], validate_testcase_model_contract(common))
         direct = {"cases": [self.case("TC001", common_entry=None), self.case("TC002", common_entry=None)]}
@@ -405,6 +449,29 @@ class SimplifiedBuilderTests(unittest.TestCase):
             report = (output / "generation-report.md").read_text(encoding="utf-8")
             for marker in ("用例数量", "优先级统计", "入口覆盖", "风险覆盖", "Preflight 结果", "XMind 校验结果", "最终文件清单"):
                 self.assertIn(marker, report)
+
+    def test_local_stages_external_inputs_without_modifying_them(self):
+        with tempfile.TemporaryDirectory() as external, tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            external_root = Path(external)
+            copied = {}
+            for name in ("requirement-semantic.json", "risk-semantic.json", "testcase-semantic.json", "source.md", "user-confirmation.md"):
+                source = FIXTURES / name
+                target = external_root / name
+                shutil.copy2(source, target)
+                copied[name] = target
+            before = {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in copied.items()}
+            result = build_artifacts(
+                ROOT, requirement_path=copied["requirement-semantic.json"],
+                risk_path=copied["risk-semantic.json"], testcase_path=copied["testcase-semantic.json"],
+                output_dir=Path(temporary) / "output", artifact_id="EXTERNAL-LOCAL",
+                source_id=None, source_type="requirement",
+                source_files=[copied["source.md"], copied["user-confirmation.md"]], profile="local",
+            )
+            self.assertEqual("passed", result["status"])
+            self.assertEqual(before, {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in copied.items()})
+            self.assertFalse((ROOT / ".qa-work" / "external-local").exists())
+            trace = (Path(temporary) / "output" / "evidence-traceability.md").read_text(encoding="utf-8")
+            self.assertNotIn(str(external_root), trace)
 
     def test_ambiguous_multi_entry_step_is_rejected_before_publish(self):
         with tempfile.TemporaryDirectory(dir=ROOT) as temporary:

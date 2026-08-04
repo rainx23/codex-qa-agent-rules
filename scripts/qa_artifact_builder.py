@@ -15,6 +15,8 @@ from zoneinfo import ZoneInfo
 
 from qa_contracts import (
     DIMENSIONS,
+    PROFILE_FORMAL,
+    PROFILE_LOCAL,
     SHARED_ENTRY_SCOPE_MIN_ENTRIES,
     SCHEMA_VERSION,
     manifest_schema,
@@ -1038,6 +1040,8 @@ def validate_entry_coverage_consistency(
     risk: dict[str, Any],
     testcase: dict[str, Any],
     outline: Outline | None,
+    *,
+    profile: str = PROFILE_FORMAL,
 ) -> list[dict[str, str]]:
     """Validate declared Risk entries against structural TC and XMind coverage."""
 
@@ -1089,6 +1093,25 @@ def validate_entry_coverage_consistency(
                         "多个真实入口必须在首次 Preflight 前拆成平级入口分支或独立 TC："
                         + text,
                     )
+
+    if profile == PROFILE_LOCAL:
+        for index, item in enumerate(risk.get("risk_items", [])):
+            if not isinstance(item, dict):
+                continue
+            risk_id = str(item.get("risk_id"))
+            linked = [cases[tc_id] for tc_id in item.get("testcase_ids", []) if tc_id in cases]
+            has_expected = any(
+                case.get("expected_results")
+                or any(branch.get("expected_results") for branch in case.get("entry_branches", []))
+                for case in linked
+            )
+            if not linked or not has_expected:
+                add(
+                    "RISK_ENTRY_NOT_COVERED",
+                    f"/risk/risk_items/{index}/testcase_ids",
+                    f"Risk {risk_id} Local 覆盖缺少关联 TC 或可观察预期",
+                )
+        return issues
 
     for index, item in enumerate(risk.get("risk_items", [])):
         if not isinstance(item, dict):
@@ -1357,7 +1380,7 @@ def preflight_models_and_rendering(
                 "message": str(exc),
             })
     issues.extend(validate_entry_coverage_consistency(
-        models.risk, models.testcase, outline
+        models.risk, models.testcase, outline, profile=profile
     ))
     if outline is not None:
         model_order = [

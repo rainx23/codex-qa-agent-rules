@@ -582,12 +582,8 @@ class RealStyleEntryFixtureTests(unittest.TestCase):
     def test_multi_entry_fixture_passes_in_one_preflight(self):
         self.assertEqual([], self.preflight("risk-multi-entry-semantic.json"))
 
-    def test_missing_entry_fixture_reports_exact_entry(self):
-        issues = self.preflight("risk-missing-entry-semantic.json")
-        self.assertEqual(["RISK_ENTRY_NOT_COVERED"], [
-            issue["error_code"] for issue in issues
-        ])
-        self.assertIn("订单摘要-导出视图", issues[0]["message"])
+    def test_local_linked_tc_does_not_duplicate_exact_risk_entry_gate(self):
+        self.assertEqual([], self.preflight("risk-missing-entry-semantic.json"))
 
 
 if __name__ == "__main__":

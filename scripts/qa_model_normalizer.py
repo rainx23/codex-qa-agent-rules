@@ -863,6 +863,21 @@ def normalize_source_models(
                 before=before, after=case,
             )
             branches = None
+        elif isinstance(branches, list) and len(branches) >= 2:
+            before = copy.deepcopy(case)
+            case["module_level_1"] = case.get("module_level_1") or case.get("common_entry")
+            case["module_level_2"] = case.get("module_level_2") or case.get("test_point")
+            for branch_index, branch in enumerate(branches, 1):
+                branch["branch_id"] = f"{case.get('tc_id')}-B{branch_index:03d}"
+            case["steps"] = []
+            case["expected_results"] = []
+            case["common_entry"] = None
+            case.pop("shared_entry_scope_id", None)
+            case.pop("shared_scope_group_id", None)
+            _record(
+                log, pointer, "normalized multi-entry testcase to entry_branches",
+                before=before, after=case,
+            )
         linked_risks = [
             risk_by_id[risk_id] for risk_id in case.get("risk_ids", [])
             if risk_id in risk_by_id
@@ -877,7 +892,17 @@ def normalize_source_models(
             case["common_entry"] = entries[0] if len(entries) == 1 else None
         case.setdefault("module_level_1", None)
         case.setdefault("module_level_2", None)
-        if not case.get("common_entry") and not case.get("shared_entry_scope_id") and not (
+        if not case.get("entry_branches") and case.get("module_level_1") and case.get("module_level_2"):
+            if case.get("common_entry") is not None:
+                before = copy.deepcopy(case)
+                case["common_entry"] = None
+                case.pop("shared_entry_scope_id", None)
+                case.pop("shared_scope_group_id", None)
+                _record(
+                    log, pointer, "normalized single-entry testcase to module layout",
+                    before=before, after=case,
+                )
+        if not case.get("common_entry") and not case.get("shared_entry_scope_id") and not case.get("entry_branches") and not (
             case.get("module_level_1") and case.get("module_level_2")
         ):
             issues.append(_issue(

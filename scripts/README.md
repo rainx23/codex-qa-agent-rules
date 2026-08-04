@@ -10,13 +10,13 @@ QA 规则仓库的确定性构建、校验和发布工具。业务产物由统�
 
 | 入口 | 职责 |
 | --- | --- |
-| `qa.py confirm` | 保存 `user-confirmation.md` Evidence |
+| `qa.py confirm` | 通过 UTF-8 `--record-file`、标准输入或兼容 `--record-json` 原子保存 `user-confirmation.md` Evidence |
 | `qa.py preflight` | 只执行内存预检，不发布文件 |
 | `qa.py build` | 固定 Local Profile，交付五个核心文件 |
 | `qa.py validate` | 进程内校验模型、追踪、Markdown 和 XMind |
 | `qa.py archive` | 固定 Formal Profile，追加 Manifest、Index、Evidence Bundle、Delivery Summary 和 Audit |
 
-`qa_pipeline.py` 是唯一 Builder 内核，不作为第二套日常 CLI。`qa_artifact_builder.py` 负责模型构建和渲染，`qa_model_normalizer.py` 只做安全别名、无歧义默认值和 Evidence 格式规范化，`qa_validation.py` 提供可复用的进程内校验函数，`qa_contracts.py` 是公共常量和模型契约唯一来源。
+`qa_pipeline.py` 是唯一 Builder 内核，不作为第二套日常 CLI。Local 在 official Preflight 前把仓库外文件、目录、对话文字和可访问链接暂存到 `.qa-work/<artifact-id>/sources/`，全过程不改原文件并在结束后清理。`qa_artifact_builder.py` 负责模型构建和渲染，`qa_model_normalizer.py` 只做安全别名、无歧义默认值和 Evidence 格式规范化，`qa_validation.py` 提供可复用的进程内校验函数，`qa_contracts.py` 是公共常量和模型契约唯一来源。
 
 ## 发布入口
 

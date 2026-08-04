@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Local 在 official Preflight 前自动暂存仓库外文件/目录、对话文字和可访问链接，不再把仓库路径限制升级成业务阻断；临时 Source Snapshot 在成功和失败后均清理。
+- `qa.py confirm` 新增 UTF-8 `--record-file` 与标准输入入口，并使用同目录临时文件和原子 rename 保存，避免 PowerShell 内联 JSON 转义及半成品文件。
+- 修复单入口 TC 同时保留 `common_entry` 与模块路径导致的双布局、XMind 追踪分叉；多入口统一稳定分支 ID 并清空冲突顶层字段。Local Risk 覆盖改由关联 TC 的明确步骤和预期判定，Formal 的完整 Oracle 与入口覆盖保持不变。
+
 ## [3.0.3] - 2026-08-04
 
 ### Fixed

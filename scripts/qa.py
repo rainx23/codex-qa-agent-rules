@@ -6,12 +6,16 @@ from __future__ import annotations
 import argparse
 import copy
 import json
+import os
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from qa_pipeline import BuildFailure, build_artifacts
+from qa_pipeline import (
+    BuildFailure, _expand_source_files, _stage_local_file, build_artifacts,
+)
 from qa_artifact_builder import (
     build_models, preflight_models_and_rendering, render_analysis_report,
     render_testcase_outline, render_xmind_markdown,
@@ -112,11 +116,47 @@ def write_user_confirmation(
     if output.exists():
         raise ConfirmationError(f"用户确认文件已存在，禁止覆盖：{output}")
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(
-        render_user_confirmation_markdown(confirmations, captured_at=captured_at),
-        encoding="utf-8", newline="\n",
-    )
+    rendered = render_user_confirmation_markdown(confirmations, captured_at=captured_at)
+    temporary: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", newline="\n", delete=False,
+            dir=output.parent, prefix=f".{output.name}.", suffix=".tmp",
+        ) as handle:
+            temporary = Path(handle.name)
+            handle.write(rendered)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if output.exists():
+            raise ConfirmationError(f"用户确认文件已存在，禁止覆盖：{output}")
+        temporary.replace(output)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
     return output
+
+
+def load_confirmation_records(
+    *, record_json: list[str] | None = None,
+    record_files: list[Path] | None = None,
+    read_stdin: bool = False,
+) -> list[dict[str, Any]]:
+    """Load structured UTF-8 confirmation records without shell quoting."""
+
+    values: list[Any] = [json.loads(value) for value in (record_json or [])]
+    for path in record_files or []:
+        values.append(json.loads(path.read_text(encoding="utf-8-sig")))
+    if read_stdin:
+        values.append(json.load(sys.stdin))
+    records: list[dict[str, Any]] = []
+    for value in values:
+        candidates = value if isinstance(value, list) else [value]
+        if not all(isinstance(item, dict) for item in candidates):
+            raise ConfirmationError("确认记录必须是 JSON 对象或对象数组")
+        records.extend(candidates)
+    if not records:
+        raise ConfirmationError("请通过 --record-file、标准输入或兼容的 --record-json 提供确认记录")
+    return records
 
 
 def run_preflight(
@@ -130,16 +170,23 @@ def run_preflight(
     source_files: list[Path] | None = None,
     generated_at: str | None = None,
 ) -> list[dict[str, str]]:
-    requirement = load_json(requirement_path)
-    risk = load_json(risk_path)
-    testcase = load_json(testcase_path)
-    diff = load_json(diff_path) if diff_path else None
-    coverage = load_json_value(coverage_plan_path) if coverage_plan_path else []
-    if not isinstance(coverage, list):
-        raise ValueError("coverage plan 根节点必须是数组")
+    work_root = root / ".qa-work"
+    work_root.mkdir(parents=True, exist_ok=True)
+    work_dir = Path(tempfile.mkdtemp(prefix="preflight-", dir=work_root))
     try:
+        staged_sources = [
+            _stage_local_file(work_dir, source, f"sources/{index:03d}-{source.name}")
+            for index, source in enumerate(_expand_source_files(source_files or []), 1)
+        ]
+        requirement = load_json(requirement_path)
+        risk = load_json(risk_path)
+        testcase = load_json(testcase_path)
+        diff = load_json(diff_path) if diff_path else None
+        coverage = load_json_value(coverage_plan_path) if coverage_plan_path else []
+        if not isinstance(coverage, list):
+            raise ValueError("coverage plan 根节点必须是数组")
         relative_sources = [
-            path.resolve().relative_to(root).as_posix() for path in (source_files or [])
+            path.resolve().relative_to(root).as_posix() for path in staged_sources
         ]
         models = build_models(
             requirement, risk, testcase, diff_source=diff,
@@ -148,15 +195,16 @@ def run_preflight(
             source_ids=[f"SOURCE-{index:03d}" for index in range(1, len(relative_sources) + 1)],
             generated_at=generated_at,
         )
-    except NormalizationError as exc:
-        return exc.issues
-    contract_issues = validate_testcase_model_contract(models.testcase)
-    if contract_issues:
-        return contract_issues
-    try:
+        contract_issues = validate_testcase_model_contract(models.testcase)
+        if contract_issues:
+            return contract_issues
         report = render_analysis_report(models, read_rule_version(root))
         outline = render_testcase_outline(models.testcase)
         markdown = render_xmind_markdown(outline)
+        issues, _ = preflight_models_and_rendering(root, models, report, markdown, outline)
+        return issues
+    except NormalizationError as exc:
+        return exc.issues
     except (KeyError, TypeError, ValueError) as exc:
         return _expand_issue_messages([{
             "artifact": "xmind_markdown",
@@ -164,8 +212,13 @@ def run_preflight(
             "error_code": "XMIND_OUTLINE_BUILD_FAILED",
             "message": str(exc),
         }])
-    issues, _ = preflight_models_and_rendering(root, models, report, markdown, outline)
-    return issues
+    finally:
+        import shutil
+        shutil.rmtree(work_dir, ignore_errors=True)
+        try:
+            work_root.rmdir()
+        except OSError:
+            pass
 
 
 def _add_model_inputs(parser: argparse.ArgumentParser, *, required: bool = True) -> None:
@@ -182,7 +235,9 @@ def _add_build_inputs(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--artifact-id")
     parser.add_argument("--source-id", action="append")
     parser.add_argument("--source-type", default="requirement")
-    parser.add_argument("--source-file", action="append", required=True, type=Path)
+    parser.add_argument("--source-file", action="append", default=[], type=Path)
+    parser.add_argument("--source-text", action="append", default=[])
+    parser.add_argument("--source-url", action="append", default=[])
     parser.add_argument("--relation", choices=("新增", "补充", "替代", "废弃"), default="新增")
     parser.add_argument("--supersedes")
     parser.add_argument("--index", type=Path)
@@ -195,7 +250,9 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     confirm = commands.add_parser("confirm", help="保存用户确认 Evidence")
     confirm.add_argument("--output", required=True, type=Path)
-    confirm.add_argument("--record-json", action="append", required=True)
+    confirm.add_argument("--record-file", action="append", default=[], type=Path)
+    confirm.add_argument("--record-stdin", action="store_true")
+    confirm.add_argument("--record-json", action="append", default=[], help="兼容入口；日常流程请使用 --record-file")
     confirm.add_argument("--captured-at")
     preflight = commands.add_parser("preflight", help="只执行内存预检")
     _add_model_inputs(preflight)
@@ -219,7 +276,11 @@ def main(argv: list[str] | None = None) -> int:
     root = Path(__file__).resolve().parents[1]
     try:
         if args.command == "confirm":
-            records = [json.loads(value) for value in args.record_json]
+            records = load_confirmation_records(
+                record_json=args.record_json,
+                record_files=args.record_file,
+                read_stdin=args.record_stdin,
+            )
             print(write_user_confirmation(args.output, records, captured_at=args.captured_at))
             return 0
         if args.command == "preflight":
@@ -262,6 +323,7 @@ def main(argv: list[str] | None = None) -> int:
                 supersedes=args.supersedes, index_path=args.index, audit_path=args.audit,
                 generated_at=args.generated_at,
                 profile=PROFILE_LOCAL if args.command == "build" else PROFILE_FORMAL,
+                source_texts=args.source_text, source_urls=args.source_url,
             )
             print(json.dumps(result, ensure_ascii=False, indent=2))
             return 0

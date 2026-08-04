@@ -21,7 +21,7 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
 2. 先建立并校验 `../../rules/schemas/risk-coverage-matrix.schema.json` 约束的 Risk Coverage Matrix，不得从原始需求文本直接跳到用例。
    - Risk Evidence 只能从关联 Fact/Acceptance Criteria 派生；confirmed TC 的 Risk 与 Fact 链必须全部 confirmed/current。字段结构证据不得扩写为业务行为预期。
    - 每个 Risk 必须显式提供业务对象、核心动作、失败模式、业务影响和可观察 Oracle 等模板规定的语义字段。共享构建器不会从旧字段名、标题或上下文猜测这些业务语义；缺少时在预检阶段阻断。
-   - `business_entries` 是正式覆盖声明，只能保存去重后的稳定页面、弹窗、接口或业务操作入口；模拟/正式环境写入 TC `environment_refs`，黑灰/非黑灰等条件写入 `conditions`、`preconditions` 或 `condition_coverage`。每项入口必须由关联 TC 的真实入口分支或真实共享范围覆盖；`disposition_reason` 的入口数量等于结构化唯一入口数，环境数量单独声明。
+   - `business_entries` 保存去重后的稳定页面、弹窗、接口或业务操作入口；模拟/正式环境写入 TC `environment_refs`，黑灰/非黑灰等条件写入 `conditions`、`preconditions` 或 `condition_coverage`。Local 的 Risk 覆盖以关联 TC 具有明确步骤和可观察预期为准，不重复强制 Risk Oracle 或精确入口路径；Formal 继续要求每项入口由真实入口分支或共享范围覆盖。
 3. 根据证据选择等价类、边界、决策表、状态流转、用户路径、Pairwise 或风险驱动等技术。
    - Requirement Model 存在条件矩阵时，先复验 grouped cross product 生成集合，再逐项消费 required combination；每项必须生成行为型 `condition_coverage`，明确命中/不命中数据、可观察结果以及真实 `branch_id`、`step_index`、`expected_index`。配置选项存在性只作为独立结构/容量覆盖；blocking 未解决时不得进入本步骤或生成草稿定位，更不得伪造行为 Oracle。
 4. 每个可独立诊断的风险原则上设计一个用例。仅当核心规则、触发条件、操作、数据来源/口径、断言、风险和保护上下文等价时合并；环境、权限、数据类型、异常路径或不同 P0 风险会改变行为或定位时必须拆分。同一规则覆盖多个真实入口时，只有上述维度完全一致才能保留一个 TC：完整入口为 2 至 5 个时，每个稳定入口渲染为独立平级分支；完整入口不少于 6 个时，在根节点下建立唯一全局适用入口范围，各 TC 只保留公共步骤和预期。入口差异导致数据源、权限、预期、异常路径、风险或失败定位不同则拆分 TC。

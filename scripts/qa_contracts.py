@@ -1784,8 +1784,13 @@ def validate_risk_matrix(data: dict[str, Any], *, evidence_root: Path | None = N
     for item in risks:
         risk_id = item.get("risk_id")
         assertion = str(item.get("core_assertion", "")).strip()
-        if assertion in vague_assertions or len(assertion) < 8 or (assertion.startswith("验证") and len(assertion) < 12):
+        if profile == "formal" and (
+            assertion in vague_assertions or len(assertion) < 8
+            or (assertion.startswith("验证") and len(assertion) < 12)
+        ):
             errors.append(f"Risk {risk_id} core_assertion 必须是可观察、可判定的断言")
+        if profile == "local" and not item.get("testcase_ids"):
+            errors.append(f"Risk {risk_id} Local 覆盖必须至少关联一条 TC")
         disposition = item.get("disposition_status")
         target = item.get("merged_into_risk_id") or next(iter(item.get("merged_to", [])), None)
         blocked_ids = item.get("blocked_by_confirmation_ids") or item.get("confirmation_ids", [])
@@ -1933,7 +1938,7 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
         scope_reference = case.get("shared_entry_scope_id")
         common = case.get("common_entry")
         modules = bool(case.get("module_level_1") and case.get("module_level_2"))
-        if not scope_reference and bool(common) == modules:
+        if not scope_reference and not case.get("entry_branches") and bool(common) == modules:
             errors.append(f"{tc_id} 必须在 common_entry 与两级模块结构中二选一")
         branches = case.get("entry_branches", [])
         if branches and len(branches) >= SHARED_ENTRY_SCOPE_MIN_ENTRIES:
