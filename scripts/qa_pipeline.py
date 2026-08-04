@@ -889,7 +889,7 @@ def build_artifacts(
     started = time.perf_counter()
     _assert_no_new_temporary_python(root, python_baseline)
     issues, outline = preflight_models_and_rendering(
-        root, models, report_text, markdown_text, outline
+        root, models, report_text, markdown_text, outline, profile=profile
     )
     if issues or outline is None:
         stages.append(_record(

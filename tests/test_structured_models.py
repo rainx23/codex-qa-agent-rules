@@ -149,6 +149,7 @@ class StructuredModelTests(unittest.TestCase):
                 MODELS / "diff-impact.json",
                 MODELS / "risk-coverage-matrix.json",
                 MODELS / "testcase-model.json",
+                profile="formal",
             )
             self.assertTrue(any("current Evidence content_hash" in error for error in errors))
             requirement["facts"][0]["evidence_references"][0]["evidence_status"] = "reconfirm_required"
@@ -160,6 +161,7 @@ class StructuredModelTests(unittest.TestCase):
                 MODELS / "diff-impact.json",
                 MODELS / "risk-coverage-matrix.json",
                 MODELS / "testcase-model.json",
+                profile="formal",
             )
             self.assertFalse(any("current Evidence content_hash" in error for error in errors))
         finally:
@@ -211,14 +213,23 @@ class StructuredModelTests(unittest.TestCase):
         data["cases"][0]["expected_results"] = ["页面正常展示"]
         self.assertTrue(any("模糊断言" in error for error in validate_testcase_model(data)))
 
-    def test_testcase_model_rejects_vague_existing_rule_and_baseline_assertions(self):
+    def test_testcase_model_rejects_vague_existing_rule_assertions(self):
         for expected, code in (
             ("各统计项与可见行按现有统计口径一致", "VAGUE_EXISTING_RULE_ASSERTION"),
-            ("其他功能不受影响", "VAGUE_BASELINE_ASSERTION"),
         ):
             data = self.load("testcase-model.json")
             data["cases"][0]["expected_results"] = [expected]
             self.assertTrue(any(code in error for error in validate_testcase_model(data)))
+
+    def test_testcase_model_has_no_baseline_or_snapshot_oracle_gate(self):
+        for expected in (
+            "原勾选状态保持不变", "原字段顺序保持不变", "原排序规则保持不变",
+            "原数据保持不变", "原计算口径保持不变",
+            "除名称变化外其他属性保持不变",
+        ):
+            data = self.load("testcase-model.json")
+            data["cases"][0]["expected_results"] = [expected]
+            self.assertEqual([], validate_testcase_model(data))
 
     def test_testcase_model_accepts_explicit_baseline_and_aggregation_oracles(self):
         data = self.load("testcase-model.json")

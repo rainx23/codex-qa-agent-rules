@@ -6,6 +6,14 @@
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-08-04
+
+### Fixed
+
+- 修复多入口 XMind Outline 仍要求每个步骤恰好一个预期子节点的残留规则，统一为每个步骤至少一个、允许多个直接预期子节点。
+- 从 Testcase、Outline、Markdown、XMind、Workbook、Local 与 Formal 正式链路删除基线/快照 Oracle 阻断；“保持”“不变”“一致”等表达不再触发独立门禁，通用空值与纯模糊结果检查保持有效。
+- Local 不再继承 Formal 的 confirmed Fact/Acceptance Criterion 重复 Evidence 状态链和 user_confirmation Bundle snapshot 约束；真实源文件存在性仍由 Source Registry 校验，Formal 归档约束保持不变。
+
 ## [3.0.2] - 2026-08-04
 
 ### Changed

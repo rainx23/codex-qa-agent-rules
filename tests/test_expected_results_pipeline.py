@@ -38,6 +38,7 @@ from qa_validation import (
     validate_markdown_text,
     validate_xmind_archive,
 )
+from validate_models import validate_loaded_models
 
 
 REAL_STYLE = ROOT / "tests/fixtures/one_pass_real_style"
@@ -174,6 +175,8 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
             "原有勾选状态保持不变",
             "原字段显示顺序保持不变",
             "原字段数据和计算口径保持不变",
+            "最新市值列的原排序规则保持不变",
+            "最新市值字段所在位置与改名前保持一致",
         ):
             self.assertIsNone(expectation_quality_error(expected))
 
@@ -372,6 +375,31 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
         )
         self.assertIs(outline, reused)
         self.assertEqual([], issues)
+
+    def test_local_does_not_inherit_formal_evidence_state_chain(self):
+        models = build_models(
+            json.loads((REAL_STYLE / "requirement-semantic.json").read_text(encoding="utf-8")),
+            json.loads((REAL_STYLE / "risk-semantic.json").read_text(encoding="utf-8")),
+            json.loads((REAL_STYLE / "testcase-semantic.json").read_text(encoding="utf-8")),
+        )
+        reference = models.requirement["facts"][0]["evidence_references"][0]
+        reference["source_type"] = "user_confirmation"
+        reference["source_record_id"] = "chat:local-profile-regression"
+        reference["storage_type"] = "file"
+        reference["source_path"] = reference.get("source_path") or reference.get("snapshot_path")
+        reference["snapshot_path"] = None
+        reference["evidence_status"] = "stale"
+        reference["stale_reason"] = "Local 可使用已注册源文件，Formal 仍要求 current snapshot"
+        local = validate_loaded_models(
+            models.requirement, models.diff, models.risk, models.testcase,
+            evidence_root=ROOT, profile="local",
+        )
+        formal = validate_loaded_models(
+            models.requirement, models.diff, models.risk, models.testcase,
+            evidence_root=ROOT, profile="formal",
+        )
+        self.assertFalse(any("storage_type=snapshot" in error or "不得单独支撑 confirmed" in error for error in local))
+        self.assertTrue(any("storage_type=snapshot" in error or "不得单独支撑 confirmed" in error for error in formal))
 
     def test_direct_module_nodes_do_not_become_entry_branches_or_steps(self):
         model = {

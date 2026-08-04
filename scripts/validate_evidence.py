@@ -94,6 +94,7 @@ def validate_evidence_reference(
     confirmed: bool = False,
     changed_files: set[str] | None = None,
     expected_change_file: str | None = None,
+    profile: str = "formal",
 ) -> list[str]:
     errors: list[str] = []
     if not isinstance(evidence, dict):
@@ -111,7 +112,7 @@ def validate_evidence_reference(
         errors.append(f"storage_type 非法：{storage_type}")
     if source_type in FILE_ONLY_SOURCE_TYPES and storage_type != "file":
         errors.append(f"{source_type} 只允许 storage_type=file")
-    if source_type in SNAPSHOT_ONLY_SOURCE_TYPES and storage_type != "snapshot":
+    if profile == "formal" and source_type in SNAPSHOT_ONLY_SOURCE_TYPES and storage_type != "snapshot":
         errors.append(f"{source_type} 必须使用 storage_type=snapshot")
     if status not in EVIDENCE_STATUSES:
         errors.append(f"evidence_status 非法：{status}")
@@ -224,6 +225,7 @@ def validate_evidence_references(
     confirmed: bool = False,
     changed_files: set[str] | None = None,
     expected_change_file: str | None = None,
+    profile: str = "formal",
 ) -> list[str]:
     if not isinstance(items, list):
         return [f"{label}.evidence_references 必须是 array"]
@@ -235,6 +237,7 @@ def validate_evidence_references(
             root=root,
             changed_files=changed_files,
             expected_change_file=expected_change_file,
+            profile=profile,
         )
         errors.extend(f"{label}.evidence_references[{index}] {error}" for error in item_errors)
         if isinstance(evidence, dict) and evidence.get("evidence_status") == "current" and not item_errors:

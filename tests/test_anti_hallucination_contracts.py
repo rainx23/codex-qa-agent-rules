@@ -294,7 +294,7 @@ class AntiHallucinationContractTests(unittest.TestCase):
             self.assertEqual([], validate_sql(sql.replace("author: Rainx", "author: Other"), True, config)[0])
 
     def test_actual_model_validator(self):
-        self.assertEqual([], validate_files(MODELS / "requirement-analysis.json", MODELS / "diff-impact.json", MODELS / "risk-coverage-matrix.json", MODELS / "testcase-model.json"))
+        self.assertEqual([], validate_files(MODELS / "requirement-analysis.json", MODELS / "diff-impact.json", MODELS / "risk-coverage-matrix.json", MODELS / "testcase-model.json", profile="formal"))
 
 
 if __name__ == "__main__":

@@ -1331,6 +1331,8 @@ def preflight_models_and_rendering(
     report_text: str,
     markdown_text: str,
     outline: Outline | None = None,
+    *,
+    profile: str = "local",
 ) -> tuple[list[dict[str, str]], Outline | None]:
     issues: list[dict[str, str]] = []
     model_errors = validate_loaded_models(
@@ -1339,6 +1341,7 @@ def preflight_models_and_rendering(
         models.risk,
         models.testcase,
         evidence_root=root,
+        profile=profile,
     )
     issues.extend(model_issues_from_messages(model_errors))
     if outline is None:

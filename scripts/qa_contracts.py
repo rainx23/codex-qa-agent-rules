@@ -93,14 +93,9 @@ FUZZY_EXPECTATIONS = (
     "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确",
 )
 EXISTING_RULE_PHRASES = ("按现有统计口径一致", "按现有口径处理", "保持现有逻辑")
-BASELINE_PHRASES = (
-    "未发生本需求之外的变化", "其他功能不受影响", "与原来一致", "没有其他影响", "保持不变", "不受影响",
-)
-BASELINE_MARKERS = ("变更前", "基线", "同一账号", "同账号", "同一查询条件", "同查询条件", "快照")
 OBSERVABLE_MARKERS = (
     "逐字段", "逐项", "行数", "可见范围", "金额", "数量", "字段", "状态", "结果集", "列表", "汇总",
 )
-COMPARISON_MARKERS = ("一致", "对比", "比较", "相同", "等于", "保持", "不变")
 AGGREGATION_SOURCE_MARKERS = ("可见股票行", "可见行", "明细行", "列表行")
 AGGREGATION_ORACLE_MARKERS = ("汇总行", "汇总字段", "对应字段")
 AGGREGATION_ACTION_MARKERS = ("求和", "逐项汇总", "分别汇总", "汇总后")
@@ -123,19 +118,6 @@ def expectation_quality_error(expected: str, context: str = "") -> str | None:
         )
         if not has_oracle:
             return "VAGUE_EXISTING_RULE_ASSERTION"
-    if any(phrase in expected for phrase in BASELINE_PHRASES):
-        has_baseline = (
-            any(marker in combined for marker in BASELINE_MARKERS)
-            and any(marker in combined for marker in OBSERVABLE_MARKERS)
-            and any(marker in combined for marker in COMPARISON_MARKERS)
-        )
-        explicit_preservation = (
-            any(marker in expected for marker in ("原有", "原字段", "改名前", "原未", "原已"))
-            and any(marker in expected for marker in OBSERVABLE_MARKERS + ("勾选", "顺序", "名称", "口径", "功能"))
-            and any(marker in expected for marker in ("保持", "不变", "一致", "相同"))
-        )
-        if not has_baseline and not explicit_preservation:
-            return "VAGUE_BASELINE_ASSERTION"
     return None
 COMMON_ERROR_CODES = (
     "AMBIGUOUS_MULTI_ENTRY_STEP", "DUPLICATE_XMIND_ARTIFACT",
@@ -1154,6 +1136,7 @@ def _validate_evidence_references(
     changed_files: set[str] | None = None,
     expected_change_file: str | None = None,
     evidence_root: Path | None = None,
+    profile: str = "formal",
 ) -> list[str]:
     return validate_authentic_evidence_references(
         items,
@@ -1162,6 +1145,7 @@ def _validate_evidence_references(
         confirmed=confirmed,
         changed_files=changed_files,
         expected_change_file=expected_change_file,
+        profile=profile,
     )
 
 
@@ -1380,7 +1364,7 @@ def _validate_current_source_registry(
     return list(dict.fromkeys(errors))
 
 
-def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | None = None) -> list[str]:
+def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | None = None, profile: str = "formal") -> list[str]:
     errors = validate_schema_shape(data, requirement_schema("0.0.0"))
     errors.extend(_validate_current_source_registry(data, evidence_root=evidence_root))
     workflow_stage = data.get("workflow_stage")
@@ -1571,7 +1555,7 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
         if category == "missing" and not fact.get("handling"):
             errors.append(f"缺失事实 {fact_id} 必须说明 handling")
         evidence_references = fact.get("evidence_references")
-        errors.extend(_validate_evidence_references(evidence_references, f"事实 {fact_id}", category == "confirmed", evidence_root=evidence_root))
+        errors.extend(_validate_evidence_references(evidence_references, f"事实 {fact_id}", profile == "formal" and category == "confirmed", evidence_root=evidence_root, profile=profile))
         statement = str(fact.get("statement", ""))
         excerpts = [
             str(evidence.get("excerpt", "")) for evidence in evidence_references or []
@@ -1630,7 +1614,7 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
                 errors.append(f"Confirmation {point_id} resolved 必须提供 resolution、resolution_evidence_references 和 resolved_at")
             if point.get("resolved_at") and not valid_generated_at(point.get("resolved_at")):
                 errors.append(f"Confirmation {point_id} resolved_at 格式非法")
-            errors.extend(_validate_evidence_references(point.get("resolution_evidence_references"), f"Confirmation {point_id} resolution", True, evidence_root=evidence_root))
+            errors.extend(_validate_evidence_references(point.get("resolution_evidence_references"), f"Confirmation {point_id} resolution", profile == "formal", evidence_root=evidence_root, profile=profile))
             resolution_evidence = [
                 item for item in point.get("resolution_evidence_references", [])
                 if isinstance(item, dict)
@@ -1664,7 +1648,7 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
         if point.get("status") == "skipped":
             if not point.get("skip_reason") or not point.get("decision_evidence"):
                 errors.append(f"Confirmation {point_id} skipped 必须提供 skip_reason 和 decision_evidence")
-            errors.extend(_validate_evidence_references(point.get("decision_evidence"), f"Confirmation {point_id} decision", evidence_root=evidence_root))
+            errors.extend(_validate_evidence_references(point.get("decision_evidence"), f"Confirmation {point_id} decision", evidence_root=evidence_root, profile=profile))
             decision_evidence = [
                 item for item in point.get("decision_evidence", [])
                 if isinstance(item, dict)
@@ -1705,7 +1689,7 @@ def validate_requirement_model(data: dict[str, Any], *, evidence_root: Path | No
             elif categories.get(fact_id) != "confirmed":
                 errors.append(f"非确定事实 {fact_id} 不得进入确定性验收标准")
         criterion_evidence = criterion.get("evidence_references")
-        errors.extend(_validate_evidence_references(criterion_evidence, f"验收标准 {criterion.get('criterion_id')}", True, evidence_root=evidence_root))
+        errors.extend(_validate_evidence_references(criterion_evidence, f"验收标准 {criterion.get('criterion_id')}", profile == "formal", evidence_root=evidence_root, profile=profile))
         linked_evidence = {
             evidence_reference_identity(evidence)
             for fact_id in linked
@@ -1790,7 +1774,7 @@ def validate_diff_model(data: dict[str, Any], *, evidence_root: Path | None = No
     return list(dict.fromkeys(errors))
 
 
-def validate_risk_matrix(data: dict[str, Any], *, evidence_root: Path | None = None) -> list[str]:
+def validate_risk_matrix(data: dict[str, Any], *, evidence_root: Path | None = None, profile: str = "formal") -> list[str]:
     errors = validate_schema_shape(data, risk_matrix_schema("0.0.0"))
     risks = data.get("risk_items", []) if isinstance(data.get("risk_items"), list) else []
     _, id_errors = _unique_ids(risks, "risk_id")
@@ -1862,7 +1846,7 @@ def validate_risk_matrix(data: dict[str, Any], *, evidence_root: Path | None = N
                 errors.append(f"风险 {risk.get('risk_id')} 引用非法 TC：{tc_id}")
         if risk.get("business_entry") not in risk.get("business_entries", []):
             errors.append(f"风险 {risk.get('risk_id')} 主 business_entry 必须包含在 business_entries")
-        errors.extend(_validate_evidence_references(risk.get("evidence_references"), f"风险 {risk.get('risk_id')}", risk.get("evidence_state") == "已确认", evidence_root=evidence_root))
+        errors.extend(_validate_evidence_references(risk.get("evidence_references"), f"风险 {risk.get('risk_id')}", profile == "formal" and risk.get("evidence_state") == "已确认", evidence_root=evidence_root, profile=profile))
     summary = data.get("coverage_summary", {})
     expected_summary = {
         "risk_count": len(risks),
@@ -2129,7 +2113,7 @@ def _validate_step_expectations(tc_id: Any, steps: Any, expected_results: Any, l
             errors.append(f"{tc_id} {location} 包含模糊断言或未确认口径：{vague}")
         quality_error = expectation_quality_error(str(result), " ".join(str(step) for step in steps))
         if quality_error:
-            errors.append(f"{quality_error}: {tc_id} {location} 缺少可执行基线或 Oracle：{result}")
+            errors.append(f"{quality_error}: {tc_id} {location} 缺少明确可观察对象或结果：{result}")
     return errors
 
 
@@ -2723,9 +2707,11 @@ def validate_model_links(
                             continue
                         steps = case.get("steps", [])
                         expected_results = case.get("expected_results", [])
-                        if len(steps) != len(expected_results):
+                        try:
+                            build_step_expectation_groups(steps, expected_results)
+                        except StepExpectationMappingError as exc:
                             errors.append(
-                                f"CONDITION_COVERAGE_STEP_REFERENCE_INVALID: {tc_id} 共享入口 steps 与 expected_results 必须一一对应"
+                                f"CONDITION_COVERAGE_STEP_REFERENCE_INVALID: {tc_id} {exc}"
                             )
                         if uses_multi_mapping:
                             mapping_keys = [
@@ -2770,9 +2756,11 @@ def validate_model_links(
                         )
                     steps = branch.get("steps", [])
                     expected_results = branch.get("expected_results", [])
-                    if len(steps) != len(expected_results):
+                    try:
+                        build_step_expectation_groups(steps, expected_results)
+                    except StepExpectationMappingError as exc:
                         errors.append(
-                            f"CONDITION_COVERAGE_STEP_REFERENCE_INVALID: {tc_id}.{branch_id} steps 与 expected_results 必须一一对应"
+                            f"CONDITION_COVERAGE_STEP_REFERENCE_INVALID: {tc_id}.{branch_id} {exc}"
                         )
                     if uses_multi_mapping:
                         mapping_keys = [

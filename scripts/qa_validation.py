@@ -671,10 +671,10 @@ def validate_markdown_text(markdown: str, source: Path | str = "<memory>") -> Ou
                 if any(ENTRY_PLACEHOLDER_RE.fullmatch(branch.title) for branch in branches):
                     errors.append(f"{source}:{tc.line}: {tc.title} 的入口名称必须使用真实业务名称，不能使用入口A/页面1等占位符")
                 if any(
-                    not branch.children or any(len(step.children) != 1 for step in branch.children)
+                    not branch.children or any(len(step.children) < 1 for step in branch.children)
                     for branch in branches
                 ):
-                    errors.append(f"{source}:{tc.line}: {tc.title} 的每个入口必须包含独立步骤，且每个步骤只有一个对应预期")
+                    errors.append(f"{source}:{tc.line}: {tc.title} 的每个入口必须包含独立步骤，且每个步骤至少有一个对应预期")
                 expected_length = 5 if grouped else 6
                 if not paths or any(len(path) != expected_length for path in paths):
                     schema = "TC-测试点-入口-步骤-预期" if grouped else "TC-一级模块-二级功能点-入口-步骤-预期"
@@ -743,7 +743,7 @@ def validate_markdown_text(markdown: str, source: Path | str = "<memory>") -> Ou
         context_path = next((path for path in descendant_paths(root) if expected in path), [])
         quality_error = expectation_quality_error(expected.title, " ".join(node.title for node in context_path[:-1]))
         if quality_error:
-            errors.append(f"{source}:{expected.line}: {quality_error}: 预期缺少可执行基线或 Oracle")
+            errors.append(f"{source}:{expected.line}: {quality_error}: 预期缺少明确可观察对象或结果")
 
     if errors:
         raise ValidationError("\n".join(dict.fromkeys(errors)))
@@ -1289,6 +1289,8 @@ def validate_traceability_files(
     mode: str = "auto",
     risk_matrix_path: Path | None = None,
     testcase_model_path: Path | None = None,
+    *,
+    profile: str,
 ) -> tuple[list[str], list[str]]:
     from qa_contracts import load_json, validate_risk_matrix, validate_testcase_model
     from validate_analysis_report import detect_mode
@@ -1300,7 +1302,7 @@ def validate_traceability_files(
     testcase_model = load_json(testcase_model_path) if testcase_model_path else None
     errors: list[str] = []
     if risk_matrix is not None:
-        errors.extend(validate_risk_matrix(risk_matrix))
+        errors.extend(validate_risk_matrix(risk_matrix, profile=profile))
     if testcase_model is not None:
         errors.extend(validate_testcase_model(testcase_model))
     mapping_errors, warnings, _ = validate_traceability_mapping(
@@ -1526,10 +1528,10 @@ def run_task_validation(
         if any(value is None for value in required):
             return ["Local validate 缺少 Requirement/Risk/Testcase/Report/Markdown/XMind"]
         stages = (
-            ("models", lambda: validate_model_files(requirement, diff, risk, testcase)),
+            ("models", lambda: validate_model_files(requirement, diff, risk, testcase, profile=profile)),
             ("traceability", lambda: validate_traceability_files(
                 report, xmind_markdown, risk_matrix_path=risk,
-                testcase_model_path=testcase,
+                testcase_model_path=testcase, profile=profile,
             )[0]),
             ("xmind_markdown", lambda: (validate_markdown_file(xmind_markdown), [])[1]),
             ("xmind", lambda: (validate_xmind_pair(xmind, xmind_markdown), [])[1]),

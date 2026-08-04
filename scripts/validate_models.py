@@ -47,6 +47,7 @@ def validate_loaded_models(
     testcase_data: dict[str, Any],
     *,
     evidence_root: Path,
+    profile: str = "formal",
 ) -> list[str]:
     """Validate already-loaded models without reading the same JSON files again."""
 
@@ -54,7 +55,7 @@ def validate_loaded_models(
     if requirement_data:
         errors.extend(
             f"requirement: {item}"
-            for item in validate_requirement_model(requirement_data, evidence_root=evidence_root)
+            for item in validate_requirement_model(requirement_data, evidence_root=evidence_root, profile=profile)
         )
     if diff_data:
         errors.extend(
@@ -63,7 +64,7 @@ def validate_loaded_models(
         )
     errors.extend(
         f"risk: {item}"
-        for item in validate_risk_matrix(risk_data, evidence_root=evidence_root)
+        for item in validate_risk_matrix(risk_data, evidence_root=evidence_root, profile=profile)
     )
     errors.extend(f"testcase: {item}" for item in validate_testcase_model(testcase_data))
 
@@ -104,7 +105,7 @@ def validate_loaded_warnings(
     return list(dict.fromkeys(warnings))
 
 
-def validate_files(requirement: Path | None, diff: Path | None, risk: Path, testcase: Path) -> list[str]:
+def validate_files(requirement: Path | None, diff: Path | None, risk: Path, testcase: Path, *, profile: str) -> list[str]:
     """Compatibility wrapper for callers that only need validation errors."""
 
     try:
@@ -119,6 +120,7 @@ def validate_files(requirement: Path | None, diff: Path | None, risk: Path, test
         risk_data,
         testcase_data,
         evidence_root=evidence_root,
+        profile=profile,
     )
 
 
@@ -158,6 +160,7 @@ def main() -> int:
             risk_data,
             testcase_data,
             evidence_root=evidence_root,
+            profile="formal",
         )
         warnings = validate_loaded_warnings(
             requirement_data,

@@ -27,7 +27,7 @@ class TraceabilityTests(unittest.TestCase):
             handle.write(text)
             report = Path(handle.name)
         try:
-            return validate_files(report, self.xmind, "combined", risk or self.risk, testcase or self.testcase)[0]
+            return validate_files(report, self.xmind, "combined", risk or self.risk, testcase or self.testcase, profile="formal")[0]
         finally:
             report.unlink()
 

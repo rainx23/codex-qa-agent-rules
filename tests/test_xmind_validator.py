@@ -56,10 +56,10 @@ class XMindValidatorTests(unittest.TestCase):
             "模糊断言",
         )
 
-    def test_vague_existing_rule_and_baseline_assertions_are_rejected(self):
+    def test_vague_existing_rule_is_rejected_without_baseline_gate(self):
         expected = "返回集合仅包含该客户编号对应记录"
         self.assert_invalid(VALID.replace(expected, "各统计项按现有统计口径一致"), "VAGUE_EXISTING_RULE_ASSERTION")
-        self.assert_invalid(VALID.replace(expected, "其他功能不受影响"), "VAGUE_BASELINE_ASSERTION")
+        self.assertEqual(2, len(validate_markdown_text(VALID.replace(expected, "其他功能不受影响")).tc_nodes))
 
     def test_vague_relation_oracles_are_rejected(self):
         expected = "返回集合仅包含该客户编号对应记录"
@@ -82,6 +82,24 @@ class XMindValidatorTests(unittest.TestCase):
             expected, "变更前后行数、可见范围和金额逐项一致"
         )
         self.assertEqual(2, len(validate_markdown_text(text).tc_nodes))
+
+    def test_one_step_allows_multiple_direct_expected_children(self):
+        expected = "返回集合仅包含该客户编号对应记录"
+        text = VALID.replace(
+            f"                        - {expected}",
+            f"                        - {expected}\n"
+            "                        - 客户编号列显示已确认的客户编号",
+        )
+        outline = validate_markdown_text(text)
+        step = outline.tc_nodes[0].children[0].children[0]
+        self.assertEqual(2, len(step.children))
+
+    def test_baseline_preservation_phrases_are_not_a_separate_gate(self):
+        expected = "返回集合仅包含该客户编号对应记录"
+        for value in ("保持原样", "结果不变", "原数据保持不变", "原排序规则保持不变"):
+            with self.subTest(value=value):
+                self.assertEqual(2, len(validate_markdown_text(VALID.replace(expected, value)).tc_nodes))
+        self.assert_invalid(VALID.replace(expected, "数据正确"), "模糊断言")
 
     def test_11_semantic_duplicate_fields(self):
         text = """- 字段校验

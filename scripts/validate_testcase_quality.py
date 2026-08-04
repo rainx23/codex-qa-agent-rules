@@ -31,7 +31,8 @@ def validate_quality(
     warnings = list(outline.warnings)
     if traceability_report is not None:
         trace_errors, trace_warnings = validate_files(
-            traceability_report, path, mode, risk_matrix, testcase_model
+            traceability_report, path, mode, risk_matrix, testcase_model,
+            profile="formal",
         )
         errors.extend(trace_errors)
         warnings.extend(trace_warnings)

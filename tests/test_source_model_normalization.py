@@ -178,7 +178,7 @@ class SourceModelNormalizationTests(unittest.TestCase):
         requirement, risk, testcase = self.real_style_models()
         requirement["facts"][0]["evidence_references"] = []
         errors = validate_loaded_models(
-            requirement, None, risk, testcase, evidence_root=ROOT
+            requirement, None, risk, testcase, evidence_root=ROOT, profile="formal"
         )
         self.assertTrue(any("Evidence" in error or "evidence" in error for error in errors))
 
