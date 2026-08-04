@@ -243,6 +243,24 @@ class PhaseTwoContractAndPathTests(unittest.TestCase):
         self.assertEqual([], validate_expected_results_consistency(testcase, outline))
         self.assertEqual(testcase["cases"][0]["steps"], testcase_details(outline, testcase)["TC001"]["steps"])
 
+    def test_risk_entry_evidence_alias_does_not_require_exact_display_name(self):
+        risk = {"risk_items": [{
+            "risk_id": "RISK-001", "business_entry": "权限配置",
+            "business_entries": ["权限配置"], "conditions": [],
+            "testcase_ids": ["TC001"], "disposition_reason": "已由关联用例覆盖",
+        }]}
+        testcase = {"root_title": "入口别名覆盖", "cases": [{
+            "tc_id": "TC001", "dimension": "功能测试",
+            "common_entry": "权限配置页面", "test_point": "权限状态",
+            "steps": ["打开权限配置页面"],
+            "expected_results": ["状态字段显示为正常"],
+        }]}
+        outline = render_testcase_outline(testcase)
+        self.assertNotIn(
+            "RISK_ENTRY_NOT_COVERED",
+            {item["error_code"] for item in validate_entry_coverage_consistency(risk, testcase, outline)},
+        )
+
     def test_resolved_output_path_rules(self):
         inputs = [
             FIXTURES / "requirement-semantic.json",

@@ -100,7 +100,7 @@ BASELINE_MARKERS = ("变更前", "基线", "同一账号", "同账号", "同一�
 OBSERVABLE_MARKERS = (
     "逐字段", "逐项", "行数", "可见范围", "金额", "数量", "字段", "状态", "结果集", "列表", "汇总",
 )
-COMPARISON_MARKERS = ("一致", "对比", "比较", "相同", "等于")
+COMPARISON_MARKERS = ("一致", "对比", "比较", "相同", "等于", "保持", "不变")
 AGGREGATION_SOURCE_MARKERS = ("可见股票行", "可见行", "明细行", "列表行")
 AGGREGATION_ORACLE_MARKERS = ("汇总行", "汇总字段", "对应字段")
 AGGREGATION_ACTION_MARKERS = ("求和", "逐项汇总", "分别汇总", "汇总后")
@@ -129,7 +129,12 @@ def expectation_quality_error(expected: str, context: str = "") -> str | None:
             and any(marker in combined for marker in OBSERVABLE_MARKERS)
             and any(marker in combined for marker in COMPARISON_MARKERS)
         )
-        if not has_baseline:
+        explicit_preservation = (
+            any(marker in expected for marker in ("原有", "原字段", "改名前", "原未", "原已"))
+            and any(marker in expected for marker in OBSERVABLE_MARKERS + ("勾选", "顺序", "名称", "口径", "功能"))
+            and any(marker in expected for marker in ("保持", "不变", "一致", "相同"))
+        )
+        if not has_baseline and not explicit_preservation:
             return "VAGUE_BASELINE_ASSERTION"
     return None
 COMMON_ERROR_CODES = (

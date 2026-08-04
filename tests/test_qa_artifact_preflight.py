@@ -124,7 +124,7 @@ class QaArtifactPreflightTests(unittest.TestCase):
             )
             self.assertNotIn("external_source_model_change_detected", build_audit["runs"][0])
             self.assertEqual(
-                ["load", "normalize", "model_contract", "render", "preflight", "xmind", "validate", "publish", "archive"],
+                ["draft_model", "normalize_testcase_structure", "model_contract", "render", "official_preflight", "xmind", "validate", "publish", "archive"],
                 [item["stage"] for item in audit["runs"][0]["stages"]],
             )
             publish = next(item for item in audit["runs"][0]["stages"] if item["stage"] == "publish")

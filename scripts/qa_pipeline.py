@@ -728,7 +728,7 @@ def build_artifacts(
     diff_source = load_json(diff_path) if diff_path else None
     risk_source = load_json(risk_path)
     testcase_source = load_json(testcase_path)
-    stages.append(_record("load", started, "passed"))
+    stages.append(_record("draft_model", started, "passed"))
     model_metadata = _source_model_metadata(
         root,
         artifact_id=artifact_id,
@@ -761,13 +761,13 @@ def build_artifacts(
             profile=profile,
         )
         _assert_no_new_temporary_python(root, python_baseline)
-        stages.append(_record("normalize", started, "passed", details={
+        stages.append(_record("normalize_testcase_structure", started, "passed", details={
             "normalization_action_count": len(models.normalization_log),
         }))
     except NormalizationError as exc:
         issues = exc.issues
         stages.append(_record(
-            "normalize",
+            "normalize_testcase_structure",
             started,
             "failed",
             model_write_count=0,
@@ -798,7 +798,7 @@ def build_artifacts(
             "message": str(exc),
         }]
         stages.append(_record(
-            "normalize",
+            "normalize_testcase_structure",
             started,
             "failed",
             model_write_count=0,
@@ -893,7 +893,7 @@ def build_artifacts(
     )
     if issues or outline is None:
         stages.append(_record(
-            "preflight", started, "failed", error_count=len(issues), errors=issues
+            "official_preflight", started, "failed", error_count=len(issues), errors=issues
         ))
         blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
             root=root,
@@ -911,7 +911,7 @@ def build_artifacts(
             audit_path=blocked_audit,
             diagnostic_path=blocked_diagnostic,
         )
-    stages.append(_record("preflight", started, "passed"))
+    stages.append(_record("official_preflight", started, "passed"))
 
     work_root = root / ".qa-work"
     work_root.mkdir(parents=True, exist_ok=True)

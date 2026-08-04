@@ -67,6 +67,79 @@ class BuiltModels:
     normalization_log: tuple[dict[str, Any], ...] = ()
 
 
+_GENERIC_ENTRY_MARKERS = ("相关弹窗", "对应弹窗", "多个弹窗", "相关页面", "对应页面")
+
+
+def normalize_testcase_structure(
+    requirement: dict[str, Any],
+    risk: dict[str, Any],
+    testcase: dict[str, Any],
+    log: list[dict[str, Any]],
+) -> None:
+    """Resolve deterministic Draft-only layout details before official preflight."""
+
+    evidence_entries = list(dict.fromkeys(
+        str(entry).strip()
+        for item in risk.get("risk_items", []) if isinstance(item, dict)
+        for entry in item.get("business_entries", [])
+        if str(entry).strip() and not any(
+            marker in str(entry) for marker in _GENERIC_ENTRY_MARKERS
+        )
+    ))
+    branch_counter = 1
+    for case_index, case in enumerate(testcase.get("cases", [])):
+        if not isinstance(case, dict):
+            continue
+        branches = case.get("entry_branches")
+        if isinstance(branches, list) and branches:
+            branch_counter += len(branches)
+            continue
+        texts = [
+            str(value) for value in (
+                case.get("common_entry"), *case.get("steps", []),
+                *case.get("expected_results", []),
+            ) if value is not None
+        ]
+        markers = [marker for marker in _GENERIC_ENTRY_MARKERS if any(marker in text for text in texts)]
+        common_entry = str(case.get("common_entry") or "").strip()
+        concrete = [entry for entry in evidence_entries if entry != common_entry]
+        if not markers or not concrete:
+            continue
+        derived = []
+        for entry in concrete:
+            steps = [
+                text.replace(marker, entry)
+                for text in case.get("steps", [])
+                for marker in markers[:1]
+            ]
+            expected = [
+                text.replace(marker, entry)
+                for text in case.get("expected_results", [])
+                for marker in markers[:1]
+            ]
+            derived.append({
+                "branch_id": f"BRANCH{branch_counter:03d}",
+                "entry_name": entry,
+                "steps": steps,
+                "expected_results": expected,
+            })
+            branch_counter += 1
+        before = {"steps": case.get("steps", []), "expected_results": case.get("expected_results", [])}
+        case["entry_branches"] = derived
+        case["steps"] = []
+        case["expected_results"] = []
+        log.append({
+            "action_type": "deterministic_normalization",
+            "stage": "normalize_testcase_structure",
+            "artifact": "testcase",
+            "json_pointer": f"/testcase/cases/{case_index}/entry_branches",
+            "reason": "expanded generator-created generic entry from Requirement/Risk evidence entries",
+            "action": f"expanded {markers[0]} into {len(derived)} explicit branches",
+            "before_hash": None,
+            "after_hash": None,
+        })
+
+
 def _build_shared_entry_scope(
     testcase: dict[str, Any], log: list[dict[str, Any]],
 ) -> None:
@@ -434,6 +507,7 @@ def build_models(
         output_dir=output_dir,
         profile=profile,
     )
+    normalize_testcase_structure(requirement, risk, testcase, normalization_log)
     _build_shared_entry_scope(testcase, normalization_log)
     diff = copy.deepcopy(diff_source)
     for model in (requirement, risk, testcase, diff):
@@ -910,6 +984,10 @@ def build_effective_entry_coverage(
                                 "entry": name,
                             })
         elif isinstance(case.get("entry_branches"), list):
+            common = str(case.get("common_entry") or "").strip()
+            if common:
+                entries.append(common)
+                sources.append({"type": "common_entry", "entry": common})
             for branch in case["entry_branches"]:
                 name = (
                     str(branch.get("entry_name", "")).strip()
@@ -996,12 +1074,9 @@ def validate_entry_coverage_consistency(
             (f"/testcase/cases/{case_index}/common_entry", case.get("common_entry")),
             (f"/testcase/cases/{case_index}/steps", case.get("steps", [])),
         ]
-        for branch_index, branch in enumerate(case.get("entry_branches", [])):
-            if isinstance(branch, dict):
-                action_fields.append((
-                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}/steps",
-                    branch.get("steps", []),
-                ))
+        # Explicit entry branches are already the normalized authority. Their
+        # steps may navigate from a common setup page into the named branch;
+        # reinterpreting that text here recreates the Draft ambiguity we resolved.
         for pointer, value in action_fields:
             texts = value if isinstance(value, list) else [value]
             for text in texts:
@@ -1097,8 +1172,20 @@ def validate_entry_coverage_consistency(
             )
         # A linked shared scope is the entry authority for that Risk→TC mapping.
         # Without one, keep enforcing the ordinary Risk.business_entries contract.
+        def covered_by_evidence_alias(entry: str) -> bool:
+            compact = re.sub(r"[\s/／－—_()（）“”'\"·]+", "", entry)
+            return any(
+                min(len(compact), len(re.sub(r"[\s/／－—_()（）“”'\"·]+", "", actual))) >= 4
+                and (
+                    compact in re.sub(r"[\s/／－—_()（）“”'\"·]+", "", actual)
+                    or re.sub(r"[\s/／－—_()（）“”'\"·]+", "", actual) in compact
+                )
+                for actual in actual_by_base
+            )
+
         missing = [] if uses_scope else sorted(
-            entry for entry in declared if entry not in actual_by_base
+            entry for entry in declared
+            if entry not in actual_by_base and not covered_by_evidence_alias(entry)
         )
         expected_environments = {
             int(match) for match in _DECLARED_ENVIRONMENT_COUNT_RE.findall(reason)

@@ -12,9 +12,9 @@
 
 4. 用户回答一次保存为 `user-confirmation.md`，包含 confirmation_id、原问题、用户原文、规范化结论、captured_at 和 `source_type: user_confirmation`。
 5. 原始需求与用户确认是两个真实来源。模型只输出 Fact、Risk、Testcase 语义引用；脚本自动绑定来源 Hash、物理行号和 excerpt。
-6. 首次 Preflight 前完成多真实入口规范化：不同模块、弹窗或业务入口使用平级分支或独立 TC，同一入口的数据条件才可作为条件分支。
+6. 固定阶段为 `draft_model → normalize_testcase_structure → official_preflight → build`。正式 Preflight 前由 Builder 完成多真实入口规范化，并确定性规范化模块字段、步骤—预期和 Risk 显示别名；需求已列出具体入口时自动展开概括入口。同一业务场景可在一个 TC 下使用平级入口分支，不强制一入口一 TC。
 7. `scripts/qa_pipeline.py` 是唯一正式入口；Requirement、Risk、Testcase、规范化、Preflight、Markdown、XMind、最终校验、Traceability 和 Generation Report 各执行一次。
-8. 第一次失败立即停止并清理本次内部工作目录；不得修改源模型、创建修复脚本、自动重试或生成第二份诊断。
+8. `official_preflight` 是唯一首次 Preflight；第一次失败立即停止并清理本次内部工作目录。不得修改源模型、创建修复脚本、自动重试或生成第二份诊断。Draft 内部格式问题必须在此阶段前规范化，不冒充用户阻断。
 
 ## 输出与 Profile
 

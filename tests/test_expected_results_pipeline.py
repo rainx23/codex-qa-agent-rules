@@ -24,6 +24,7 @@ from qa_artifact_builder import (
     render_analysis_report,
     render_testcase_outline,
     render_xmind_markdown,
+    normalize_testcase_structure,
 )
 from qa_contracts import read_rule_version
 from qa_validation import (
@@ -134,6 +135,47 @@ class ExpectedResultsPipelineTests(unittest.TestCase):
             self.assertEqual("TC001", issue["details"]["tc_id"])
             self.assertIn("steps_pointer", issue["details"])
             self.assertIn("expected_results_pointer", issue["details"])
+
+    def test_generic_popup_is_expanded_before_official_preflight(self):
+        testcase = self.model(["相关弹窗显示保存后的字段顺序"])
+        testcase["cases"][0]["steps"] = ["保存后重新进入相关弹窗"]
+        risk = {"risk_items": [{
+            "business_entries": ["主列表预选股弹窗", "分配做T汇总弹窗"],
+        }]}
+        log: list[dict] = []
+        normalize_testcase_structure({}, risk, testcase, log)
+        case = testcase["cases"][0]
+        self.assertEqual([], case["steps"])
+        self.assertEqual(
+            ["主列表预选股弹窗", "分配做T汇总弹窗"],
+            [branch["entry_name"] for branch in case["entry_branches"]],
+        )
+        self.assertTrue(all(
+            branch["steps"] and branch["expected_results"]
+            for branch in case["entry_branches"]
+        ))
+        outline = render_testcase_outline(testcase)
+        self.assertEqual([], validate_expected_results_consistency(testcase, outline))
+
+        from qa_validation import validate_testcase_model_contract
+        testcase["cases"][0]["entry_branches"][1]["entry_name"] = "持/清“底+T”合盈弹窗"
+        testcase["cases"][0]["entry_branches"][1]["steps"] = [
+            "保存后退出个性化设置并进入持/清“底+T”合盈弹窗"
+        ]
+        self.assertNotIn(
+            "AMBIGUOUS_MULTI_ENTRY_STEP",
+            {issue["error_code"] for issue in validate_testcase_model_contract(testcase)},
+        )
+
+    def test_preservation_oracle_does_not_require_snapshot(self):
+        from qa_contracts import expectation_quality_error
+
+        for expected in (
+            "原有勾选状态保持不变",
+            "原字段显示顺序保持不变",
+            "原字段数据和计算口径保持不变",
+        ):
+            self.assertIsNone(expectation_quality_error(expected))
 
     def test_chinese_and_english_punctuation_are_format_equivalent(self):
         self.assertEqual(
