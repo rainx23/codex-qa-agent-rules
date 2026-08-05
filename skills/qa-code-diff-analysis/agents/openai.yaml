@@ -1,0 +1,5 @@
+interface:
+  display_name: "QA 代码 Diff 分析"
+  short_description: "分析代码变更影响、测试点和回归范围"
+  default_prompt: "使用 $qa-code-diff-analysis 分析当前 Git Diff，输出变更风险、测试点、待确认逻辑和回归范围。"
+

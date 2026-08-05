@@ -1,156 +1,35 @@
 name: QA Rules Validation
-
 on:
   push:
-    paths:
-      - "AGENTS.md"
-      - "README.md"
-      - "CHANGELOG.md"
-      - "RULE_VERSION"
-      - "rules-repository.json"
-      - "skills/**"
-      - "rules/**"
-      - "scripts/**"
-      - "tests/**"
-      - "tests/fixtures/artifacts/manifest-example.json"
-      - "testcases/index.md"
-      - "testcases/**/*.json"
-      - "testcases/**/*.md"
-      - "testcases/**/*.sql"
-      - "testcases/**/*.xmind"
-      - "qa-knowledge/**"
-      - "docs/codex/**"
-      - ".github/workflows/**"
+    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","skills/**","rules/**","scripts/**","tests/**",".github/workflows/**"]
   pull_request:
-    paths:
-      - "AGENTS.md"
-      - "README.md"
-      - "CHANGELOG.md"
-      - "RULE_VERSION"
-      - "rules-repository.json"
-      - "skills/**"
-      - "rules/**"
-      - "scripts/**"
-      - "tests/**"
-      - "tests/fixtures/artifacts/manifest-example.json"
-      - "testcases/index.md"
-      - "testcases/**/*.json"
-      - "testcases/**/*.md"
-      - "testcases/**/*.sql"
-      - "testcases/**/*.xmind"
-      - "qa-knowledge/**"
-      - "docs/codex/**"
-      - ".github/workflows/**"
+    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","skills/**","rules/**","scripts/**","tests/**",".github/workflows/**"]
   workflow_dispatch:
-
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: utf-8
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.12"]
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.10","3.12"]
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
       - name: Compile Python
         run: python -m compileall -q scripts tests
+      - name: Run v6 raw-input regression
+        run: python scripts/qa.py regression
+      - name: Run behavior tests
+        run: python -m unittest discover -s tests -v
       - name: Validate repository release gates
         run: python scripts/qa_repo.py release
-      - name: Validate knowledge, data validation and SQL artifacts
-        run: |
-          python scripts/validate_knowledge.py qa-knowledge/examples
-          python scripts/build_knowledge_index.py qa-knowledge/examples --check
-          python scripts/validate_sql_style.py tests/fixtures/sql/valid_validation_sql.sql --strict
-          python scripts/validate_sql_artifact.py --artifact tests/fixtures/artifacts/validation-sql-manifest.json --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --knowledge qa-knowledge/examples
-          # Compatibility marker: python scripts/validate_sql_artifact.py tests/fixtures/artifacts/validation-sql-manifest.json
-          python scripts/validate_api_automation_artifacts.py --artifact tests/fixtures/api/api-artifact-valid.json --model tests/fixtures/models/api-automation-valid.json
-          python scripts/validate_execution_instances.py --execution tests/fixtures/execution/execution-model-valid.json --testcase tests/fixtures/models/testcase-model-multi-entry.json --risk tests/fixtures/models/risk-coverage-matrix.json --requirement tests/fixtures/models/requirement-analysis.json --defects tests/fixtures/execution/defects.json
-      - name: Validate one-pass generation pipeline
-        run: python -m unittest tests.test_one_pass_pipeline -v
-      - name: Run behavior tests
-        shell: bash
-        run: |
-          set -o pipefail
-          {
-            python -m unittest discover -s tests -v
-          } 2>&1 | tee full-test.log
-      - name: Upload failed behavior test log
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: behavior-test-log-${{ matrix.python-version }}
-          path: full-test.log
-          if-no-files-found: ignore
-          retention-days: 7
-      - name: Validate executable model contracts
-        run: |
-          python scripts/qa_repo.py schema-check
-          python scripts/validate_models.py --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json
-      - name: Validate formal Manifests and index
-        run: |
-          python scripts/validate_manifest.py tests/fixtures/artifacts/manifest-example.json
-          python scripts/qa_repo.py formal-scan
-          python scripts/repair_text_encoding.py testcases/index.md --check
-      - name: Convert and verify XMind fixture in temp directory
-        shell: bash
-        run: |
-          output="${RUNNER_TEMP}/valid_case_workbook.xmind"
-          python scripts/md_to_xmind.py tests/fixtures/valid_case_xmind.md -o "$output"
-          python scripts/qa.py validate --requirement tests/fixtures/models/requirement-analysis.json --diff tests/fixtures/models/diff-impact.json --risk tests/fixtures/models/risk-coverage-matrix.json --testcase tests/fixtures/models/testcase-model.json --report tests/fixtures/reports/combined_consistent.md --xmind-markdown tests/fixtures/valid_case_xmind.md --xmind "$output"
-      - name: Ensure checks leave no generated changes
-        run: git diff --exit-code
-
-  value-assessment-compatibility:
-    name: Testcase value assessment compatibility
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.12"]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Confirm Python version
-        run: python --version
-      - name: Validate assessment calculation and persistence
-        run: python -m unittest discover -s tests -p "test_testcase_value_assessment.py" -v
-      - name: Validate assessment CLI
-        run: python -m unittest discover -s tests -p "test_testcase_value_cli.py" -v
-      - name: Validate assessment Golden output
-        run: python -m unittest discover -s tests -p "test_testcase_value_golden.py" -v
-      - name: Validate legal assessment example
-        run: python scripts/validate_testcase_quality.py tests/fixtures/valid_case_xmind.md --risk-matrix tests/fixtures/models/risk-coverage-matrix.json --testcase-model tests/fixtures/models/testcase-model.json --value-assessment tests/fixtures/value-assessment/testcase-value-assessment-valid.json
-      - name: Check generated Schemas
-        run: python scripts/qa_repo.py schema-check
-
-  artifact-governance-compatibility:
-    name: Artifact governance compatibility
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ["3.10", "3.12"]
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-      - name: Test cross-platform artifact governance
-        run: python -m unittest tests.test_file_hash_utils tests.test_evidence_precision tests.test_artifact_governance tests.test_testcase_index tests.test_verify_xmind -v
-      - name: Validate current formal artifacts
+      - name: Validate formal archives
         run: python scripts/qa_repo.py formal-scan
       - name: Ensure checks leave no generated changes
         run: git diff --exit-code

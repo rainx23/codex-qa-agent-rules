@@ -1,8 +1,6 @@
-#!/usr/bin/env python3
-"""Shared deterministic validators for QA Markdown and XMind artifacts."""
-
+﻿#!/usr/bin/env python3
+"""Core Markdown and XMind validators for the v6 QA framework."""
 from __future__ import annotations
-
 import argparse
 import json
 import re
@@ -16,322 +14,34 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from qa_contracts import (
-    DIMENSIONS, FUZZY_EXPECTATIONS, SHARED_ENTRY_SCOPE_MIN_ENTRIES, TC_PATTERN,
-    StepExpectationMappingError, build_step_expectation_groups,
-    expectation_quality_error,
-)
+from console_utils import configure_utf8_console
 
+DIMENSIONS = ("功能测试", "数据测试", "异常测试", "权限测试", "导出测试", "兼容性测试", "回归测试", "SQL验证")
+TC_PATTERN = r"^TC\d{3}$"
+SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
+FUZZY_EXPECTATIONS = ("正常", "正确", "合理", "无异常", "符合预期", "功能可用", "页面无异常", "查询成功", "展示正常", "运行正常", "交互正常", "数据正常", "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确")
 
-ISSUE_FIELDS = (
-    "artifact", "error_code", "json_pointer", "message",
-    "tc_id", "dimension", "details",
-)
+class StepExpectationMappingError(ValueError):
+    pass
 
+def build_step_expectation_groups(steps: Any, expected_results: Any) -> list[dict[str, Any]]:
+    steps = steps if isinstance(steps, list) else []
+    expected_results = expected_results if isinstance(expected_results, list) else []
+    if not steps or not expected_results:
+        raise StepExpectationMappingError("step and expected results are required")
+    if len(steps) == 1:
+        return [{"step_index": 0, "step": steps[0], "expected_results": list(expected_results)}]
+    if len(steps) == len(expected_results):
+        return [{"step_index": i, "step": step, "expected_results": [expected_results[i]]} for i, step in enumerate(steps)]
+    raise StepExpectationMappingError("ambiguous step to expectation mapping")
 
-def make_issue(
-    artifact: str,
-    error_code: str,
-    json_pointer: str,
-    message: str,
-    *,
-    tc_id: str | None = None,
-    dimension: str | None = None,
-    details: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Return the stable issue shape shared by every pipeline stage."""
-
-    return {
-        "artifact": artifact,
-        "error_code": error_code,
-        "json_pointer": json_pointer,
-        "message": message,
-        "tc_id": tc_id,
-        "dimension": dimension,
-        "details": details or {},
-    }
-
-
-def repeated_path_pattern(path: str) -> str:
-    return re.sub(
-        r"(?:/\d+|\[\d+\])",
-        lambda match: "/*" if match.group(0).startswith("/") else "[*]",
-        path,
-    )
-
-
-def summarize_issues(issues: list[dict[str, Any]]) -> dict[str, Any]:
-    normalized = [
-        {field: issue.get(field, {} if field == "details" else None) for field in ISSUE_FIELDS}
-        for issue in issues
-    ]
-    by_artifact = Counter(str(item.get("artifact") or "unknown") for item in normalized)
-    by_code = Counter(str(item.get("error_code") or "UNKNOWN") for item in normalized)
-    paths = Counter(repeated_path_pattern(str(item.get("json_pointer") or "/")) for item in normalized)
-    return {
-        "total_error_count": len(normalized),
-        "error_count_by_artifact": dict(sorted(by_artifact.items())),
-        "error_count_by_code": dict(sorted(by_code.items())),
-        "repeated_path_pattern": [
-            {"pattern": pattern, "count": count}
-            for pattern, count in sorted(paths.items(), key=lambda item: (-item[1], item[0]))
-            if count > 1
-        ],
-        "errors": normalized,
-    }
-
-
-def issues_from_messages(
-    artifact: str,
-    messages: list[str],
-    *,
-    default_code: str = "VALIDATION_FAILED",
-) -> list[dict[str, Any]]:
-    issues: list[dict[str, Any]] = []
-    for message in messages:
-        match = re.match(r"^([A-Z][A-Z0-9_]+):\s*(.*)$", str(message), re.DOTALL)
-        code = match.group(1) if match else default_code
-        text = match.group(2) if match else str(message)
-        issues.append(make_issue(artifact, code, "/", text))
-    return issues
-
-
-def model_issues_from_messages(messages: list[str]) -> list[dict[str, Any]]:
-    """Preserve model-validator diagnostics with stable codes and JSON pointers."""
-
-    issues: list[dict[str, Any]] = []
-    for raw in messages:
-        message = str(raw)
-        artifact = "models"
-        body = message
-        prefix = re.match(r"^(requirement|diff|risk|testcase):\s*(.*)$", message, re.DOTALL)
-        if prefix:
-            artifact = prefix.group(1) + "_model"
-            body = prefix.group(2)
-        explicit = re.match(r"^([A-Z][A-Z0-9_]+):\s*(.*)$", body, re.DOTALL)
-        if explicit:
-            code, body = explicit.groups()
-        elif "evidence_references 数量不足" in body:
-            code = "EVIDENCE_REFERENCE_REQUIRED"
-        elif "主 source_type" in body:
-            code = "EVIDENCE_SOURCE_TYPE_MISMATCH"
-        elif "resolved 必须提供" in body:
-            code = "CONFIRMATION_RESOLUTION_INCOMPLETE"
-        elif "resolved_at 格式非法" in body:
-            code = "CONFIRMATION_RESOLVED_AT_INVALID"
-        else:
-            code = "MODEL_CONTRACT_INVALID"
-        pointer = "/"
-        path_match = re.search(r"\$((?:\.[A-Za-z0-9_]+|\[\d+\])+)", body)
-        if path_match:
-            pointer = re.sub(r"\[(\d+)\]", r"/\1", path_match.group(1).replace(".", "/"))
-        tc_match = re.search(r"\b(TC\d{3})\b", body)
-        issues.append(make_issue(
-            artifact, code, pointer, body,
-            tc_id=tc_match.group(1) if tc_match else None,
-        ))
-    return issues
-
-
-def deduplicate_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return one issue for one artifact/code/location/root cause."""
-
-    result: list[dict[str, Any]] = []
-    seen: dict[tuple[Any, ...], dict[str, Any]] = {}
-    for issue in issues:
-        details = issue.get("details", {})
-        root_cause_id = details.get("root_cause_id") if isinstance(details, dict) else None
-        key = (("root_cause", root_cause_id) if root_cause_id else (
-            issue.get("artifact"), issue.get("error_code"),
-            issue.get("json_pointer"), issue.get("tc_id"), issue.get("dimension"),
-        ))
-        if key not in seen:
-            seen[key] = issue
-            result.append(issue)
-            continue
-        current = seen[key]
-        current_details = current.setdefault("details", {})
-        issue_details = issue.get("details", {})
-        affected = [
-            *current_details.get("affected_objects", []),
-            *(issue_details.get("affected_objects", []) if isinstance(issue_details, dict) else []),
-        ]
-        for value in (current.get("tc_id"), issue.get("tc_id")):
-            if value:
-                affected.append(str(value))
-        current_details["affected_objects"] = list(dict.fromkeys(affected))
-    return result
-
-
-_FUZZY_EXPECTED_PHRASES = (
-    "正常", "正确", "无异常", "符合预期", "展示正常", "功能正常", "成功打开", "处理成功",
-)
-_OBSERVABLE_NORMAL = re.compile(
-    r"(?:字段|设备状态|状态字段).*(?:显示|变为|由).*(?:正常)|"
-    r"(?:目标)?弹窗出现|页面展示.+|列表不展示.+"
-)
-_AMBIGUOUS_ENTRY = (
-    re.compile(r"分别(?:进入|打开)"),
-    re.compile(r"进入[^，。；\n]*[/／][^，。；\n]*"),
-    re.compile(r"多个弹窗"),
-    re.compile(r"查看[^，。；\n]*、[^，。；\n]*入口"),
-)
-
-
-def _fuzzy_expected_phrase(text: str) -> str | None:
-    compact = text.strip()
-    if _OBSERVABLE_NORMAL.search(compact):
-        return None
-    if compact in _FUZZY_EXPECTED_PHRASES:
-        return compact
-    if re.search(r"(?:弹窗|页面|功能|展示|处理).*(?:正常|正确|无异常|成功)", compact):
-        return next((token for token in _FUZZY_EXPECTED_PHRASES if token in compact), "正常")
+def expectation_quality_error(expected: str, context: str = "") -> str | None:
+    relation = ("按关系判断", "按关系得到可观察结果", "根据关系判断可见性", "根据对应关系处理", "关系生效", "权限结果正确", "按配置结果展示")
+    if any(value in expected for value in relation):
+        return "VAGUE_RELATION_ORACLE"
+    if any(value in expected for value in ("按现有统计口径一致", "按现有口径处理", "保持现有逻辑")):
+        return "VAGUE_EXISTING_RULE_ASSERTION"
     return None
-
-
-def validate_testcase_model_contract(testcase: dict[str, Any]) -> list[dict[str, Any]]:
-    """Reject structural testcase defects before any outline is rendered."""
-
-    issues: list[dict[str, Any]] = []
-    cases = [case for case in testcase.get("cases", []) if isinstance(case, dict)]
-    by_dimension: dict[str, list[tuple[int, dict[str, Any], str]]] = {}
-    for index, case in enumerate(cases):
-        dimension = str(case.get("dimension") or "")
-        if case.get("shared_entry_scope_id"):
-            layout = "shared"
-        elif case.get("entry_branches"):
-            layout = "branches"
-        elif case.get("common_entry"):
-            layout = "common"
-        else:
-            layout = "direct"
-        by_dimension.setdefault(dimension, []).append((index, case, layout))
-
-    for dimension, entries in by_dimension.items():
-        layouts = {layout for _, _, layout in entries}
-        if "common" in layouts and "direct" in layouts:
-            conflict_ids = [str(case.get("tc_id")) for _, case, _ in entries]
-            for index, case, _ in entries:
-                issues.append(make_issue(
-                    "testcase_model", "MIXED_ENTRY_LAYOUT_IN_DIMENSION",
-                    f"/cases/{index}",
-                    f"dimension={dimension} 混用了 common_entry 与直接 TC",
-                    tc_id=str(case.get("tc_id") or "") or None,
-                    dimension=dimension,
-                    details={"conflicting_tc_ids": conflict_ids},
-                ))
-
-    shared_names: set[str] = set()
-    scope = testcase.get("shared_entry_scope")
-    if isinstance(scope, dict):
-        for group in scope.get("groups", []):
-            if not isinstance(group, dict):
-                continue
-            for subgroup in group.get("subgroups", []):
-                if not isinstance(subgroup, dict):
-                    continue
-                for entry in subgroup.get("entries", []):
-                    if isinstance(entry, dict) and str(entry.get("entry_name", "")).strip():
-                        shared_names.add(str(entry["entry_name"]).strip())
-
-    def validate_pair(
-        case_index: int,
-        case: dict[str, Any],
-        steps: Any,
-        expected: Any,
-        pointer: str,
-    ) -> None:
-        tc_id = str(case.get("tc_id") or "") or None
-        dimension = str(case.get("dimension") or "") or None
-        step_values = steps if isinstance(steps, list) else []
-        expected_values = expected if isinstance(expected, list) else []
-        try:
-            build_step_expectation_groups(step_values, expected_values)
-        except StepExpectationMappingError as exc:
-            issues.append(make_issue(
-                "testcase_model", exc.error_code, pointer,
-                f"{tc_id or '<unknown>'}：{exc}",
-                tc_id=tc_id, dimension=dimension,
-                details={
-                    "tc_id": tc_id,
-                    "step_count": len(step_values),
-                    "expected_result_count": len(expected_values),
-                    "steps_pointer": pointer + "/steps",
-                    "expected_results_pointer": pointer + "/expected_results",
-                },
-            ))
-        for expected_index, value in enumerate(expected_values):
-            text = str(value)
-            phrase = _fuzzy_expected_phrase(text)
-            if phrase:
-                issues.append(make_issue(
-                    "testcase_model", "FUZZY_EXPECTED_RESULT",
-                    f"{pointer}/expected_results/{expected_index}",
-                    f"{tc_id or '<unknown>'} 预期必须改为可观察断言：{text}",
-                    tc_id=tc_id, dimension=dimension,
-                    details={"fuzzy_phrase": phrase, "expected_result": text},
-                ))
-        for step_index, value in enumerate(step_values):
-            text = str(value)
-            if (
-                "/entry_branches/" not in pointer
-                and not case.get("shared_entry_scope_id")
-                and any(
-                pattern.search(text) for pattern in _AMBIGUOUS_ENTRY
-                )
-            ):
-                issues.append(make_issue(
-                    "testcase_model", "AMBIGUOUS_MULTI_ENTRY_STEP",
-                    f"{pointer}/steps/{step_index}",
-                    f"多个真实入口不得压缩进同一步骤：{text}",
-                    tc_id=tc_id, dimension=dimension,
-                    details={"conflicting_tc_ids": [tc_id] if tc_id else []},
-                ))
-
-    for case_index, case in enumerate(cases):
-        tc_id = str(case.get("tc_id") or "") or None
-        dimension = str(case.get("dimension") or "") or None
-        pointer = f"/cases/{case_index}"
-        common = case.get("common_entry")
-        if common is not None and (not isinstance(common, str) or not common.strip()):
-            issues.append(make_issue(
-                "testcase_model", "INVALID_COMMON_ENTRY_CHILD", pointer + "/common_entry",
-                "common_entry 必须是非空字符串，且其下只能直接描述 TC",
-                tc_id=tc_id, dimension=dimension,
-                details={"conflicting_tc_ids": [tc_id] if tc_id else []},
-            ))
-        if isinstance(common, str) and common.strip() in shared_names:
-            issues.append(make_issue(
-                "testcase_model", "DUPLICATE_SHARED_AND_COMMON_ENTRY", pointer + "/common_entry",
-                f"common_entry 已由 shared_entry_scope 声明：{common}",
-                tc_id=tc_id, dimension=dimension,
-                details={"common_entry": common, "conflicting_tc_ids": [tc_id] if tc_id else []},
-            ))
-        if isinstance(common, str) and any(pattern.search(common) for pattern in _AMBIGUOUS_ENTRY):
-            issues.append(make_issue(
-                "testcase_model", "AMBIGUOUS_MULTI_ENTRY_STEP", pointer + "/common_entry",
-                f"多个真实入口不得压缩进 common_entry：{common}",
-                tc_id=tc_id, dimension=dimension,
-                details={"conflicting_tc_ids": [tc_id] if tc_id else []},
-            ))
-        branches = case.get("entry_branches") if isinstance(case.get("entry_branches"), list) else []
-        if not branches:
-            validate_pair(case_index, case, case.get("steps"), case.get("expected_results"), pointer)
-        for branch_index, branch in enumerate(branches):
-            if isinstance(branch, dict):
-                if not str(branch.get("entry_name", "")).strip():
-                    issues.append(make_issue(
-                        "testcase_model", "TESTCASE_MULTIPLE_ENTRY_ERROR",
-                        f"{pointer}/entry_branches/{branch_index}/entry_name",
-                        f"{tc_id or '<unknown>'} 多入口分支缺少可定位的真实入口名称",
-                        tc_id=tc_id, dimension=dimension,
-                    ))
-                validate_pair(
-                    case_index, case, branch.get("steps"), branch.get("expected_results"),
-                    f"{pointer}/entry_branches/{branch_index}",
-                )
-    return issues
-
 VALID_DIMENSIONS = set(DIMENSIONS)
 FUZZY_ASSERTIONS = FUZZY_EXPECTATIONS
 LABEL_PREFIXES = (
@@ -1062,12 +772,27 @@ def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
             if tc_ids:
                 details["applies_to_tc_ids"] = tc_ids
         return details
-
     return {
         "scope_title": scope.title,
         "groups": [group_details(group) for group in scope.children],
     }
 
+
+def shared_entry_scope_render_projection(scope: dict[str, Any]) -> dict[str, Any]:
+    """Project canonical scope metadata to the stable Markdown/XMind tree fields."""
+
+    return {
+        "scope_title": scope.get("scope_title"),
+        "groups": [
+            {
+                "group_name": group.get("group_name"),
+                "subgroups": copy.deepcopy(group.get("subgroups", [])),
+                **({"group_id": group.get("group_id")} if group.get("group_id") else {}),
+                **({"applies_to_tc_ids": list(group.get("applies_to_tc_ids", []))} if group.get("applies_to_tc_ids") else {}),
+            }
+            for group in scope.get("groups", []) if isinstance(group, dict)
+        ],
+    }
 
 _TRACE_ALIASES = {
     "需求点ID": ("需求点id", "需求点"),
@@ -1219,10 +944,7 @@ def validate_traceability_mapping(
         actual_scope = shared_entry_scope_details(outline)
         model_scope = testcase_model.get("shared_entry_scope")
         if isinstance(model_scope, dict):
-            expected_scope = {
-                "scope_title": model_scope.get("scope_title"),
-                "groups": model_scope.get("groups", []),
-            }
+            expected_scope = shared_entry_scope_render_projection(model_scope)
             if actual_scope != expected_scope:
                 errors.append("Testcase Model shared_entry_scope 与 XMind 全局适用入口不一致")
         elif actual_scope is not None:
@@ -1279,6 +1001,7 @@ def validate_markdown_file(path: Path) -> Outline:
 
 def validate_markdown_cli(argv: list[str] | None = None) -> int:
     """Library CLI adapter used by qa.py and regression tests."""
+    configure_utf8_console()
 
     parser = argparse.ArgumentParser(description="校验统一 XMind Markdown")
     parser.add_argument("files", nargs="+", type=Path)
@@ -1459,120 +1182,3 @@ def validate_xmind_pair(xmind: Path, markdown: Path) -> Outline:
     except ValidationError as exc:
         raise ValidationError(f"MARKDOWN_XMIND_NAVIGATION_MISMATCH: {exc}") from exc
     return outline
-
-
-def _validation_stage(records: list[dict[str, Any]], name: str, action: Any) -> list[str]:
-    started = time.perf_counter()
-    try:
-        errors = list(action())
-    except Exception as exc:
-        errors = [str(exc)]
-    records.append({
-        "stage": name,
-        "duration_ms": round((time.perf_counter() - started) * 1000),
-        "status": "failed" if errors else "passed",
-        "error_count": len(errors),
-        "error_summary": errors[:10],
-    })
-    return errors
-
-
-def _repository_root(path: Path) -> Path:
-    resolved = path.resolve()
-    for candidate in (resolved.parent, *resolved.parents):
-        if (candidate / "RULE_VERSION").is_file() and (candidate / "AGENTS.md").is_file():
-            return candidate
-    return resolved.parent
-
-
-def validate_current_index_entry(index: Path, manifest: Path, data: dict[str, Any]) -> list[str]:
-    """Validate only the supplied passed Manifest row in an append-only index."""
-
-    if data.get("validation_status") != "passed":
-        return []
-    from build_testcase_index import build_row
-    from validate_testcase_index import EXPECTED_HEADER, _cells, _normalize_path
-
-    if not index.is_file():
-        return [f"当前 Index 不存在：{index}"]
-    root = _repository_root(index)
-    try:
-        relative = manifest.resolve().relative_to(root).as_posix()
-    except ValueError:
-        return [f"当前 Manifest 必须位于 Index 仓库内：{manifest}"]
-    rows: list[list[str]] = []
-    for line in index.read_text(encoding="utf-8-sig").splitlines():
-        if not line.strip().startswith("|"):
-            continue
-        cells = _cells(line)
-        if len(cells) != len(EXPECTED_HEADER) or cells[0] in {EXPECTED_HEADER[0], "---"}:
-            continue
-        try:
-            candidate = _normalize_path(cells[9])
-        except ValueError:
-            continue
-        if candidate == relative:
-            rows.append(cells)
-    if len(rows) != 1:
-        return [f"当前 Manifest 必须在 Index 唯一登记，实际 {len(rows)} 行：{relative}"]
-    expected = _cells(build_row(data, Path(relative)))
-    return [
-        f"当前 Index 记录与 Manifest 不一致：{field}={actual!r}，expected={wanted!r}"
-        for field, actual, wanted in zip(EXPECTED_HEADER, rows[0], expected)
-        if actual != wanted
-    ]
-
-
-def run_task_validation(
-    manifest: Path | None,
-    index: Path | None,
-    audit_records: list[dict[str, Any]] | None = None,
-    xmind_outline: Outline | None = None,
-    *,
-    profile: str = "formal",
-    requirement: Path | None = None,
-    diff: Path | None = None,
-    risk: Path | None = None,
-    testcase: Path | None = None,
-    report: Path | None = None,
-    xmind_markdown: Path | None = None,
-    xmind: Path | None = None,
-) -> list[str]:
-    """Validate a current bundle fail-fast; Local never starts another Python."""
-
-    from qa_contracts import PROFILE_FORMAL, PROFILE_LOCAL
-    from validate_models import validate_files as validate_model_files
-
-    records = audit_records if audit_records is not None else []
-    if profile == PROFILE_LOCAL:
-        required = (requirement, risk, testcase, report, xmind_markdown, xmind)
-        if any(value is None for value in required):
-            return ["Local validate 缺少 Requirement/Risk/Testcase/Report/Markdown/XMind"]
-        stages = (
-            ("models", lambda: validate_model_files(requirement, diff, risk, testcase, profile=profile)),
-            ("traceability", lambda: validate_traceability_files(
-                report, xmind_markdown, risk_matrix_path=risk,
-                testcase_model_path=testcase, profile=profile,
-            )[0]),
-            ("xmind_markdown", lambda: (validate_markdown_file(xmind_markdown), [])[1]),
-            ("xmind", lambda: (validate_xmind_pair(xmind, xmind_markdown), [])[1]),
-        )
-        for name, action in stages:
-            errors = _validation_stage(records, name, action)
-            if errors:
-                return errors
-        return []
-
-    if profile != PROFILE_FORMAL or manifest is None or index is None:
-        return [f"未知或不完整的 profile：{profile}"]
-    from validate_manifest import validate_manifest_file
-    from validate_testcase_index import validate_index
-
-    for name, action in (
-        ("manifest", lambda: validate_manifest_file(manifest, xmind_outline=xmind_outline)[1]),
-        ("index", lambda: validate_index(index)),
-    ):
-        errors = _validation_stage(records, name, action)
-        if errors:
-            return errors
-    return []

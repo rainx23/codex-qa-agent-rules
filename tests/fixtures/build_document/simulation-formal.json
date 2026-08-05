@@ -1,0 +1,42 @@
+{
+  "requirement": {
+    "title": "模拟正式任务",
+    "summary": "验证模拟正式任务",
+    "confirmed_scope": [
+      "模拟正式任务"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖模拟正式任务的正常行为与结果。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "模拟正式任务"
+      ],
+      "test_point": "模拟正式任务",
+      "steps": [
+        {
+          "action": "提交完整业务表单",
+          "expected_results": [
+            "系统保存并返回成功状态"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/simulation-formal/requirement-source.md",
+          "section": "需求",
+          "excerpt": "提交完整业务表单"
+        }
+      ],
+      "internal_tags": [
+        "phase5-regression"
+      ]
+    }
+  ]
+}

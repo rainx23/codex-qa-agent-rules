@@ -1,0 +1,42 @@
+{
+  "requirement": {
+    "title": "指标非 SQL 校验",
+    "summary": "验证指标非 SQL 校验",
+    "confirmed_scope": [
+      "指标非 SQL 校验"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖指标非 SQL 校验的正常行为与结果。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "指标非 SQL 校验"
+      ],
+      "test_point": "指标非 SQL 校验",
+      "steps": [
+        {
+          "action": "查看统计指标",
+          "expected_results": [
+            "指标值与需求口径一致"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/metric-without-sql/requirement-source.md",
+          "section": "需求",
+          "excerpt": "查看统计指标"
+        }
+      ],
+      "internal_tags": [
+        "phase5-regression"
+      ]
+    }
+  ]
+}

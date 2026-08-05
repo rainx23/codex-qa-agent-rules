@@ -6,14 +6,84 @@
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-08-05
+
+### Removed
+
+- 物理删除接口自动化、知识管理、执行实例、测试价值评分、独立 DDL/SQL 工具链、禅道专项 Profile 和 Schema 导出，包括 Skill、CodeBuddy 包装、Python、规则、测试、Fixture、文档、CLI 与发布门禁。
+- 删除旧 `qa_contracts.py` 及已无调用的模型、枚举、错误码和序列化分支。
+
+### Changed
+
+- `qa_validation.py` 收缩为 Markdown/XMind 核心质量与完整树校验；八维和 TC 编号常量迁入该现有模块，继续保留“SQL验证”维度。
+- Evidence traceability 增加来源 SHA-256，Local Validate 同时复验来源存在性和内容哈希。
+- release 只覆盖核心编译、测试、12+4 回归、五个 Skill/包装、Local、Formal、只读工作流、文档和临时残留。
+
+## [6.0.0] - 2026-08-05
+
+### Changed
+
+- 将 BuildDocument 原始输入核心切换为默认 `qa.py build`，移除 `--engine` 双模式；Local 固定生成并校验五文件。
+- `qa.py validate` 改为只接收五文件目录；`qa.py archive` 复用一次核心构建，再追加 Manifest、Index、Summary、Evidence 与审计信息。
+- 建立 12 个成功、4 个阻断的真实原始输入回归，CI 和 release 门禁以 v6 契约为准。
+
+### Removed
+
+- 物理删除旧多模型构建器、规范化器、模型/Manifest 验证器，以及旧 Requirement/Risk/Testcase/Outline 语义 Fixture、Golden 和依赖测试。
+
+### Added
+
+- 建立需求预审、正式需求分析、测试用例/XMind 和代码 Diff 分析四个正式用户 Skill，以及对应 CodeBuddy 薄包装、共享需求质量/Diff 规则和静态一致性门禁。
+- 将第一阶段冻结的 `rules/core/xmind-structure.md` 作为唯一展示结构入口；旧 `qa-diff-impact-analysis` 保留为临时兼容转发，不删除内部产物校验与可选能力。
+- 新增 `qa.py review`、`qa.py analyze`、`qa.py diff` 三个只读命令，共用单一 Markdown 草稿、Source Snapshot、错误结构、输出白名单、原子发布和清理契约；既有 build/archive/validate 与 XMind 行为不变。
+
+### Removed
+
+- 当前调用方全部迁移到 `qa-code-diff-analysis` 后，删除旧 `qa-diff-impact-analysis` 根 Skill 与 CodeBuddy 包装；历史名称仅保留在版本记录和迁移报告。
+
 ### Fixed
 
 - QA 预检改为 Requirement Evidence 单点保存、Risk/Testcase 关联继承；Testcase 可经 Requirement 或 Risk 完成追踪，独立 Risk 仍要求真实 Evidence。
 - Evidence 根因错误聚合受影响 Risk/TC，多入口结构错误与 resolved Confirmation 解耦，保留首次预检失败即停、虚构 Evidence 和多入口可执行性门禁。
-- 修复已有 `entry_branches` 被入口规范化提前跳过的问题；现在按显式入口、分支标题和结构化入口字段的优先级，在首次正式预检前将真实入口写入对应步骤，且保持幂等和分支隔离。
+- 修复已有 `entry_branches` 被入口规范化提前跳过的问题；入口元数据仍在首次正式预检前确定性整理，但不再为格式统一而重写整句业务步骤。
 - Local 在 official Preflight 前自动暂存仓库外文件/目录、对话文字和可访问链接，不再把仓库路径限制升级成业务阻断；临时 Source Snapshot 在成功和失败后均清理。
 - `qa.py confirm` 新增 UTF-8 `--record-file` 与标准输入入口，并使用同目录临时文件和原子 rename 保存，避免 PowerShell 内联 JSON 转义及半成品文件。
 - 修复单入口 TC 同时保留 `common_entry` 与模块路径导致的双布局、XMind 追踪分叉；多入口统一稳定分支 ID 并清空冲突顶层字段。Local Risk 覆盖改由关联 TC 的明确步骤和预期判定，Formal 的完整 Oracle 与入口覆盖保持不变。
+
+## [5.1.0] - 2026-08-05
+
+### Added
+
+- 新增验证态最小核心 `scripts/qa_core/`：只使用一个 `BuildDocument` 根对象和一个隔离的 `build-draft.json`，从 `requirement-source.md`、可选 `user-confirmation.md` 及用户附件生成现有 Local 五文件。
+- 为维护者增加临时 `qa.py build --engine v6` 分流；默认 `build`、`archive`、`validate` 以及正式 Skill 路由继续使用旧主链，待第五阶段验证后统一切换。
+- 新增 5 个成功原始输入回归样例、3 个阻断样例和 5 个最小 BuildDocument 结构草稿；不保存三套语义 JSON 或完整自然语言 Golden。
+
+### Changed
+
+- 新核心复用现有 Markdown/XMind 转换与 Workbook 完整树校验，保持八维、`TC###`、单入口、多入口、6+ 共享范围及步骤到多预期结构不变。
+
+### Removed
+
+- 删除确认无固定路径、glob 行为断言或运行调用的 `tests/golden/xmind_topics_expected.json`；旧 build、Formal、模型 Fixture 和其余 Golden 均保留。
+
+## [5.0.0] - 2026-08-05
+
+### Changed
+
+- 稳定化日常 Local 链：展示型入口范围元数据在模型契约前确定性规范化，真实来源 Evidence、建议确认状态、常见测试维度别名与仓库外 Local 输出路径由统一构建链处理。
+- 保持既有 Markdown/XMind 树、TC 顺序、多入口平级分支和步骤—预期映射不变；缺失可派生展示名称降级为安全默认值或 Warning，业务范围、可执行步骤、可观察预期及 Evidence 真实性继续阻断。
+- 真实需求回归新增权限联动、全局13入口、T0、正负值及万/亿单位边界样例，继续校验单次正式预检、单次 XMind、五文件和零残留。
+
+## [4.1.0] - 2026-08-05
+
+### Added
+
+- 新增唯一真实需求稳定性入口 `python scripts/qa.py regression`，使用不少于十类固定基准校验单次 Local 构建、单次正式预检、单次 XMind、五文件范围和零临时残留。
+
+### Changed
+
+- 将入口前缀和追踪展示提示降级为 Warning；Normalizer 收敛为字段与结构的确定性处理，不再润色业务步骤。
+- 新增框架修改门禁：单个需求的标点、同义措辞或轻微展示差异不得推动核心规则增长。
 
 ## [4.0.0] - 2026-08-04
 

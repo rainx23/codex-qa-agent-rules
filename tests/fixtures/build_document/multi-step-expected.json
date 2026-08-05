@@ -1,0 +1,42 @@
+{
+  "requirement": {
+    "title": "多步骤预期",
+    "summary": "验证多步骤预期",
+    "confirmed_scope": [
+      "多步骤预期"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖多步骤预期的正常行为与结果。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "多步骤预期"
+      ],
+      "test_point": "多步骤预期",
+      "steps": [
+        {
+          "action": "依次完成创建与查询",
+          "expected_results": [
+            "创建成功且查询结果一致"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/multi-step-expected/requirement-source.md",
+          "section": "需求",
+          "excerpt": "依次完成创建与查询"
+        }
+      ],
+      "internal_tags": [
+        "phase5-regression"
+      ]
+    }
+  ]
+}

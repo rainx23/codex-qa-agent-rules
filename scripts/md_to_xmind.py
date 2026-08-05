@@ -12,6 +12,8 @@ import zipfile
 from pathlib import Path
 from typing import Iterable
 
+from console_utils import configure_utf8_console
+
 from qa_validation import (
     Node, ValidationError, count_tree_nodes, markdown_tree,
     validate_markdown_file, validate_xmind_archive,
@@ -120,6 +122,7 @@ def convert_file(
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_console()
     parser = argparse.ArgumentParser(description="校验并转换 XMind Markdown")
     parser.add_argument("inputs", nargs="+", type=Path)
     parser.add_argument("-o", "--output", type=Path)

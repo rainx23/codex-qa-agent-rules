@@ -1,53 +1,42 @@
 ---
 name: qa-testcase-design
-description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown 用例集，应用风险覆盖、等价类、边界、决策表、状态流转、去重和固定层级。适用于测试点、测试用例、P0 用例、XMind Markdown 或完整 QA 产物生成。Testcase design, test points, P0 cases, XMind Markdown, risk coverage and deduplication.
+description: 基于原始需求、用户确认和可选 Diff 设计可执行测试用例并生成正式 Local 或 Formal 交付。Testcase design, XMind and validated QA delivery.
 ---
 
-# QA 测试用例设计（QA Testcase Design）
+# QA 测试用例设计与 XMind
 
-每个 P0 风险必须分别映射 TC；P1/P2 若没有独立 TC，必须记录合法处置状态和原因。结构化步骤必须对应可观察预期。2 至 5 个入口使用稳定 `branch_id`，不少于 6 个同规则入口使用全局 `shared_entry_scope`，两种表达都不改变 TC 计数。
+这是四个正式用户工作流之一，也是唯一负责测试用例树和 XMind 生成的入口。
 
-将本 Skill 的根目录解析为当前 `SKILL.md` 向上两级的仓库根目录。
+## 输入与规则
 
-## 规则加载
+输入目录包含 `requirement-source.md`、可选 `user-confirmation.md` 和用户明确提供的附件。必须读取：
 
-1. 复用本任务已加载的 `../../rules/templates/qa-generation-runtime-contract.md`；未加载时只读取这一份精简契约。
-2. 仅读取与当前需求明确匹配的一个 `../../rules/profiles` 文件。
-3. 设计用例前只读取本次 Requirement Analysis、可选 Diff 和当前用户确认；默认不读取历史缺陷或历史产物。
+- `../../rules/core/confirmation-gate.md`
+- `../../rules/core/evidence-rules.md`
+- `../../rules/core/requirement-quality.md`
+- `../../rules/core/testcase-quality-rules.md`
+- `../../rules/core/xmind-structure.md`
+- `../../rules/core/traceability-rules.md`
+- `../../rules/core/artifact-governance-rules.md`
+- `../../rules/templates/qa-generation-runtime-contract.md`
 
-## 执行流程
+`xmind-structure.md` 是唯一展示结构来源，不得新增固定字段节点。
 
-1. 存在未解决 blocking 时不得启动本 Skill，不得生成 Risk Coverage Matrix、Testcase Model、草稿用例或 XMind。用户回答后直接从当前需求和 `user-confirmation.md` 开始一次普通生成，不依赖工作流状态或续跑迁移。
-2. 先建立并使用 `../../scripts/qa_contracts.py` 的可执行契约校验 Risk Coverage Matrix，不得从原始需求文本直接跳到用例。
-   - Requirement Fact 保存真实 Evidence；Risk 通过 `fact_ids`/`requirement_ids` 继承且不重复保存，只有独立 Risk 才保存独立 Evidence；Testcase 通过 Requirement/Risk 关联继承。P0/P1 的 resolved Confirmation 只由 `confirmation_ids` 对应的用户确认 Evidence 判断，不受多入口结构错误影响。字段结构证据不得扩写为业务行为预期。
-   - 每个 Risk 必须显式提供业务对象、核心动作、失败模式、业务影响和可观察 Oracle 等模板规定的语义字段。共享构建器不会从旧字段名、标题或上下文猜测这些业务语义；缺少时在预检阶段阻断。
-   - `business_entries` 保存去重后的稳定页面、弹窗、接口或业务操作入口；模拟/正式环境写入 TC `environment_refs`，黑灰/非黑灰等条件写入 `conditions`、`preconditions` 或 `condition_coverage`。Local 的 Risk 覆盖以关联 TC 具有明确步骤和可观察预期为准，不重复强制 Risk Oracle 或精确入口路径；Formal 继续要求每项入口由真实入口分支或共享范围覆盖。
-3. 根据证据选择等价类、边界、决策表、状态流转、用户路径、Pairwise 或风险驱动等技术。
-   - Requirement Model 存在条件矩阵时，先复验 grouped cross product 生成集合，再逐项消费 required combination；每项必须生成行为型 `condition_coverage`，明确命中/不命中数据、可观察结果以及真实 `branch_id`、`step_index`、`expected_index`。配置选项存在性只作为独立结构/容量覆盖；blocking 未解决时不得进入本步骤或生成草稿定位，更不得伪造行为 Oracle。
-4. 每个可独立诊断的风险原则上设计一个用例。仅当核心规则、触发条件、操作、数据来源/口径、断言、风险和保护上下文等价时合并；环境、权限、数据类型、异常路径或不同 P0 风险会改变行为或定位时必须拆分。同一规则覆盖多个真实入口时，只有上述维度完全一致才能保留一个 TC：完整入口为 2 至 5 个时，每个稳定入口渲染为独立平级分支；完整入口不少于 6 个时，在根节点下建立唯一全局适用入口范围，各 TC 只保留公共步骤和预期。入口差异导致数据源、权限、预期、异常路径、风险或失败定位不同则拆分 TC。
-   - 模拟/正式是环境值而非入口值；两者行为一致时在同一 TC 的 `environment_refs` 中同时声明，并对该 TC 的每个真实入口完整生效。不得生成带环境后缀的重复入口，也不得把黑灰对比、非黑灰对比、状态或场景写成 `entry_name`。使用不含纯入口名称的 `core_deduplication_key` 做确定性合并判断；允许拆分时必须让真实语义差异进入核心去重因子，并记录拆分依据。
-5. 每个保留的 TC 都必须映射需求、Diff 或历史缺陷，并具有独立失败诊断。
-6. 建立并使用 `../../scripts/qa_contracts.py` 的可执行契约校验 Testcase Model，然后按入口数量选择受支持的固定 XMind 层级，并从 `TC001` 开始全局连续编号。
-   - 语义生成只填写 TC 的真实风险、入口、步骤和确定预期。空数组默认值、稳定 ID、去重键、模块空值、单入口模式、共享范围固定标题和反向引用由共享规范化器派生；不要为了满足结构虚构入口分支或模块层级。
-   - `dimension` 根据核心风险和主要 Oracle 选择并决定唯一 XMind 一级节点；`secondary_dimensions` 只做追踪与统计，不能复制 TC、不能与主维度相同或重复。TC ID 按最终 Ordered Outline 的深度优先遍历顺序统一分配，所有 Renderer 禁止二次排序。
-   - 单入口：保留既有 `TC → 测试点 → 步骤 → 预期` 或直接模块层级，不人为增加入口层。
-   - 2 至 5 个入口：分组结构使用 `TC → 测试点 → 具体入口 → 步骤 → 预期`；直连结构使用 `TC → 一级模块 → 二级功能点 → 具体入口 → 步骤 → 预期`。至少包含两个有名称的平级入口、各入口独立的步骤和预期；禁止混入公共直连步骤，也禁止“分别打开/依次进入多个入口”等拼接文本。
-   - 不少于 6 个入口且公共步骤、预期和条件完全一致：首次模型直接建立 `shared_entry_scope`，在根节点下使用 `适用入口（以下全部TC均需逐项执行） → 一级范围 → 二级范围 → 具体入口`，TC 继续使用公共步骤层级。所有叶子必须是稳定真实入口并在 XMind 完整列出；模拟交易和正式交易只写入引用 TC 的 `environment_refs`，不得在范围内复制入口。禁止“上述”“同上”“等入口”、省略号或外部清单引用。
-7. 使用 `../../scripts/qa.py validate` 和 `../../scripts/validate_testcase_quality.py` 校验报告、风险矩阵和用例模型。显式重复视为错误，警告必须人工复核，不得静默删除用例。
-8. 语义模型完成后交给 `../qa-artifact-validation/SKILL.md`，由 `scripts/qa_pipeline.py` 在同一进程中确定性补齐字段、预检、渲染和转换；首次 blocked 后立即停止，不得自行写临时拼接脚本、修改源模型后自动重跑，或先落盘再根据 `validate_task` 报错反复修补。
-9. 消费 Knowledge Search 结果和 Data Validation Model 后再选风险。区分 UI 行为、业务数据断言、SQL 校验、对账和展示检查；XMind 引用 `SQLV###` 或 `REC###`，不嵌入大段 SQL。
-10. 阻塞解除后首次生成 Risk Coverage Matrix，并从该矩阵生成、校验 Testcase Model；确认前不存在可沿用的草稿 Risk/Testcase。新的生成请求从两个真实来源重新执行一次完整一致性门禁，不修改旧模型或单独更新 `.xmind.md`。
-11. XMind Markdown 必须由正式构建器从 Testcase Model 的唯一 Outline 渲染；同一 Outline 继续生成 Workbook 并执行追踪比较。`expected_results` 按原顺序逐项保留，单步骤多断言全部成为该步骤的有序子节点，禁止 `zip` 截断、集合排序、文本拆分/合并、手写第二份 Markdown、硬字数门禁、自动截断或删除执行所需语义。
-    - 拒绝单独出现的“展示正常”“功能正常”“数据正确”“符合预期”“无异常”“处理成功”等纯模糊预期；以是否包含明确可观察对象和结果判断，不机械拦截“正常”“保持”“不变”等词。普通字段改名中的原勾选状态、顺序、数据和口径保持不变可直接作为 Oracle，不强制额外快照；只有明确升级迁移、跨版本持久化或审计需求才加入基线步骤。
-12. 原始任务包含最终用例时，模型与 Markdown 校验通过后自动交接 `qa-artifact-validation`，继续 Workbook 转换和完整树一致性校验。只有用户明确要求归档、登记或更新 Index 时，才继续 Manifest 和索引链。
-13. 最终回复只简要展示处理状态、主要用例文件、TC/P0 数量和当前质量校验结果。普通测试用例任务不依赖 Manifest 摘要渲染器；只有显式归档任务才使用 Manifest 对话摘要；pending 时不得宣称正式测试用例或 XMind 已完成。
+## v6 工作流
 
-## 可选测试用例价值评估
+1. 先处理真实业务阻断；用户确认必须在草稿与 Preflight 前应用。
+2. 在 `.qa-work` 只写一个内部 `build-draft.json`，内容只表达 `BuildDocument`。不得生成 Requirement/Risk/Testcase/Outline 多模型 JSON。
+3. 每个 TC 必须有可执行步骤、可观察预期与真实来源；仅按真实业务、数据源、权限、异常或诊断差异拆分。
+4. 调用 `python ../../scripts/qa.py build --input <raw-input-dir> --output <empty-output-dir>`。不得传 `--engine`，不得调用平行 Builder。
+5. 调用 `python ../../scripts/qa.py validate --input <five-file-dir>`；首次失败立即停止，不自动修复重试。
+6. 无论成功或失败，都清理本次草稿和 `.qa-work`。
 
-- Risk Coverage Matrix 和 Testcase Model 均校验通过后，可按用户要求生成独立 Testcase Value Assessment Model；Assessment 只能从正式模型派生，不能直接从原始自然语言评分。
-- 用户未要求测试用例价值评估时不强制生成，也不默认输出大段评分报告。评分只用于人工审核和用例优化建议，不计入 TC 数量，XMind 不展示评分节点。
-- 评分不得改写 P0/P1/P2、TC 编号、XMind 层级、`risk_ids` 或 `regression_scope`。P0 和历史缺陷用例低分时只能提出改善建议，疑似重复不得自动删除或合并。
+Local 成功目录严格包含：
 
-需要表达多入口执行状态时，只在结构化模型中生成可选 `execution_instances`；实例关联真实 `tc_id` 和 `branch_id`，分别维护 `branch_count`、`execution_instance_count`，不得改变 `case_count` 或现有 XMind TC 数量。未获得用户实际执行证据时所有实例必须为 `not_run`，本仓库不承担完整测试执行平台职责。
+- `requirement-analysis-report.md`
+- `testcase.xmind.md`
+- 唯一 `testcase.xmind`
+- `evidence-traceability.md`
+- `generation-report.md`
 
-对于既有逻辑变更，聚焦变更条件、反向路径、组合和边界；不要用未变更的入口可用、按钮可点或展示冒烟场景填充用例集。
+只有用户明确要求 Formal、Manifest、Index 或 Evidence Bundle 时，才调用 `qa.py archive --input <dir> --output <dir> --index <index.md>`。Formal 必须复用同一次核心构建，不得二次 Preflight 或生成第二个 XMind。
