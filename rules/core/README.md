@@ -2,6 +2,8 @@
 
 跨业务场景复用的正式 QA 规则。
 
+Evidence 追踪采用 Requirement Fact 单点保存与 Risk/Testcase 关联继承；Confirmation Gate 独立于多入口和 XMind 结构错误。
+
 ## 目录定位
 
 定义证据、确认门禁、产物治理、结构化模型和仓库治理等通用约束。

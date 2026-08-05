@@ -601,7 +601,7 @@ def _render_generation_report(
         f"- 已覆盖: {len(covered_risks)}/{len(risks)}",
         "", "## Preflight 结果", "",
         "- 通过" if any(
-            item.get("stage") == "preflight" and item.get("status") == "passed"
+            item.get("stage") == "official_preflight" and item.get("status") == "passed"
             for item in stages
         ) else "- 未通过",
         "", "## XMind 校验结果", "", "- 通过",
@@ -894,6 +894,7 @@ def _build_artifacts_internal(
     issues, outline = preflight_models_and_rendering(
         root, models, report_text, markdown_text, outline, profile=profile
     )
+    _assert_no_new_temporary_python(root, python_baseline)
     if issues or outline is None:
         stages.append(_record(
             "official_preflight", started, "failed", error_count=len(issues), errors=issues

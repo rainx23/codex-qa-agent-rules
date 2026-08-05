@@ -17,6 +17,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import qa_pipeline
+import qa_artifact_builder
 from qa_pipeline import BuildFailure, _validate_output_path, build_artifacts
 from qa_artifact_builder import (
     build_models, render_evidence_traceability, render_testcase_outline,
@@ -449,6 +450,61 @@ class SimplifiedBuilderTests(unittest.TestCase):
             report = (output / "generation-report.md").read_text(encoding="utf-8")
             for marker in ("用例数量", "优先级统计", "入口覆盖", "风险覆盖", "Preflight 结果", "XMind 校验结果", "最终文件清单"):
                 self.assertIn(marker, report)
+            self.assertIn("## Preflight 结果\n\n- 通过", report)
+
+    def test_normalized_model_object_reaches_the_only_official_preflight(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            directory = Path(temporary)
+            original_build = qa_pipeline.build_models
+            original_preflight = qa_pipeline.preflight_models_and_rendering
+            original_normalize = qa_artifact_builder.normalize_testcase_structure
+            seen: dict[str, object] = {"normalize_count": 0, "preflight_count": 0}
+
+            def normalize(*args, **kwargs):
+                seen["normalize_count"] = int(seen["normalize_count"]) + 1
+                return original_normalize(*args, **kwargs)
+
+            def build(*args, **kwargs):
+                models = original_build(*args, **kwargs)
+                seen["built_models"] = models
+                return models
+
+            def preflight(root, models, *args, **kwargs):
+                seen["preflight_count"] = int(seen["preflight_count"]) + 1
+                seen["preflight_models"] = models
+                return original_preflight(root, models, *args, **kwargs)
+
+            with patch.object(qa_artifact_builder, "normalize_testcase_structure", side_effect=normalize), patch.object(
+                qa_pipeline, "build_models", side_effect=build,
+            ), patch.object(qa_pipeline, "preflight_models_and_rendering", side_effect=preflight):
+                self._build(directory, build_audit_path=None)
+            self.assertEqual(1, seen["normalize_count"])
+            self.assertEqual(1, seen["preflight_count"])
+            self.assertIs(seen["built_models"], seen["preflight_models"])
+
+    def test_missing_entry_fails_before_preflight_without_normalization_retry(self):
+        with tempfile.TemporaryDirectory(dir=ROOT) as temporary:
+            directory = Path(temporary)
+            testcase = json.loads((FIXTURES / "testcase-semantic.json").read_text(encoding="utf-8"))
+            testcase["cases"][0]["entry_branches"] = [
+                {"branch_id": "B1", "steps": ["点击问号"], "expected_results": ["显示具体说明"]},
+                {"branch_id": "B2", "steps": ["点击问号"], "expected_results": ["显示具体说明"]},
+            ]
+            testcase["cases"][0]["steps"] = []
+            testcase["cases"][0]["expected_results"] = []
+            testcase_path = directory / "testcase.json"
+            testcase_path.write_text(json.dumps(testcase, ensure_ascii=False), encoding="utf-8")
+            with patch.object(
+                qa_artifact_builder, "normalize_testcase_structure",
+                wraps=qa_artifact_builder.normalize_testcase_structure,
+            ) as normalize, patch.object(
+                qa_pipeline, "preflight_models_and_rendering",
+                wraps=qa_pipeline.preflight_models_and_rendering,
+            ) as preflight, self.assertRaises(BuildFailure) as failure:
+                self._build(directory, testcase_path=testcase_path, build_audit_path=None)
+            self.assertEqual(1, normalize.call_count)
+            self.assertEqual(0, preflight.call_count)
+            self.assertTrue(any(item["error_code"] == "TESTCASE_MULTIPLE_ENTRY_ERROR" for item in failure.exception.issues))
 
     def test_local_stages_external_inputs_without_modifying_them(self):
         with tempfile.TemporaryDirectory() as external, tempfile.TemporaryDirectory(dir=ROOT) as temporary:

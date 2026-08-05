@@ -2,6 +2,8 @@
 
 规则、脚本、Python 可执行契约和 CI 契约的离线自动化测试。
 
+`test_phase2_evidence_confirmation_navigation.py` 覆盖 Evidence 继承、Confirmation/多入口解耦、根因去重与受影响对象报告。
+
 ## 目录定位
 
 覆盖行为回归、生成契约、Fixture 和 Golden 输出，不依赖网络或外部服务。

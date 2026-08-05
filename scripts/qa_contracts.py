@@ -539,7 +539,7 @@ def requirement_schema(version: str) -> dict[str, Any]:
     )
     risk = _object(
         ["risk_id", "statement", "test_priority", "evidence_state", "evidence_references"],
-        {"risk_id": _string(), "statement": _string(), "test_priority": {"enum": list(TEST_PRIORITIES)}, "evidence_state": {"enum": list(EVIDENCE_STATES)}, "evidence_references": {"type": "array", "items": _evidence_reference(), "minItems": 1}},
+        {"risk_id": _string(), "statement": _string(), "test_priority": {"enum": list(TEST_PRIORITIES)}, "evidence_state": {"enum": list(EVIDENCE_STATES)}, "evidence_references": {"type": "array", "items": _evidence_reference()}},
     )
     criterion = _object(
         ["criterion_id", "statement", "fact_ids", "risk_ids", "evidence_references"],
@@ -843,7 +843,7 @@ def risk_matrix_schema(version: str) -> dict[str, Any]:
             "acceptance_reason": {"type": ["string", "null"]}, "accepted_by": {"type": ["string", "null"]}, "accepted_at": {"type": ["string", "null"]}, "residual_impact": {"type": ["string", "null"]},
             "not_applicable_reason": {"type": ["string", "null"]}, "scope_evidence_references": {"type": "array", "items": _evidence_reference()},
             "resolution": {"type": ["string", "null"]}, "resolution_evidence_references": {"type": "array", "items": _evidence_reference()}, "resolved_at": {"type": ["string", "null"]}, "resolution_testcase_ids": _strings(),
-            "evidence_references": {"type": "array", "items": _evidence_reference(), "minItems": 1},
+            "evidence_references": {"type": "array", "items": _evidence_reference()},
         },
     )
     body = _object(
@@ -927,8 +927,9 @@ def testcase_schema(version: str) -> dict[str, Any]:
             "secondary_dimensions": {"type": "array", "items": {"enum": list(DIMENSIONS)}, "uniqueItems": True},
             "common_entry": {"type": ["string", "null"]}, "module_level_1": {"type": ["string", "null"]},
             "module_level_2": {"type": ["string", "null"]}, "test_point": _string(),
-            "steps": _strings(), "expected_results": _strings(), "actions": {"type": "array", "items": action}, "risk_ids": _strings(1),
+            "steps": _strings(), "expected_results": _strings(), "actions": {"type": "array", "items": action}, "risk_ids": _strings(),
             "requirement_ids": _strings(), "change_ids": _strings(), "historical_defect_ids": _strings(),
+            "confirmation_ids": _strings(),
             "entry_branches": {"type": "array", "items": entry_branch, "minItems": 2, "uniqueItems": True},
             "preconditions": _strings(), "test_data_refs": _strings(), "environment_refs": _strings(), "role_refs": _strings(),
             "cleanup_steps": _strings(), "oracle_sources": _strings(), "automation_candidate": {"enum": ["yes", "no", "unknown"]}, "automation_reason": _string(),
@@ -1851,7 +1852,11 @@ def validate_risk_matrix(data: dict[str, Any], *, evidence_root: Path | None = N
                 errors.append(f"风险 {risk.get('risk_id')} 引用非法 TC：{tc_id}")
         if risk.get("business_entry") not in risk.get("business_entries", []):
             errors.append(f"风险 {risk.get('risk_id')} 主 business_entry 必须包含在 business_entries")
-        errors.extend(_validate_evidence_references(risk.get("evidence_references"), f"风险 {risk.get('risk_id')}", profile == "formal" and risk.get("evidence_state") == "已确认", evidence_root=evidence_root, profile=profile))
+        standalone = not risk.get("fact_ids") and not risk.get("requirement_ids") and not risk.get("change_ids")
+        errors.extend(_validate_evidence_references(
+            risk.get("evidence_references"), f"风险 {risk.get('risk_id')}",
+            standalone, evidence_root=evidence_root, profile=profile,
+        ))
     summary = data.get("coverage_summary", {})
     expected_summary = {
         "risk_count": len(risks),
@@ -1923,10 +1928,12 @@ def validate_testcase_model(data: dict[str, Any]) -> list[str]:
         tc_id = case.get("tc_id")
         if not re.fullmatch(TC_PATTERN, str(tc_id)):
             errors.append(f"TC 编号必须严格三位：{tc_id}")
-        if not case.get("risk_ids"):
-            errors.append(f"{tc_id} 未关联风险")
-        if not any(case.get(field) for field in ("requirement_ids", "change_ids", "historical_defect_ids")):
-            errors.append(f"{tc_id} 未关联需求、Diff 或历史缺陷")
+        if not any(case.get(field) for field in (
+            "requirement_ids", "risk_ids", "change_ids", "historical_defect_ids"
+        )):
+            errors.append(
+                f"TESTCASE_TRACEABILITY_MISSING: {tc_id} 未关联 Requirement、Risk、Diff 或历史缺陷"
+            )
         secondary = case.get("secondary_dimensions", [])
         if case.get("dimension") in secondary:
             errors.append(f"SECONDARY_DIMENSION_DUPLICATES_PRIMARY: {tc_id}")

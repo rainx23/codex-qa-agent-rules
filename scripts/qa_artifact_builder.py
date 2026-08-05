@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import re
 import tempfile
@@ -70,6 +71,52 @@ class BuiltModels:
 
 
 _GENERIC_ENTRY_MARKERS = ("相关弹窗", "对应弹窗", "多个弹窗", "相关页面", "对应页面")
+_BRANCH_ENTRY_ALIASES = (
+    "branch_title", "entry_title", "title", "page_name", "list_name",
+    "dialog_name", "popup_name", "metric_name",
+)
+
+
+def _normalize_existing_entry_branch(
+    branch: dict[str, Any], *, pointer: str, log: list[dict[str, Any]],
+) -> None:
+    """Bind existing real branch metadata to its steps before preflight."""
+
+    explicit = str(branch.get("entry_name", "")).strip()
+    alias = next(
+        (
+            (field, str(branch.get(field, "")).strip())
+            for field in _BRANCH_ENTRY_ALIASES
+            if str(branch.get(field, "")).strip()
+        ),
+        None,
+    )
+    entry_name = explicit or (alias[1] if alias else "")
+    if entry_name:
+        branch["entry_name"] = entry_name
+    if alias:
+        for field in _BRANCH_ENTRY_ALIASES:
+            branch.pop(field, None)
+    steps = branch.get("steps", [])
+    if not entry_name or not isinstance(steps, list) or not steps:
+        return
+    normalized = [
+        str(step) if entry_name in str(step) else f"在【{entry_name}】，{step}"
+        for step in steps
+    ]
+    if normalized == steps:
+        return
+    before = copy.deepcopy(steps)
+    branch["steps"] = normalized
+    log.append({
+        "action_type": "deterministic_normalization",
+        "stage": "normalize_testcase_structure", "artifact": "testcase",
+        "json_pointer": pointer + "/steps",
+        "reason": "bound existing real entry metadata to branch steps before official preflight",
+        "action": f"prefixed steps with entry {entry_name}",
+        "before_hash": hashlib.sha256(json.dumps(before, ensure_ascii=False).encode()).hexdigest(),
+        "after_hash": hashlib.sha256(json.dumps(normalized, ensure_ascii=False).encode()).hexdigest(),
+    })
 
 
 def normalize_testcase_structure(
@@ -94,6 +141,14 @@ def normalize_testcase_structure(
             continue
         branches = case.get("entry_branches")
         if isinstance(branches, list) and branches:
+            for branch_index, branch in enumerate(branches):
+                if not isinstance(branch, dict):
+                    continue
+                _normalize_existing_entry_branch(
+                    branch,
+                    pointer=f"/testcase/cases/{case_index}/entry_branches/{branch_index}",
+                    log=log,
+                )
             branch_counter += len(branches)
             continue
         texts = [
@@ -290,10 +345,15 @@ def _derive_risk_evidence(
             for reference in criteria.get(criterion_id, {}).get("evidence_references", [])
             if isinstance(reference, dict)
         )
-        item["evidence_references"] = _stable_unique(evidence)
+        inherited = _stable_unique(evidence)
+        item["evidence_references"] = [] if inherited else _stable_unique(
+            item.get("evidence_references", [])
+        )
         requirement_risk = requirement_risks.get(item.get("risk_id"))
         if requirement_risk is not None:
-            requirement_risk["evidence_references"] = copy.deepcopy(item["evidence_references"])
+            requirement_risk["evidence_references"] = [] if inherited else copy.deepcopy(
+                item["evidence_references"]
+            )
 
 
 def _renumber_models(
@@ -1366,7 +1426,34 @@ def preflight_models_and_rendering(
         evidence_root=root,
         profile=profile,
     )
-    issues.extend(model_issues_from_messages(model_errors))
+    model_issues = model_issues_from_messages(model_errors)
+    facts = models.requirement.get("facts", [])
+    risks = models.risk.get("risk_items", [])
+    cases = models.testcase.get("cases", [])
+    criteria = models.requirement.get("acceptance_criteria", [])
+    for issue in model_issues:
+        if issue.get("artifact") != "requirement_model" or not str(issue.get("error_code", "")).startswith("EVIDENCE_"):
+            continue
+        match = re.match(r"/facts/(\d+)", str(issue.get("json_pointer", "")))
+        if not match or int(match.group(1)) >= len(facts):
+            continue
+        fact = facts[int(match.group(1))]
+        fact_id = str(fact.get("fact_id"))
+        affected_risks = [str(risk.get("risk_id")) for risk in risks if fact_id in risk.get("fact_ids", [])]
+        criterion_ids = {str(item.get("criterion_id")) for item in criteria if fact_id in item.get("fact_ids", [])}
+        affected_cases = [
+            str(case.get("tc_id")) for case in cases
+            if set(case.get("risk_ids", [])) & set(affected_risks)
+            or set(case.get("requirement_ids", [])) & criterion_ids
+        ]
+        issue["details"].update({
+            "root_cause_id": f"{fact_id}:evidence", "root_cause_object": fact_id,
+            "source_field": "evidence_references", "current_value": fact.get("evidence_references", []),
+            "expected_value": "at least one authentic and locatable Requirement Evidence",
+            "affected_objects": [*affected_risks, *affected_cases],
+            "suggested_fix_location": f"Requirement Fact {fact_id}",
+        })
+    issues.extend(model_issues)
     if outline is None:
         try:
             outline = validate_markdown_text(

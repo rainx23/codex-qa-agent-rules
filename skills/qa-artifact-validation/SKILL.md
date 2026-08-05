@@ -30,6 +30,7 @@ description: 用于校验 QA 分析报告、XMind Markdown、XMind Workbook、Ma
    - 普通测试用例任务不调用 Manifest 摘要渲染器。
 9. 修改规则、Skill、Python 契约、脚本、测试、版本或 CI 时，仍运行 `python ../../scripts/qa_repo.py release`，该命令属于规则仓库发布校验，不属于业务用例生成。
 10. 任一当前质量校验首次失败后立即停止。禁止空模型初始化、JSON Patch、`replace_in_file`、源模型 patch、正式产物 patch、自动修复后重跑或重复执行相同校验。
+   - 同一 Requirement Evidence 根因只保留一条主错误，并在详情列出受影响 Risk/TC。多入口结构、Evidence 真实性和 Confirmation 状态分别判定，不得由结构错误衍生 Confirmation Missing。
    - Validator 返回错误时必须立即非零退出；不得继续发布、更新 Index 或生成成功 Summary。Summary、Manifest 与 Audit 状态必须来自真实校验结果。
    - 内部临时内容只写入 `.qa-work/qa-build-*` 并在成功和失败后清理；输出目录执行 Profile 白名单、临时 Python、重复 XMind 与 `*_workbook.xmind` 门禁。
 11. 没有对应知识、SQL、接口自动化或归档产物时，不得搜索默认文件或增加无关调用。

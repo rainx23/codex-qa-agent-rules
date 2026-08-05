@@ -25,6 +25,8 @@
 
 核心 missing Fact 必须关联 blocking Confirmation。resolved Confirmation 的证据必须支撑确定结论，关联核心 Fact 必须同步更新；skipped 不得自动改变 Fact 类别。
 
+P0/P1 的确认状态只由有效 `confirmation_id`、真实用户确认 Evidence 及确认原文是否支持该业务结论判断。Risk/Testcase 未重复保存 Evidence、Requirement Evidence 格式问题、XMind 层级或多入口结构错误可以独立阻断，但不得把已经 resolved 的真实 Confirmation 改回 pending，也不得衍生新的 `CONFIRMATION_MISSING`。
+
 ## 分级
 
 - 阻塞类：核心目标、入口、主流程、核心数据口径或公式、核心预期无法确定；证据直接冲突；权限、安全或数据隔离会改变核心验收；缺失信息会产生相反预期。

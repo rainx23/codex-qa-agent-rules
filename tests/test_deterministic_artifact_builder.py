@@ -41,7 +41,7 @@ class DeterministicArtifactBuilderTests(unittest.TestCase):
         self.assertEqual(["FACT-001"], built.risk["risk_items"][0]["fact_ids"])
         self.assertEqual(["TC001"], built.risk["risk_items"][0]["testcase_ids"])
 
-    def test_risk_summary_business_entries_and_evidence_are_derived(self):
+    def test_risk_summary_business_entries_and_evidence_are_inherited(self):
         requirement = self.load("requirement-analysis.json")
         risk = self.load("risk-coverage-matrix.json")
         testcase = self.load("testcase-model.json")
@@ -50,10 +50,8 @@ class DeterministicArtifactBuilderTests(unittest.TestCase):
         built = build_models(requirement, risk, testcase)
         first = built.risk["risk_items"][0]
         self.assertEqual(first["business_entries"][0], first["business_entry"])
-        self.assertEqual(
-            requirement["facts"][0]["evidence_references"],
-            first["evidence_references"],
-        )
+        self.assertTrue(requirement["facts"][0]["evidence_references"])
+        self.assertEqual([], first["evidence_references"])
         self.assertEqual({
             "risk_count": 2,
             "p0_risk_count": 1,

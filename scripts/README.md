@@ -2,6 +2,8 @@
 
 QA 规则仓库的确定性构建、校验和发布工具。业务产物由统一 CLI 调用；脚本目录不保存自动生成业务文件。
 
+QA Builder/Validator 以 Requirement Fact 为 Evidence 根，Risk/Testcase 通过关联继承；预检按根因聚合下游受影响对象，多入口结构与 Confirmation 状态独立判定。
+
 ## 目录定位
 
 本目录只保存 QA CLI、唯一 Builder 内核、模型构建/规范化、公共契约及校验工具；回归输入与 Golden 数据统一位于 `tests/fixtures/`。

@@ -8,7 +8,9 @@
 
 `source_type` is a closed enum: `user_confirmation`, `requirement`, `zentao_section_3`, `acceptance_criteria`, `formal_change_record`, `markdown`, `screenshot`, `diff`, `code_context`, `api_document`, `sql_definition`, `complete_ddl`, `knowledge_table`, `historical_defect`, `pasted_text`, `chat_snapshot`. 每条 Evidence 必须显式声明 `storage_type=file|snapshot`，不得再从 `source_type` 猜测存储方式。
 
-事实、变更、影响链、风险、疑似缺陷和验收标准必须使用可追溯的 `evidence_references`。每条必须完整包含 `source_type`、`storage_type`、`source_path`、`snapshot_path`、`source_record_id`、`line_start`、`line_end`、`commit_sha`、`content_hash`、`excerpt`、`captured_at`、`captured_timezone` 和 `evidence_status`；允许为 null 的字段仍必须出现，并由 storage type 决定其合法性。
+Requirement Fact 保存原始需求 Evidence。Acceptance Criteria 从关联 Fact 派生；已关联 `fact_ids` 或 `requirement_ids` 的 Risk 通过关联链继承，不重复保存相同 Evidence；Testcase 通过 `requirement_ids`、`risk_ids` 和 `confirmation_ids` 反向追踪。只有无法从关联 Requirement 合理推导、引入新业务事实/用户决策或完全无 Requirement 关联的 Risk，才必须保存独立 Evidence。
+
+实际保存的每条 `evidence_references` 必须完整包含 `source_type`、`storage_type`、`source_path`、`snapshot_path`、`source_record_id`、`line_start`、`line_end`、`commit_sha`、`content_hash`、`excerpt`、`captured_at`、`captured_timezone` 和 `evidence_status`；允许为 null 的字段仍必须出现，并由 storage type 决定其合法性。
 
 ### File Evidence
 

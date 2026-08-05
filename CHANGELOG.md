@@ -8,6 +8,9 @@
 
 ### Fixed
 
+- QA 预检改为 Requirement Evidence 单点保存、Risk/Testcase 关联继承；Testcase 可经 Requirement 或 Risk 完成追踪，独立 Risk 仍要求真实 Evidence。
+- Evidence 根因错误聚合受影响 Risk/TC，多入口结构错误与 resolved Confirmation 解耦，保留首次预检失败即停、虚构 Evidence 和多入口可执行性门禁。
+- 修复已有 `entry_branches` 被入口规范化提前跳过的问题；现在按显式入口、分支标题和结构化入口字段的优先级，在首次正式预检前将真实入口写入对应步骤，且保持幂等和分支隔离。
 - Local 在 official Preflight 前自动暂存仓库外文件/目录、对话文字和可访问链接，不再把仓库路径限制升级成业务阻断；临时 Source Snapshot 在成功和失败后均清理。
 - `qa.py confirm` 新增 UTF-8 `--record-file` 与标准输入入口，并使用同目录临时文件和原子 rename 保存，避免 PowerShell 内联 JSON 转义及半成品文件。
 - 修复单入口 TC 同时保留 `common_entry` 与模块路径导致的双布局、XMind 追踪分叉；多入口统一稳定分支 ID 并清空冲突顶层字段。Local Risk 覆盖改由关联 TC 的明确步骤和预期判定，Formal 的完整 Oracle 与入口覆盖保持不变。

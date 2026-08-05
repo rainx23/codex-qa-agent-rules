@@ -12,7 +12,9 @@
 
 每个 TC 必须出现在至少一条合法数据行，不以普通正文中的编号或 `TC001-TC010` 范围代替。每行必须有风险 ID；联动行必须同时有需求证据和 Diff 变更 ID；疑似遗漏和实现不一致必须关联风险。一个 TC 可显式列出多个风险或需求点，废弃测试点不计入覆盖。
 
-Acceptance Criteria 的 Evidence 必须是其关联 confirmed Fact Evidence 的子集；Risk Evidence 必须派生自其关联 Fact 或 Acceptance Criteria，不得另接无关行号。标记“已确认”的 Risk 必须只引用有 current Evidence 的 confirmed Fact；标记“已确认”的 TC 不得链接待确认/疑似 Risk 或未确认 Fact。
+Acceptance Criteria 的 Evidence 必须是其关联 confirmed Fact Evidence 的子集；Risk 默认通过 `fact_ids`/`requirement_ids` 继承 Requirement Evidence，不要求保存副本，独立 Risk Evidence 不得另接无关行号。Testcase 只要至少存在一条有效 Requirement、Risk、Diff 或历史缺陷关联即可完成事实追踪；Confirmation Evidence 通过 `confirmation_ids` 独立追踪。
+
+预检错误按根因对象聚合。同一 Requirement Evidence 根因只报告一条主错误，下游 Risk/TC 作为 `affected_objects`；结构错误与 Confirmation 状态错误使用不同根因，禁止相互传播。
 
 ## 分类字段
 

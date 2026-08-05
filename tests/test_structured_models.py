@@ -205,8 +205,8 @@ class StructuredModelTests(unittest.TestCase):
         data["cases"][0]["risk_ids"] = []
         data["cases"][0]["requirement_ids"] = []
         data["cases"][0]["change_ids"] = []
-        self.assertTrue(any("未关联风险" in error for error in validate_testcase_model(data)))
-        self.assertTrue(any("未关联需求、Diff" in error for error in validate_testcase_model(data)))
+        self.assertFalse(any("未关联风险" in error for error in validate_testcase_model(data)))
+        self.assertTrue(any("TESTCASE_TRACEABILITY_MISSING" in error for error in validate_testcase_model(data)))
 
     def test_testcase_model_rejects_vague_expected_result(self):
         data = self.load("testcase-model.json")

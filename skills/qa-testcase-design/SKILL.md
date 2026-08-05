@@ -19,7 +19,7 @@ description: 用于基于证据设计 QA 测试点和最小有效 XMind Markdown
 
 1. 存在未解决 blocking 时不得启动本 Skill，不得生成 Risk Coverage Matrix、Testcase Model、草稿用例或 XMind。用户回答后直接从当前需求和 `user-confirmation.md` 开始一次普通生成，不依赖工作流状态或续跑迁移。
 2. 先建立并使用 `../../scripts/qa_contracts.py` 的可执行契约校验 Risk Coverage Matrix，不得从原始需求文本直接跳到用例。
-   - Risk Evidence 只能从关联 Fact/Acceptance Criteria 派生；confirmed TC 的 Risk 与 Fact 链必须全部 confirmed/current。字段结构证据不得扩写为业务行为预期。
+   - Requirement Fact 保存真实 Evidence；Risk 通过 `fact_ids`/`requirement_ids` 继承且不重复保存，只有独立 Risk 才保存独立 Evidence；Testcase 通过 Requirement/Risk 关联继承。P0/P1 的 resolved Confirmation 只由 `confirmation_ids` 对应的用户确认 Evidence 判断，不受多入口结构错误影响。字段结构证据不得扩写为业务行为预期。
    - 每个 Risk 必须显式提供业务对象、核心动作、失败模式、业务影响和可观察 Oracle 等模板规定的语义字段。共享构建器不会从旧字段名、标题或上下文猜测这些业务语义；缺少时在预检阶段阻断。
    - `business_entries` 保存去重后的稳定页面、弹窗、接口或业务操作入口；模拟/正式环境写入 TC `environment_refs`，黑灰/非黑灰等条件写入 `conditions`、`preconditions` 或 `condition_coverage`。Local 的 Risk 覆盖以关联 TC 具有明确步骤和可观察预期为准，不重复强制 Risk Oracle 或精确入口路径；Formal 继续要求每项入口由真实入口分支或共享范围覆盖。
 3. 根据证据选择等价类、边界、决策表、状态流转、用户路径、Pairwise 或风险驱动等技术。

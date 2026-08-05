@@ -137,15 +137,29 @@ def deduplicate_issues(issues: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return one issue for one artifact/code/location/root cause."""
 
     result: list[dict[str, Any]] = []
-    seen: set[tuple[Any, ...]] = set()
+    seen: dict[tuple[Any, ...], dict[str, Any]] = {}
     for issue in issues:
-        key = (
+        details = issue.get("details", {})
+        root_cause_id = details.get("root_cause_id") if isinstance(details, dict) else None
+        key = (("root_cause", root_cause_id) if root_cause_id else (
             issue.get("artifact"), issue.get("error_code"),
             issue.get("json_pointer"), issue.get("tc_id"), issue.get("dimension"),
-        )
+        ))
         if key not in seen:
-            seen.add(key)
+            seen[key] = issue
             result.append(issue)
+            continue
+        current = seen[key]
+        current_details = current.setdefault("details", {})
+        issue_details = issue.get("details", {})
+        affected = [
+            *current_details.get("affected_objects", []),
+            *(issue_details.get("affected_objects", []) if isinstance(issue_details, dict) else []),
+        ]
+        for value in (current.get("tc_id"), issue.get("tc_id")):
+            if value:
+                affected.append(str(value))
+        current_details["affected_objects"] = list(dict.fromkeys(affected))
     return result
 
 
@@ -305,6 +319,13 @@ def validate_testcase_model_contract(testcase: dict[str, Any]) -> list[dict[str,
             validate_pair(case_index, case, case.get("steps"), case.get("expected_results"), pointer)
         for branch_index, branch in enumerate(branches):
             if isinstance(branch, dict):
+                if not str(branch.get("entry_name", "")).strip():
+                    issues.append(make_issue(
+                        "testcase_model", "TESTCASE_MULTIPLE_ENTRY_ERROR",
+                        f"{pointer}/entry_branches/{branch_index}/entry_name",
+                        f"{tc_id or '<unknown>'} 多入口分支缺少可定位的真实入口名称",
+                        tc_id=tc_id, dimension=dimension,
+                    ))
                 validate_pair(
                     case_index, case, branch.get("steps"), branch.get("expected_results"),
                     f"{pointer}/entry_branches/{branch_index}",
