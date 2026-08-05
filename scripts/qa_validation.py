@@ -8,7 +8,6 @@ import sys
 import time
 import unicodedata
 import zipfile
-from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -20,20 +19,6 @@ DIMENSIONS = ("功能测试", "数据测试", "异常测试", "权限测试", "�
 TC_PATTERN = r"^TC\d{3}$"
 SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
 FUZZY_EXPECTATIONS = ("正常", "正确", "合理", "无异常", "符合预期", "功能可用", "页面无异常", "查询成功", "展示正常", "运行正常", "交互正常", "数据正常", "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确")
-
-class StepExpectationMappingError(ValueError):
-    pass
-
-def build_step_expectation_groups(steps: Any, expected_results: Any) -> list[dict[str, Any]]:
-    steps = steps if isinstance(steps, list) else []
-    expected_results = expected_results if isinstance(expected_results, list) else []
-    if not steps or not expected_results:
-        raise StepExpectationMappingError("step and expected results are required")
-    if len(steps) == 1:
-        return [{"step_index": 0, "step": steps[0], "expected_results": list(expected_results)}]
-    if len(steps) == len(expected_results):
-        return [{"step_index": i, "step": step, "expected_results": [expected_results[i]]} for i, step in enumerate(steps)]
-    raise StepExpectationMappingError("ambiguous step to expectation mapping")
 
 def expectation_quality_error(expected: str, context: str = "") -> str | None:
     relation = ("按关系判断", "按关系得到可观察结果", "根据关系判断可见性", "根据对应关系处理", "关系生效", "权限结果正确", "按配置结果展示")
@@ -84,58 +69,6 @@ class Outline:
     tc_nodes: list[Node]
     expected_nodes: list[Node]
     warnings: list[str] = field(default_factory=list)
-
-
-@dataclass(frozen=True)
-class TraceRecord:
-    line: int
-    requirement_id: str
-    requirement_evidence: str
-    change_id: str
-    code_evidence: str
-    coverage_status: str
-    risk_ids: tuple[str, ...]
-    testcase_ids: tuple[str, ...]
-
-
-_EXPECTED_NUMBER_PREFIX_RE = re.compile(
-    r"^\s*(?:(?:[-*+]\s+)|(?:\d+|[一二三四五六七八九十]+)[.)、．]\s*|"
-    r"[（(]\s*(?:\d+|[一二三四五六七八九十]+)\s*[）)]\s*)"
-)
-_EXPECTED_DISPLAY_PREFIX_RE = re.compile(
-    r"^\s*(?:预期结果|expected\s+result)\s*[:：\-]\s*",
-    re.IGNORECASE,
-)
-_EXPECTED_PUNCTUATION_TRANSLATION = str.maketrans({
-    "，": ",", "。": ".", "；": ";", "：": ":", "（": "(", "）": ")",
-    "【": "[", "】": "]", "“": '"', "”": '"', "‘": "'", "’": "'",
-})
-
-
-def canonicalize_expected_result(value: Any) -> str:
-    """Normalize display-only differences without erasing business semantics."""
-
-    text = unicodedata.normalize("NFKC", str(value or ""))
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    text = _EXPECTED_NUMBER_PREFIX_RE.sub("", text)
-    text = _EXPECTED_DISPLAY_PREFIX_RE.sub("", text)
-    text = text.translate(_EXPECTED_PUNCTUATION_TRANSLATION)
-    text = re.sub(r"\s+", " ", text).strip()
-    text = re.sub(r"\s*([,:;=()\[\]])\s*", r"\1", text)
-    text = re.sub(r"(?<=[\u4e00-\u9fff])\s+(?=[\u4e00-\u9fff])", "", text)
-    return text.rstrip(".;")
-
-
-def _first_difference(expected: str, actual: str) -> dict[str, Any] | None:
-    if expected == actual:
-        return None
-    limit = min(len(expected), len(actual))
-    index = next((i for i in range(limit) if expected[i] != actual[i]), limit)
-    return {
-        "offset": index,
-        "model_fragment": expected[index:index + 24],
-        "xmind_fragment": actual[index:index + 24],
-    }
 
 
 def _ordered_unique_nodes(values: list[Node]) -> list[Node]:
@@ -481,35 +414,18 @@ def validate_markdown_text(markdown: str, source: Path | str = "<memory>") -> Ou
     return Outline(root, nodes, tc_nodes, expected_nodes, list(dict.fromkeys(warnings)))
 
 
-def testcase_details(
-    outline: Outline,
-    testcase_model: dict[str, Any] | None = None,
-) -> dict[str, dict[str, Any]]:
+def testcase_details(outline: Outline) -> dict[str, dict[str, Any]]:
     """Extract rendered testcase semantics without changing the fixed hierarchy."""
 
     result: dict[str, dict[str, Any]] = {}
-    model_cases = {
-        str(case.get("tc_id")): case
-        for case in (testcase_model or {}).get("cases", [])
-        if isinstance(case, dict)
-    }
     for tc in outline.tc_nodes:
-        model_case = model_cases.get(tc.title)
         ancestors_dimension = next((node for node in outline.root.children if node.title in VALID_DIMENSIONS and tc in walk_nodes(node)), None)
         paths = descendant_paths(tc)
-        grouped = (
-            bool(model_case.get("common_entry"))
-            if model_case is not None
-            else bool(
-                ancestors_dimension
-                and any(child is not tc and tc in walk_nodes(child) for child in ancestors_dimension.children)
-            )
+        grouped = bool(
+            ancestors_dimension
+            and any(child is not tc and tc in walk_nodes(child) for child in ancestors_dimension.children)
         )
-        multi_entry = (
-            bool(model_case.get("entry_branches"))
-            if model_case is not None
-            else bool(paths and len(paths[0]) in {5, 6})
-        )
+        multi_entry = bool(paths and len(paths[0]) in {5, 6})
         common_entry = None
         module_level_1 = None
         module_level_2 = None
@@ -528,11 +444,7 @@ def testcase_details(
             content_parent = tc.children[0].children[0]
         content_paths = descendant_paths(content_parent) if content_parent is not None else []
         if multi_entry:
-            test_point = (
-                str(model_case.get("test_point", ""))
-                if model_case is not None and not grouped
-                else content_parent.title if content_parent is not None else ""
-            )
+            test_point = content_parent.title if content_parent is not None else ""
             steps: list[str] = []
         elif grouped:
             test_point = content_parent.title if content_parent is not None else ""
@@ -542,11 +454,7 @@ def testcase_details(
                 )
             ]
         else:
-            test_point = (
-                str(model_case.get("test_point", ""))
-                if model_case is not None
-                else content_parent.title if content_parent is not None else ""
-            )
+            test_point = content_parent.title if content_parent is not None else ""
             steps = [
                 node.title for node in _ordered_unique_nodes(
                     [path[-2] for path in content_paths]
@@ -576,176 +484,6 @@ def testcase_details(
             ]
         result[tc.title] = details
     return result
-
-
-def validate_expected_results_consistency(
-    testcase_model: dict[str, Any],
-    outline: Outline,
-) -> list[dict[str, Any]]:
-    """Compare ordered expected-result arrays with rich, item-level diagnostics."""
-
-    rendered = testcase_details(outline, testcase_model)
-    tc_nodes = {node.title: node for node in outline.tc_nodes}
-    issues: list[dict[str, Any]] = []
-
-    def validate_step_link(
-        tc_id: str,
-        steps: list[Any],
-        expected_results: list[Any],
-        pointer: str,
-    ) -> None:
-        try:
-            build_step_expectation_groups(steps, expected_results)
-            return
-        except StepExpectationMappingError:
-            pass
-        issues.append({
-            "artifact": "traceability",
-            "error_code": "EXPECTED_RESULT_STEP_LINK_MISMATCH",
-            "tc_id": tc_id,
-            "json_pointer": pointer,
-            "expected_index": None,
-            "model_raw_value": expected_results,
-            "model_canonical_value": [
-                canonicalize_expected_result(value) for value in expected_results
-            ],
-            "xmind_raw_value": None,
-            "xmind_canonical_value": None,
-            "mismatch_type": "step_link",
-            "first_difference": None,
-            "markdown_line": None,
-            "xmind_node_path": None,
-            "message": (
-                f"{tc_id} steps={len(steps)} 与 expected_results="
-                f"{len(expected_results)} 缺少明确的一对一或单步骤多断言映射"
-            ),
-        })
-
-    def compare(
-        tc_id: str,
-        model_values: list[Any],
-        actual_values: list[Any],
-        pointer: str,
-        nodes: list[Node],
-    ) -> None:
-        model_raw = [str(value) for value in model_values]
-        actual_raw = [str(value) for value in actual_values]
-        model_canonical = [canonicalize_expected_result(value) for value in model_raw]
-        actual_canonical = [canonicalize_expected_result(value) for value in actual_raw]
-        if model_canonical == actual_canonical:
-            return
-        mismatch_type = "content"
-        error_code = "EXPECTED_RESULT_CONTENT_MISMATCH"
-        if len(model_canonical) != len(actual_canonical):
-            mismatch_type = "count"
-            error_code = "EXPECTED_RESULT_COUNT_MISMATCH"
-        elif Counter(model_canonical) == Counter(actual_canonical):
-            mismatch_type = "order"
-            error_code = "EXPECTED_RESULT_ORDER_MISMATCH"
-        count = max(len(model_raw), len(actual_raw))
-        for index in range(count):
-            model_value = model_raw[index] if index < len(model_raw) else None
-            actual_value = actual_raw[index] if index < len(actual_raw) else None
-            model_value_canonical = (
-                model_canonical[index] if index < len(model_canonical) else None
-            )
-            actual_value_canonical = (
-                actual_canonical[index] if index < len(actual_canonical) else None
-            )
-            if model_value_canonical == actual_value_canonical:
-                continue
-            node = nodes[index] if index < len(nodes) else None
-            issues.append({
-                "artifact": "traceability",
-                "error_code": error_code,
-                "tc_id": tc_id,
-                "json_pointer": f"{pointer}/{index}",
-                "expected_index": index + 1,
-                "model_raw_value": model_value,
-                "model_canonical_value": model_value_canonical,
-                "xmind_raw_value": actual_value,
-                "xmind_canonical_value": actual_value_canonical,
-                "mismatch_type": mismatch_type,
-                "first_difference": (
-                    _first_difference(
-                        model_value_canonical or "",
-                        actual_value_canonical or "",
-                    )
-                    if model_value is not None and actual_value is not None
-                    else None
-                ),
-                "markdown_line": node.line if node is not None else None,
-                "xmind_node_path": (
-                    f"{tc_id}/expected_results/{index + 1}"
-                    if node is not None else None
-                ),
-                "message": (
-                    f"{tc_id} expected_results[{index + 1}] {mismatch_type} mismatch; "
-                    f"model={model_value!r}; xmind={actual_value!r}"
-                ),
-            })
-
-    for case_index, case in enumerate(testcase_model.get("cases", [])):
-        if not isinstance(case, dict):
-            continue
-        tc_id = str(case.get("tc_id"))
-        actual = rendered.get(tc_id, {})
-        tc_node = tc_nodes.get(tc_id)
-        if tc_node is None:
-            continue
-        if case.get("entry_branches"):
-            actual_branches = actual.get("entry_branches", [])
-            branch_nodes = []
-            paths = descendant_paths(tc_node)
-            if paths:
-                parent = (
-                    tc_node.children[0]
-                    if case.get("common_entry")
-                    else tc_node.children[0].children[0]
-                )
-                branch_nodes = parent.children
-            for branch_index, branch in enumerate(case.get("entry_branches", [])):
-                actual_branch = (
-                    actual_branches[branch_index]
-                    if branch_index < len(actual_branches) else {}
-                )
-                node = (
-                    branch_nodes[branch_index]
-                    if branch_index < len(branch_nodes) else None
-                )
-                expected_nodes = (
-                    [path[-1] for path in descendant_paths(node)]
-                    if node is not None else []
-                )
-                validate_step_link(
-                    tc_id,
-                    branch.get("steps", []),
-                    branch.get("expected_results", []),
-                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}",
-                )
-                compare(
-                    tc_id,
-                    branch.get("expected_results", []),
-                    actual_branch.get("expected_results", []),
-                    f"/testcase/cases/{case_index}/entry_branches/{branch_index}/expected_results",
-                    expected_nodes,
-                )
-        else:
-            expected_nodes = [path[-1] for path in descendant_paths(tc_node)]
-            validate_step_link(
-                tc_id,
-                case.get("steps", []),
-                case.get("expected_results", []),
-                f"/testcase/cases/{case_index}",
-            )
-            compare(
-                tc_id,
-                case.get("expected_results", []),
-                actual.get("expected_results", []),
-                f"/testcase/cases/{case_index}/expected_results",
-                expected_nodes,
-            )
-    return issues
 
 
 def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
@@ -778,223 +516,6 @@ def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
     }
 
 
-def shared_entry_scope_render_projection(scope: dict[str, Any]) -> dict[str, Any]:
-    """Project canonical scope metadata to the stable Markdown/XMind tree fields."""
-
-    return {
-        "scope_title": scope.get("scope_title"),
-        "groups": [
-            {
-                "group_name": group.get("group_name"),
-                "subgroups": copy.deepcopy(group.get("subgroups", [])),
-                **({"group_id": group.get("group_id")} if group.get("group_id") else {}),
-                **({"applies_to_tc_ids": list(group.get("applies_to_tc_ids", []))} if group.get("applies_to_tc_ids") else {}),
-            }
-            for group in scope.get("groups", []) if isinstance(group, dict)
-        ],
-    }
-
-_TRACE_ALIASES = {
-    "需求点ID": ("需求点id", "需求点"),
-    "需求证据": ("需求证据",),
-    "Diff变更ID": ("diff变更id", "diff实现", "diff变更"),
-    "代码证据": ("代码证据",),
-    "覆盖状态": ("覆盖状态", "覆盖情况", "覆盖"),
-    "风险ID": ("风险id", "风险"),
-    "测试点或TC": ("测试点或tc", "测试点", "tc"),
-}
-
-
-def _trace_header(value: str) -> str:
-    key = re.sub(r"\s+", "", unicodedata.normalize("NFKC", value)).casefold()
-    for canonical, aliases in _TRACE_ALIASES.items():
-        if key in aliases:
-            return canonical
-    return value.strip()
-
-
-def parse_traceability_records(text: str, mode: str) -> tuple[list[TraceRecord], list[str]]:
-    """Parse traceability only from explicit Markdown table rows, never free text."""
-
-    required_by_mode = {
-        "requirement": {"需求点ID", "需求证据", "风险ID", "测试点或TC"},
-        "diff": {"Diff变更ID", "代码证据", "风险ID", "测试点或TC"},
-        "combined": {"需求点ID", "需求证据", "Diff变更ID", "覆盖状态", "风险ID", "测试点或TC"},
-    }
-    lines = text.splitlines()
-    records: list[TraceRecord] = []
-    errors: list[str] = []
-    index = 0
-    while index < len(lines):
-        if not lines[index].strip().startswith("|"):
-            index += 1
-            continue
-        block_start = index
-        block: list[tuple[int, str]] = []
-        while index < len(lines) and lines[index].strip().startswith("|"):
-            block.append((index + 1, lines[index].strip()))
-            index += 1
-        if len(block) < 3:
-            continue
-        raw_header = [cell.strip() for cell in block[0][1].strip("|").split("|")]
-        header = [_trace_header(cell) for cell in raw_header]
-        required_headers = required_by_mode[mode]
-        if not required_headers.issubset(set(header)):
-            recognized = set(header) & set(_TRACE_ALIASES)
-            if recognized:
-                missing = sorted(required_headers - set(header))
-                errors.append(f"追踪矩阵缺少字段：{missing}")
-            continue
-        for line_no, row in block[2:]:
-            cells = [cell.strip() for cell in row.strip("|").split("|")]
-            if len(cells) != len(header):
-                errors.append(f"第 {line_no} 行追踪矩阵列数与表头不一致")
-                continue
-            data = dict(zip(header, cells))
-            tc_cell = data.get("测试点或TC", "")
-            if re.search(r"TC\d+\s*(?:-|~|至)\s*TC\d+", tc_cell, re.IGNORECASE):
-                errors.append(f"第 {line_no} 行禁止使用模糊 TC 范围：{tc_cell}")
-            testcase_ids = tuple(re.findall(r"TC\d+", tc_cell, re.IGNORECASE))
-            if not testcase_ids:
-                errors.append(f"第 {line_no} 行未逐条列出 TC")
-            for tc_id in testcase_ids:
-                if not TC_RE.fullmatch(tc_id):
-                    errors.append(f"第 {line_no} 行 TC 编号非法：{tc_id}")
-            risk_cell = data.get("风险ID", "")
-            risk_ids = tuple(token for token in re.split(r"[,，、;/\s]+", risk_cell) if token and token not in {"无", "-"})
-            if not risk_ids:
-                errors.append(f"第 {line_no} 行缺少风险 ID")
-            if mode == "combined":
-                if not data.get("需求证据"):
-                    errors.append(f"第 {line_no} 行缺少需求证据")
-                if not data.get("Diff变更ID"):
-                    errors.append(f"第 {line_no} 行缺少 Diff 变更 ID")
-                if data.get("覆盖状态") not in {"已覆盖", "疑似遗漏", "实现不一致", "需求外变更", "无法判断"}:
-                    errors.append(f"第 {line_no} 行覆盖状态非法：{data.get('覆盖状态')}")
-            if data.get("覆盖状态") in {"疑似遗漏", "实现不一致"} and not risk_ids:
-                errors.append(f"第 {line_no} 行 {data.get('覆盖状态')} 必须关联风险")
-            records.append(
-                TraceRecord(
-                    line_no,
-                    data.get("需求点ID", ""),
-                    data.get("需求证据", ""),
-                    data.get("Diff变更ID", ""),
-                    data.get("代码证据", ""),
-                    data.get("覆盖状态", ""),
-                    risk_ids,
-                    testcase_ids,
-                )
-            )
-        if block_start == index:
-            index += 1
-    if not records:
-        errors.append("未找到符合当前报告模式的结构化追踪矩阵行")
-    return records, list(dict.fromkeys(errors))
-
-
-def validate_traceability_mapping(
-    report_text: str,
-    mode: str,
-    outline: Outline | None = None,
-    risk_matrix: dict[str, Any] | None = None,
-    testcase_model: dict[str, Any] | None = None,
-) -> tuple[list[str], list[str], list[TraceRecord]]:
-    records, errors = parse_traceability_records(report_text, mode)
-    warnings: list[str] = []
-    tracked_tcs = {tc_id for record in records for tc_id in record.testcase_ids}
-    report_tcs = set(re.findall(r"TC\d+", report_text))
-    invalid_report_tcs = sorted(tc for tc in report_tcs if not TC_RE.fullmatch(tc))
-    if invalid_report_tcs:
-        errors.append(f"报告引用非法 TC：{invalid_report_tcs}")
-    untracked_report_tcs = sorted(tc for tc in report_tcs if TC_RE.fullmatch(tc) and tc not in tracked_tcs)
-    if untracked_report_tcs:
-        errors.append(f"TC 只出现在普通正文、未进入追踪矩阵：{untracked_report_tcs}")
-    if outline is not None:
-        xmind_tcs = {node.title for node in outline.tc_nodes}
-        missing = sorted(tracked_tcs - xmind_tcs)
-        untracked = sorted(xmind_tcs - tracked_tcs)
-        if missing:
-            errors.append(f"追踪矩阵引用不存在的 TC：{missing}")
-        if untracked:
-            errors.append(f"XMind TC 未被追踪矩阵覆盖：{untracked}")
-    if risk_matrix is not None:
-        matrix_risks = {risk.get("risk_id"): risk for risk in risk_matrix.get("risk_items", [])}
-        traced_risks = {risk_id for record in records for risk_id in record.risk_ids}
-        unknown_risks = sorted(traced_risks - matrix_risks.keys())
-        if unknown_risks:
-            errors.append(f"追踪矩阵引用不存在的风险：{unknown_risks}")
-        for risk in risk_matrix.get("risk_items", []):
-            if risk.get("test_priority") == "P0":
-                ids = set(risk.get("testcase_ids", []))
-                if not ids:
-                    errors.append(f"P0 风险 {risk.get('risk_id')} 未映射 TC")
-                if not ids.issubset(tracked_tcs):
-                    errors.append(f"P0 风险 {risk.get('risk_id')} 的 TC 未全部进入追踪矩阵")
-        for record in records:
-            for risk_id in set(record.risk_ids) & matrix_risks.keys():
-                risk = matrix_risks[risk_id]
-                mapped = set(risk.get("testcase_ids", []))
-                if not set(record.testcase_ids).issubset(mapped):
-                    errors.append(f"第 {record.line} 行 TC 与风险 {risk_id} 的风险矩阵映射不一致")
-                if record.requirement_id and record.requirement_id not in risk.get("requirement_ids", []):
-                    errors.append(f"第 {record.line} 行需求点与风险 {risk_id} 的风险矩阵映射不一致")
-                if record.change_id and record.change_id not in risk.get("change_ids", []):
-                    errors.append(f"第 {record.line} 行 Diff 变更与风险 {risk_id} 的风险矩阵映射不一致")
-    if testcase_model is not None and outline is not None:
-        actual_scope = shared_entry_scope_details(outline)
-        model_scope = testcase_model.get("shared_entry_scope")
-        if isinstance(model_scope, dict):
-            expected_scope = shared_entry_scope_render_projection(model_scope)
-            if actual_scope != expected_scope:
-                errors.append("Testcase Model shared_entry_scope 与 XMind 全局适用入口不一致")
-        elif actual_scope is not None:
-            errors.append("XMind 存在全局适用入口，但 Testcase Model 未定义 shared_entry_scope")
-        model_tcs = {case.get("tc_id") for case in testcase_model.get("cases", [])}
-        xmind_tcs = {node.title for node in outline.tc_nodes}
-        if model_tcs != xmind_tcs:
-            errors.append(f"Testcase Model 与 XMind TC 集合不一致：model={sorted(model_tcs)} xmind={sorted(xmind_tcs)}")
-        rendered = testcase_details(outline, testcase_model)
-        for case in testcase_model.get("cases", []):
-            tc_id = case.get("tc_id")
-            if tc_id not in rendered:
-                continue
-            actual = rendered[tc_id]
-            for field in (
-                "dimension", "common_entry", "module_level_1",
-                "module_level_2", "test_point", "steps",
-            ):
-                if case.get(field) != actual[field]:
-                    errors.append(f"{tc_id} {field} 与 XMind 不一致")
-            if case.get("entry_branches"):
-                actual_branches = actual.get("entry_branches", [])
-                expected_branches = [
-                    {
-                        "entry_name": branch.get("entry_name"),
-                        "steps": branch.get("steps", []),
-                    }
-                    for branch in case.get("entry_branches", [])
-                ]
-                actual_branches = [{
-                    "entry_name": branch.get("entry_name"),
-                    "steps": branch.get("steps", []),
-                } for branch in actual_branches]
-                if expected_branches != actual_branches:
-                    errors.append(f"{tc_id} 入口平级分支与 XMind 不一致")
-        cases = {case.get("tc_id"): case for case in testcase_model.get("cases", [])}
-        for record in records:
-            for tc_id in record.testcase_ids:
-                case = cases.get(tc_id)
-                if not case:
-                    continue
-                if record.requirement_id and record.requirement_id not in case.get("requirement_ids", []):
-                    errors.append(f"第 {record.line} 行需求点与 {tc_id} Testcase Model 不一致")
-                if record.change_id and record.change_id not in case.get("change_ids", []):
-                    errors.append(f"第 {record.line} 行 Diff 变更与 {tc_id} Testcase Model 不一致")
-                if not set(record.risk_ids).issubset(set(case.get("risk_ids", []))):
-                    errors.append(f"第 {record.line} 行风险与 {tc_id} Testcase Model 不一致")
-    return list(dict.fromkeys(errors)), list(dict.fromkeys(warnings)), records
-
-
 def validate_markdown_file(path: Path) -> Outline:
     return validate_markdown_text(path.read_text(encoding="utf-8-sig"), path)
 
@@ -1025,35 +546,6 @@ def validate_markdown_cli(argv: list[str] | None = None) -> int:
             print(f"FAIL {path}: {exc}", file=sys.stderr)
     print(f"SUMMARY passed={passed} warning={warnings} failed={failed}")
     return int(bool(failed))
-
-
-def validate_traceability_files(
-    report: Path,
-    xmind_md: Path,
-    mode: str = "auto",
-    risk_matrix_path: Path | None = None,
-    testcase_model_path: Path | None = None,
-    *,
-    profile: str,
-) -> tuple[list[str], list[str]]:
-    from qa_contracts import load_json, validate_risk_matrix, validate_testcase_model
-    from validate_analysis_report import detect_mode
-
-    report_text = report.read_text(encoding="utf-8-sig")
-    resolved_mode = detect_mode(report_text, mode)
-    outline = validate_markdown_file(xmind_md)
-    risk_matrix = load_json(risk_matrix_path) if risk_matrix_path else None
-    testcase_model = load_json(testcase_model_path) if testcase_model_path else None
-    errors: list[str] = []
-    if risk_matrix is not None:
-        errors.extend(validate_risk_matrix(risk_matrix, profile=profile))
-    if testcase_model is not None:
-        errors.extend(validate_testcase_model(testcase_model))
-    mapping_errors, warnings, _ = validate_traceability_mapping(
-        report_text, resolved_mode, outline, risk_matrix, testcase_model
-    )
-    errors.extend(mapping_errors)
-    return list(dict.fromkeys(errors)), warnings
 
 
 def count_tree_nodes(node: Node) -> int:

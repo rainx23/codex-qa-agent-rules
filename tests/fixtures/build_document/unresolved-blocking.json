@@ -24,7 +24,8 @@
       ],
       "source_refs": [
         {
-          "path": "tests/fixtures/raw_input_regression/unresolved-blocking/requirement-source.md"
+          "path": "tests/fixtures/raw_input_regression/unresolved-blocking/requirement-source.md",
+          "excerpt": "修改业务入口，但未说明影响页面和成功标准。"
         }
       ]
     }

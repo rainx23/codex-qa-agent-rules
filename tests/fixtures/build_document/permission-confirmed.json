@@ -14,16 +14,17 @@
   },
   "testcases": [
     {
-      "primary_dimension": "功能测试",
+      "primary_dimension": "权限测试",
       "business_path": [
         "权限确认场景"
       ],
-      "test_point": "权限确认场景",
+      "test_point": "角色权限联动",
       "steps": [
         {
-          "action": "使用已确认权限账号访问",
+          "action": "分别使用管理员和无目标权限的普通用户访问目标操作入口",
           "expected_results": [
-            "页面按确认权限开放"
+            "管理员可见目标操作入口",
+            "普通用户不可见目标操作入口"
           ]
         }
       ],
@@ -31,7 +32,7 @@
         {
           "path": "tests/fixtures/raw_input_regression/permission-confirmed/requirement-source.md",
           "section": "需求",
-          "excerpt": "使用已确认权限账号访问"
+          "excerpt": "权限配置保存后联动控制操作入口，管理员可见，普通用户不可见。"
         }
       ],
       "internal_tags": [

@@ -14,7 +14,7 @@ from qa_validation import validate_markdown_file
 
 from .document import BuildDocument
 from .rendering import render_analysis, render_generation_report, render_outline, render_traceability
-from .validation import final_validate_once, normalize_once, preflight_once
+from .validation import final_validate_once, normalize_once, preflight_once, read_text_source
 
 
 class CoreBuildError(ValueError):
@@ -28,10 +28,13 @@ def _discover_sources(input_dir: Path) -> tuple[Path, Path | None, list[Path]]:
     confirmation = input_dir / "user-confirmation.md"
     if not requirement.is_file():
         raise CoreBuildError("requirement-source.md does not exist or is unreadable", [{"code": "REQUIREMENT_SOURCE_MISSING", "message": str(requirement)}])
-    allowed_names = {"requirement-source.md", "user-confirmation.md", "diff-impact-report.md", "diff-test-points.md", "diff-confirmation-points.md"}
-    attachments = [path for path in sorted(input_dir.iterdir()) if path.is_file() and path.suffix.lower() != ".json" and path.name not in allowed_names]
-    diff_files = [input_dir / name for name in allowed_names if name.startswith("diff-") and (input_dir / name).is_file()]
-    return requirement, confirmation if confirmation.is_file() else None, [*attachments, *diff_files]
+    internal_names = {"build-draft.json", "expected.json", "regression-result.json", "manifest.json", "archive-audit.json"}
+    extras = [
+        path for path in sorted(input_dir.rglob("*"))
+        if path.is_file() and path.name not in internal_names and ".qa-work" not in path.relative_to(input_dir).parts
+        and path.name not in {requirement.name, confirmation.name}
+    ]
+    return requirement, confirmation if confirmation.is_file() else None, extras
 
 
 def _load_document_once(draft_file: Path) -> BuildDocument:
@@ -56,21 +59,24 @@ def build_from_raw_input(
         requirement, confirmation, attachments = _discover_sources(input_dir)
         sources = [requirement, *([confirmation] if confirmation else []), *attachments]
         source_paths = {path.resolve() for path in sources}
-        source_text = {path.name: path.read_text(encoding="utf-8-sig") for path in sources}
+        try:
+            source_texts = {path.resolve(): read_text_source(path) for path in sources}
+        except ValueError as exc:
+            raise CoreBuildError(str(exc), [{"code": "SOURCE_TEXT_DECODE_FAILED", "message": str(exc)}]) from exc
         counters["input_read"] = 1
         document = _load_document_once(draft_file)
         counters["draft_load"] = 1
         document.requirement["source_files"] = [str(path) for path in sources]
-        document.requirement["source_text"] = source_text[requirement.name]
+        document.requirement["source_text"] = source_texts[requirement.resolve()]
         if confirmation:
-            document.requirement["confirmation_text"] = source_text[confirmation.name]
+            document.requirement["confirmation_text"] = source_texts[confirmation.resolve()]
         document.evidence_sources = [
             {"path": str(path), "sha256": stable_file_content_hash(path)} for path in sources
         ]
         document.generation_metadata.update({"engine": "v6", "artifact_id": artifact_id, "generated_at": generated_at})
         normalize_once(document)
         counters["normalization"] = 1
-        issues = preflight_once(document, source_paths)
+        issues = preflight_once(document, source_paths, source_texts)
         counters["preflight"] = 1
         if issues:
             raise CoreBuildError("v6 core preflight failed", issues)
@@ -87,7 +93,7 @@ def build_from_raw_input(
         counters["xmind"] = 1
         counters_for_report = {**counters, "final_validation": 1, "publish": 1}
         (stage / "generation-report.md").write_text(render_generation_report(document, counters_for_report), encoding="utf-8", newline="\n")
-        final_validate_once(stage)
+        final_validate_once(stage, repository_root=root)
         counters["final_validation"] = 1
         if output_dir.exists() and any(output_dir.iterdir()):
             raise CoreBuildError(f"v6 output directory is not empty: {output_dir}")
@@ -108,7 +114,7 @@ def build_from_raw_input(
             "entry_count": _entry_count(document),
             "warning_codes": [item.get("code", "CORE_WARNING") for item in document.warnings],
             "stages": [{"stage": name, "count": count} for name, count in counters.items()],
-            "ignored_legacy_json": sorted(path.name for path in input_dir.glob("*.json")),
+            "ignored_legacy_json": sorted(path.name for path in input_dir.glob("*.json") if path.name in {"build-draft.json", "expected.json", "regression-result.json", "manifest.json", "archive-audit.json"}),
         }
     finally:
         shutil.rmtree(work_dir, ignore_errors=True)

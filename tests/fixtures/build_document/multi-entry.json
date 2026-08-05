@@ -1,38 +1,33 @@
 {
   "requirement": {
-    "title": "多入口查询",
-    "summary": "验证多入口查询",
-    "confirmed_scope": [
-      "多入口查询"
-    ],
+    "title": "订单状态提示新文案",
+    "summary": "验证订单列表、订单卡片和订单详情统一展示新状态文案。",
+    "confirmed_scope": ["订单列表", "订单卡片", "订单详情"],
     "analysis_sections": [
-      {
-        "title": "范围",
-        "content": "覆盖两个入口。"
-      }
+      {"title": "范围", "content": "三个真实入口分别验证新状态文案。"}
     ]
   },
   "testcases": [
     {
       "primary_dimension": "功能测试",
-      "business_path": [
-        "多入口查询"
-      ],
-      "test_point": "多入口查询",
-      "steps": [
+      "business_path": ["订单状态提示"],
+      "test_point": "三个入口统一展示新文案",
+      "entry_branches": [
         {
-          "action": "分别打开列表与详情入口",
-          "expected_results": [
-            "两个入口均可完成查询"
-          ]
+          "name": "订单列表",
+          "steps": [{"action": "打开订单列表并查看目标订单的状态提示", "expected_results": ["目标订单显示需求规定的新状态文案"]}]
+        },
+        {
+          "name": "订单卡片",
+          "steps": [{"action": "打开订单卡片并查看同一目标订单的状态提示", "expected_results": ["订单卡片显示与订单列表一致的新状态文案"]}]
+        },
+        {
+          "name": "订单详情",
+          "steps": [{"action": "进入目标订单详情并查看状态提示", "expected_results": ["订单详情显示与订单列表、订单卡片一致的新状态文案"]}]
         }
       ],
       "source_refs": [
-        {
-          "path": "tests/fixtures/raw_input_regression/multi-entry/requirement-source.md",
-          "section": "需求",
-          "excerpt": "入口"
-        }
+        {"path": "tests/fixtures/raw_input_regression/multi-entry/requirement-source.md", "section": "需求", "excerpt": "订单列表、订单卡片和订单详情的状态提示统一使用新文案。"}
       ]
     }
   ]

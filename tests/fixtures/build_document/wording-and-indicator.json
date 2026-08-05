@@ -1,41 +1,33 @@
 {
   "requirement": {
-    "title": "文案与指标",
-    "summary": "验证文案与指标",
-    "confirmed_scope": [
-      "文案与指标"
-    ],
+    "title": "指标提示文案与计算",
+    "summary": "验证指标提示文案和指标计算结果。",
+    "confirmed_scope": ["指标提示文案", "指标计算"],
     "analysis_sections": [
-      {
-        "title": "范围",
-        "content": "覆盖文案与指标的正常行为与结果。"
-      }
+      {"title": "范围", "content": "覆盖提示文案展示与可复算指标结果。"}
     ]
   },
   "testcases": [
     {
       "primary_dimension": "功能测试",
-      "business_path": [
-        "文案与指标"
-      ],
-      "test_point": "文案与指标",
+      "business_path": ["指标页面"],
+      "test_point": "指标提示文案",
       "steps": [
-        {
-          "action": "提交指标查询",
-          "expected_results": [
-            "结果展示指定文案与指标"
-          ]
-        }
+        {"action": "打开指标页面并查看指标提示", "expected_results": ["页面显示需求规定的指标提示文案"]}
       ],
       "source_refs": [
-        {
-          "path": "tests/fixtures/raw_input_regression/wording-and-indicator/requirement-source.md",
-          "section": "需求",
-          "excerpt": "提交指标查询"
-        }
+        {"path": "tests/fixtures/raw_input_regression/wording-and-indicator/requirement-source.md", "section": "需求", "excerpt": "调整指标提示文案"}
+      ]
+    },
+    {
+      "primary_dimension": "数据测试",
+      "business_path": ["指标页面"],
+      "test_point": "指标计算",
+      "steps": [
+        {"action": "准备可复算的指标输入数据并提交查询", "expected_results": ["页面指标值等于按需求计算口径得到的复算结果"]}
       ],
-      "internal_tags": [
-        "phase5-regression"
+      "source_refs": [
+        {"path": "tests/fixtures/raw_input_regression/wording-and-indicator/requirement-source.md", "section": "需求", "excerpt": "验证指标计算结果"}
       ]
     }
   ]

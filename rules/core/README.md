@@ -11,14 +11,12 @@
 | 文件 | 作用 |
 | --- | --- |
 | `confirmation-gate.md` | blocking 与用户确认边界 |
-| `evidence-rules.md` | 真实来源和 Evidence 约束 |
+| `evidence-traceability.md` | 逐 TC 来源、摘录、哈希和追踪 |
 | `requirement-quality.md` | 需求事实、范围和可测试性 |
 | `testcase-quality-rules.md` | 用例步骤、预期、覆盖和去重质量 |
 | `xmind-structure.md` | 唯一 Markdown/XMind 结构 |
-| `traceability-rules.md` | 需求、确认与用例追踪 |
 | `diff-impact-rules.md` | 代码变化与测试影响分析 |
 | `artifact-governance-rules.md` | Local、Formal 和临时产物治理 |
-| `analysis-report-contract.md` | 只读分析报告结构 |
 | `repository-documentation-rules.md` | 文档、版本和发布治理 |
 
 ## 使用入口

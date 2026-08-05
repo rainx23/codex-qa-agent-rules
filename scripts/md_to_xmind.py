@@ -62,13 +62,7 @@ def write_xmind(root: Node, output: Path) -> None:
 
 
 def default_output_path(path: Path) -> Path:
-    stem = path.stem
-    if "_xmind_" in stem:
-        stem = stem.replace("_xmind_", "_workbook_", 1)
-    elif stem.endswith("_xmind"):
-        stem = stem[:-6] + "_workbook"
-    elif not stem.endswith("_workbook"):
-        stem += "_workbook"
+    stem = path.name[:-9] if path.name.lower().endswith(".xmind.md") else path.stem
     return path.with_name(stem + ".xmind")
 
 

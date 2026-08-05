@@ -1,41 +1,39 @@
 {
   "requirement": {
-    "title": "共享入口范围",
-    "summary": "验证共享入口范围",
-    "confirmed_scope": [
-      "共享入口范围"
-    ],
+    "title": "模拟与正式交易指标单位换算",
+    "summary": "验证模拟和正式交易六个入口的零值、负值、万级和亿级单位换算。",
+    "confirmed_scope": ["模拟交易", "正式交易", "六个完整入口", "零值", "负值", "万级", "亿级"],
     "analysis_sections": [
+      {"title": "范围", "content": "六个入口共用相同指标规则，并覆盖四类数值边界。"}
+    ],
+    "shared_entry_scope": [
       {
-        "title": "范围",
-        "content": "覆盖共享入口范围的正常行为与结果。"
+        "name": "交易环境",
+        "groups": [
+          {"name": "模拟交易", "entries": ["模拟入口1", "模拟入口2", "模拟入口3"]},
+          {"name": "正式交易", "entries": ["正式入口1", "正式入口2", "正式入口3"]}
+        ]
       }
     ]
   },
   "testcases": [
     {
-      "primary_dimension": "功能测试",
-      "business_path": [
-        "共享入口范围"
-      ],
-      "test_point": "共享入口范围",
+      "primary_dimension": "数据测试",
+      "business_path": ["交易指标"],
+      "test_point": "零值、负值、万级和亿级单位换算",
       "steps": [
         {
-          "action": "打开任一确认入口",
+          "action": "在共享范围的每个完整入口分别准备指标值0、-1、10000和100000000并查看展示结果",
           "expected_results": [
-            "共享规则在所有入口生效"
+            "指标值0显示为0且不产生错误单位",
+            "指标值-1保留负号并显示为-1",
+            "指标值10000按万级单位显示为1万",
+            "指标值100000000按亿级单位显示为1亿"
           ]
         }
       ],
       "source_refs": [
-        {
-          "path": "tests/fixtures/raw_input_regression/shared-global/requirement-source.md",
-          "section": "需求",
-          "excerpt": "打开任一确认入口"
-        }
-      ],
-      "internal_tags": [
-        "phase5-regression"
+        {"path": "tests/fixtures/raw_input_regression/shared-global/requirement-source.md", "section": "需求", "excerpt": "模拟和正式交易的六个入口共同展示同一指标，覆盖零值、负值、万级和亿级单位换算。"}
       ]
     }
   ]

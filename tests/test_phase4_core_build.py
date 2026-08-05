@@ -1,17 +1,20 @@
 from __future__ import annotations
 import json
+import io
 import shutil
 import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
-from qa import build_parser, main
-from qa_core import CoreBuildError, build_from_raw_input
-from qa_core.validation import validate_output_directory
-from qa_pipeline import archive_artifacts
+from qa import build_parser, main, resolve_build_draft, validate_regression_expectations
+from qa_core import BuildDocument, CoreBuildError, build_from_raw_input
+from qa_core.validation import classify_source, final_validate_once, normalize_once, preflight_once, read_text_source, validate_output_directory
+from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive
 
 RAW=ROOT/"tests/fixtures/raw_input_regression"
 DRAFTS=ROOT/"tests/fixtures/build_document"
@@ -23,11 +26,70 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         shutil.copy2(DRAFTS/f"{name}.json",path)
         return path
 
+    def formal_bundle(self,base):
+        input_dir=base/"input"; input_dir.mkdir()
+        requirement=input_dir/"requirement-source.md"; requirement.write_text("验证正式归档自包含。",encoding="utf-8")
+        business=input_dir/"business.json"; business.write_text('{"rule":"归档后仍可验证"}',encoding="utf-8")
+        first=input_dir/"requirements"/"rule.txt"; first.parent.mkdir(); first.write_text("第一来源规则",encoding="utf-8")
+        second=input_dir/"screens"/"rule.txt"; second.parent.mkdir(); second.write_text("第二来源规则",encoding="utf-8")
+        png=input_dir/"screen.png"; png.write_bytes(b"\x89PNG\r\n\x1a\n\xff")
+        pdf=input_dir/"guide.pdf"; pdf.write_bytes(b"%PDF-1.7\n\xff")
+        data=json.loads((DRAFTS/"wording-and-indicator.json").read_text(encoding="utf-8"))
+        data["testcases"][0]["source_refs"]=[
+            {"path":str(requirement),"excerpt":"验证正式归档自包含。"},
+            {"path":str(business),"excerpt":"归档后仍可验证"},
+            {"path":str(first),"excerpt":"第一来源规则"}, {"path":str(png)},
+        ]
+        data["testcases"][1]["source_refs"]=[
+            {"path":str(requirement),"excerpt":"验证正式归档自包含。"},
+            {"path":str(second),"excerpt":"第二来源规则"}, {"path":str(pdf)},
+        ]
+        draft=base/"build-draft.json"; draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+        output,index=base/"formal",base/"index.md"
+        return input_dir,draft,output,index
+
     def test_default_cli_has_no_engine_and_uses_raw_contract(self):
-        args=build_parser().parse_args(["build","--input","in","--output","out","--draft-file","draft"])
+        args=build_parser().parse_args(["build","--input","in","--output","out"])
         self.assertEqual("build",args.command)
+        self.assertFalse(hasattr(args,"draft_file"))
         with self.assertRaises(SystemExit):
             build_parser().parse_args(["build","--engine","legacy","--input","in","--output","out"])
+
+    def test_cli_build_and_archive_resolve_internal_draft(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for command in ("build","archive"):
+                artifact=f"auto-{command}"
+                draft=ROOT/".qa-work"/artifact/"build-draft.json"
+                draft.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copy2(DRAFTS/"simple-field.json",draft)
+                output=Path(temp)/command
+                argv=[command,"--input",str(RAW/"simple-field"),"--output",str(output),"--artifact-id",artifact]
+                if command=="archive": argv.extend(["--index",str(Path(temp)/"index.md")])
+                with self.subTest(command=command):
+                    self.assertEqual(0,main(argv))
+                    self.assertEqual(1,len(list(output.glob("*.xmind"))))
+                    self.assertFalse(draft.exists())
+
+    def test_cli_draft_resolution_errors_are_explicit(self):
+        artifact="draft-resolution-test"
+        work=ROOT/".qa-work"
+        with tempfile.TemporaryDirectory() as temp:
+            error=io.StringIO()
+            with redirect_stderr(error):
+                code=main(["build","--input",str(RAW/"simple-field"),"--output",str(Path(temp)/"missing"),"--artifact-id",artifact])
+            self.assertEqual(1,code); self.assertIn("BuildDocument not found for artifact",error.getvalue())
+            candidates=[work/name/artifact/"build-draft.json" for name in ("one","two")]
+            for path in candidates: path.parent.mkdir(parents=True,exist_ok=True); shutil.copy2(DRAFTS/"simple-field.json",path)
+            try:
+                with self.assertRaisesRegex(ValueError,"Multiple BuildDocument candidates"):
+                    resolve_build_draft(ROOT,artifact)
+            finally:
+                for path in candidates: shutil.rmtree(path.parents[1],ignore_errors=True)
+            invalid=work/artifact/"build-draft.json"; invalid.parent.mkdir(parents=True,exist_ok=True); invalid.write_text("[]",encoding="utf-8")
+            error=io.StringIO()
+            with redirect_stderr(error):
+                code=main(["build","--input",str(RAW/"simple-field"),"--output",str(Path(temp)/"invalid"),"--artifact-id",artifact])
+            self.assertEqual(1,code); self.assertIn("build-draft.json root must be an object",error.getvalue())
 
     def test_catalog_has_twelve_success_and_four_blockers(self):
         expected=[json.loads(path.read_text(encoding="utf-8")) for path in RAW.glob("*/expected.json")]
@@ -49,6 +111,38 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         self.assertEqual(0,main(["regression"]))
         self.assertFalse((ROOT/".qa-work").exists())
 
+    def test_multi_entry_and_shared_global_satisfy_semantic_expectations(self):
+        with tempfile.TemporaryDirectory() as temp:
+            for name in ("multi-entry", "shared-global"):
+                with self.subTest(name=name):
+                    output=Path(temp)/name
+                    result=build_from_raw_input(ROOT,input_dir=RAW/name,draft_file=self.handoff(name),output_dir=output,artifact_id=name)
+                    expected=json.loads((RAW/name/"expected.json").read_text(encoding="utf-8"))
+                    facts=validate_regression_expectations(result,output,expected)
+                    self.assertEqual([],facts["semantic_errors"])
+                    self.assertEqual(expected["required_entries"],facts["matched_entries"])
+
+    def test_semantic_expectation_failures_are_specific(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"shared"
+            result=build_from_raw_input(ROOT,input_dir=RAW/"shared-global",draft_file=self.handoff("shared-global"),output_dir=output,artifact_id="shared")
+            plain_output=Path(temp)/"multi"
+            plain_result=build_from_raw_input(ROOT,input_dir=RAW/"multi-entry",draft_file=self.handoff("multi-entry"),output_dir=plain_output,artifact_id="multi")
+            checks = (
+                (output,result,{"required_entries":["不存在入口"]}, "missing required entries"),
+                (output,result,{"required_dimensions":["权限测试"]}, "missing required dimensions"),
+                (plain_output,plain_result,{"covers_simulation":True}, "simulation coverage not found"),
+                (plain_output,plain_result,{"covers_formal":True}, "formal coverage not found"),
+                (output,result,{"expected_testcase_count":2}, "expected testcase count 2"),
+                (output,result,{"minimum_testcase_count":2}, "minimum testcase count 2"),
+                (output,result,{"expected_file_count":4}, "expected file count 4"),
+                (output,result,{"expected_xmind_count":2}, "expected XMind count 2"),
+            )
+            for case_output,case_result,expected,message in checks:
+                with self.subTest(message=message):
+                    facts=validate_regression_expectations(case_result,case_output,expected)
+                    self.assertTrue(any(message in error for error in facts["semantic_errors"]),facts)
+
     def test_missing_requirement_and_evidence_block(self):
         with tempfile.TemporaryDirectory() as temp:
             with self.assertRaises(CoreBuildError) as missing:
@@ -57,6 +151,124 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             with self.assertRaises(CoreBuildError) as evidence:
                 build_from_raw_input(ROOT,input_dir=RAW/"missing-evidence",draft_file=self.handoff("missing-evidence"),output_dir=Path(temp)/"two",artifact_id="evidence")
             self.assertIn("EVIDENCE_SOURCE_MISSING",{i["code"] for i in evidence.exception.issues})
+            base=json.loads((DRAFTS/"missing-evidence.json").read_text(encoding="utf-8"))
+            valid_path="tests/fixtures/raw_input_regression/missing-evidence/requirement-source.md"
+            variants=(
+                ("no-refs",lambda tc:tc.pop("source_refs"),"TC_SOURCE_REF_MISSING"),
+                ("no-excerpt",lambda tc:tc.update(source_refs=[{"path":valid_path}]),"TC_EXCERPT_MISSING"),
+                ("mismatch",lambda tc:tc.update(source_refs=[{"path":valid_path,"excerpt":"不存在的摘录"}]),"TC_EXCERPT_NOT_FOUND"),
+            )
+            for name,mutate,code in variants:
+                with self.subTest(name=name):
+                    data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data["testcases"][0])
+                    draft=Path(temp)/name/"build-draft.json"; draft.parent.mkdir(); draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+                    with self.assertRaises(CoreBuildError) as blocked:
+                        build_from_raw_input(ROOT,input_dir=RAW/"missing-evidence",draft_file=draft,output_dir=Path(temp)/f"out-{name}",artifact_id=name)
+                    self.assertIn(code,{item["code"] for item in blocked.exception.issues})
+
+    def test_per_testcase_evidence_preflight_rules(self):
+        source=RAW/"wording-and-indicator"/"requirement-source.md"
+        base=json.loads((DRAFTS/"wording-and-indicator.json").read_text(encoding="utf-8"))
+        mutations=(
+            ("missing refs",lambda d:d["testcases"][0].pop("source_refs"),"TC_SOURCE_REF_MISSING"),
+            ("empty refs",lambda d:d["testcases"][0].update(source_refs=[]),"TC_SOURCE_REF_MISSING"),
+            ("missing source",lambda d:d["testcases"][0]["source_refs"][0].update(path=""),"TC_SOURCE_INVALID"),
+            ("missing excerpt",lambda d:d["testcases"][0]["source_refs"][0].pop("excerpt"),"TC_EXCERPT_MISSING"),
+            ("empty excerpt",lambda d:d["testcases"][0]["source_refs"][0].update(excerpt="  "),"TC_EXCERPT_MISSING"),
+            ("excerpt mismatch",lambda d:d["testcases"][0]["source_refs"][0].update(excerpt="含义相近但不是原文"),"TC_EXCERPT_NOT_FOUND"),
+            ("partial coverage",lambda d:d["testcases"][1].update(source_refs=[]),"TC_SOURCE_REF_MISSING"),
+        )
+        for name,mutate,code in mutations:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                document=BuildDocument.from_dict(data); normalize_once(document)
+                issues=preflight_once(document,{source.resolve()})
+                self.assertIn(code,{item["code"] for item in issues})
+                self.assertTrue(any("TC001" in item["message"] or "TC002" in item["message"] for item in issues))
+
+    def test_evidence_whitespace_normalization_and_multiple_sources_pass(self):
+        with tempfile.TemporaryDirectory() as temp:
+            requirement=Path(temp)/"requirement-source.md"
+            confirmation=Path(temp)/"user-confirmation.md"
+            requirement.write_text("第一项需要验证。\n\n第二项   也需要验证。\n",encoding="utf-8")
+            confirmation.write_text("用户确认允许执行。\n",encoding="utf-8")
+            data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+            data["testcases"][0]["source_refs"]=[
+                {"path":str(requirement),"excerpt":"第一项需要验证。\n 第二项 也需要验证。"},
+                {"path":str(confirmation),"excerpt":"用户确认允许执行。"},
+            ]
+            document=BuildDocument.from_dict(data); normalize_once(document)
+            self.assertEqual([],preflight_once(document,{requirement.resolve(),confirmation.resolve()}))
+            draft=Path(temp)/"build-draft.json"
+            draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            output=Path(temp)/"out"
+            build_from_raw_input(ROOT,input_dir=Path(temp),draft_file=draft,output_dir=output,artifact_id="multi-source")
+            trace=(output/"evidence-traceability.md").read_text(encoding="utf-8")
+            self.assertIn("### Source 2",trace)
+            self.assertIn("第一项需要验证。 第二项 也需要验证。",trace)
+            self.assertIn("用户确认允许执行。",trace)
+
+    def test_source_classification_json_and_binary_evidence(self):
+        for suffix in (".md",".txt",".json",".yaml",".yml",".csv",".sql",".log"):
+            self.assertEqual("text",classify_source(Path("source"+suffix)))
+        for suffix in (".png",".pdf",".xmind",".unknown"):
+            self.assertEqual("binary",classify_source(Path("source"+suffix)))
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp)/"input"; input_dir.mkdir()
+            requirement=input_dir/"requirement-source.md"; requirement.write_text("验证结构化配置。",encoding="utf-8")
+            business=input_dir/"business.json"; business.write_text('{"rule": "普通用户不可删除"}',encoding="utf-8")
+            png=input_dir/"screen.png"; png.write_bytes(b"\x89PNG\r\n\x1a\n\xff\xfe")
+            pdf=input_dir/"guide.pdf"; pdf.write_bytes(b"%PDF-1.7\n\xff\xfe")
+            internal=input_dir/"build-draft.json"; internal.write_bytes(b"\xff\xfe")
+            self.assertIsNone(read_text_source(png)); self.assertIsNone(read_text_source(pdf))
+            data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+            data["testcases"][0]["source_refs"]=[
+                {"path":str(requirement),"excerpt":"验证结构化配置。"},
+                {"path":str(business),"excerpt":"普通用户不可删除"},
+                {"path":str(png)},
+            ]
+            draft=Path(temp)/"draft"/"build-draft.json"; draft.parent.mkdir(); draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            output=Path(temp)/"out"
+            result=build_from_raw_input(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,artifact_id="source-types")
+            trace=(output/"evidence-traceability.md").read_text(encoding="utf-8")
+            self.assertEqual("passed",result["status"]); self.assertIn("business.json",trace); self.assertIn("screen.png",trace)
+            self.assertNotIn("build-draft.json",trace); self.assertIn("binary attachment",trace)
+            document=BuildDocument.from_dict(data); normalize_once(document)
+            paths={requirement.resolve(),business.resolve(),png.resolve()}
+            texts={path:read_text_source(path) for path in paths}
+            document.testcases[0]["source_refs"]=[{"path":str(png)}]
+            issues=preflight_once(document,paths,texts)
+            self.assertIn("TC_SOURCE_INVALID",{item["code"] for item in issues})
+            document.testcases[0]["source_refs"]=[{"path":str(business),"excerpt":"不存在规则"}]
+            issues=preflight_once(document,paths,texts)
+            self.assertIn("TC_EXCERPT_NOT_FOUND",{item["code"] for item in issues})
+
+    def test_invalid_utf8_text_source_has_business_error(self):
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp)/"input"; input_dir.mkdir()
+            (input_dir/"requirement-source.md").write_text("编码检查",encoding="utf-8")
+            (input_dir/"broken.txt").write_bytes(b"\xff\xfe\xfa")
+            draft=Path(temp)/"build-draft.json"; shutil.copy2(DRAFTS/"simple-field.json",draft)
+            with self.assertRaises(CoreBuildError) as error:
+                build_from_raw_input(ROOT,input_dir=input_dir,draft_file=draft,output_dir=Path(temp)/"out",artifact_id="bad-encoding")
+            self.assertIn("SOURCE_TEXT_DECODE_FAILED",{item["code"] for item in error.exception.issues})
+
+    def test_final_evidence_tc_set_rejects_missing_and_unknown(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"out"
+            build_from_raw_input(ROOT,input_dir=RAW/"wording-and-indicator",draft_file=self.handoff("wording-and-indicator"),output_dir=output,artifact_id="trace-set")
+            trace_path=output/"evidence-traceability.md"
+            original=trace_path.read_text(encoding="utf-8")
+            tc2=original.index("## TC002")
+            for name,text,message in (
+                ("missing",original[:tc2],"missing testcase: TC002"),
+                ("unknown",original.replace("## TC002","## TC099"),"unknown testcase: TC099"),
+            ):
+                with self.subTest(name=name):
+                    trace_path.write_text(text,encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError,message):
+                        final_validate_once(output,repository_root=ROOT)
+            trace_path.write_text(original,encoding="utf-8")
 
     def test_formal_reuses_one_core_build(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -68,5 +280,68 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             self.assertEqual(0,audit["formal_preflight_count"])
             self.assertEqual(0,audit["additional_xmind_count"])
             self.assertEqual(1,len(list(output.glob("*.xmind"))))
+
+    def test_formal_archive_is_self_contained_after_source_deletion(self):
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir,draft,output,index=self.formal_bundle(Path(temp))
+            archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id="self-contained")
+            trace=(output/"evidence-traceability.md").read_text(encoding="utf-8")
+            self.assertNotIn(str(input_dir),trace); self.assertNotIn(".qa-work",trace); self.assertNotRegex(trace,r"- Source: `[A-Za-z]:[/\\]")
+            sources=json.loads((output/"manifest.json").read_text(encoding="utf-8"))["source_files"]
+            self.assertEqual(6,len(sources)); self.assertIn("evidence/rule.txt",sources); self.assertIn("evidence/rule-2.txt",sources)
+            self.assertIn("evidence/business.json",sources); self.assertIn("evidence/screen.png",sources); self.assertIn("evidence/guide.pdf",sources)
+            self.assertEqual(2,trace.count("evidence/requirement-source.md"))
+            self.assertEqual(1,len(list((output/"evidence").glob("requirement-source.md"))))
+            shutil.rmtree(input_dir)
+            self.assertEqual("self-contained",validate_formal_archive(output)["artifact_id"])
+            self.assertIn("self-contained",index.read_text(encoding="utf-8"))
+
+    def test_formal_evidence_safety_and_tc_set_failures(self):
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir,draft,output,index=self.formal_bundle(Path(temp))
+            archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id="safety")
+            trace_path=output/"evidence-traceability.md"; original=trace_path.read_text(encoding="utf-8")
+            source=next((output/"evidence").glob("*.json")); original_bytes=source.read_bytes()
+            cases=(
+                ("absolute",original.replace("evidence/requirement-source.md",str((output/"evidence/requirement-source.md").resolve()).replace("\\","/"),1),"ARCHIVE_EVIDENCE_ABSOLUTE_PATH"),
+                ("escape",original.replace("evidence/requirement-source.md","../requirement-source.md",1),"ARCHIVE_EVIDENCE_PATH_ESCAPE"),
+                ("missing",original.replace("evidence/requirement-source.md","evidence/not-found.md",1),"ARCHIVE_EVIDENCE_MISSING"),
+                ("missing-tc",original[:original.index("## TC002")],"ARCHIVE_VALIDATION_FAILED"),
+                ("unknown-tc",original.replace("## TC002","## TC099"),"ARCHIVE_VALIDATION_FAILED"),
+            )
+            for name,text,code in cases:
+                with self.subTest(name=name):
+                    trace_path.write_text(text,encoding="utf-8")
+                    with self.assertRaises(BuildFailure) as error: validate_formal_archive(output)
+                    self.assertIn(code,{item["code"] for item in error.exception.issues})
+            trace_path.write_text(original,encoding="utf-8")
+            source.write_bytes(original_bytes+b"tampered")
+            with self.assertRaises(BuildFailure) as error: validate_formal_archive(output)
+            self.assertIn("ARCHIVE_EVIDENCE_HASH_MISMATCH",{item["code"] for item in error.exception.issues})
+
+    def test_formal_publish_failures_leave_archive_and_index_unchanged(self):
+        scenarios=(
+            ("validation","qa_pipeline.validate_formal_archive",BuildFailure("validation failed")),
+            ("copy","qa_pipeline.shutil.copy2",PermissionError("copy failed")),
+            ("index-prepare","qa_pipeline._prepare_index",BuildFailure("index prepare failed")),
+            ("index-replace","qa_pipeline._replace_index",PermissionError("index replace failed")),
+        )
+        for name,target,error in scenarios:
+            with self.subTest(name=name),tempfile.TemporaryDirectory() as temp:
+                base=Path(temp); input_dir,draft,output,index=self.formal_bundle(base)
+                index.write_text("# existing index\n",encoding="utf-8"); before=index.read_bytes()
+                with patch(target,side_effect=error),self.assertRaises((BuildFailure,PermissionError)):
+                    archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id=name)
+                self.assertFalse(output.exists()); self.assertEqual(before,index.read_bytes())
+                self.assertEqual([],list(base.glob(f".{output.name}.staging-*")))
+
+    def test_existing_formal_archive_is_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); input_dir,draft,output,index=self.formal_bundle(base)
+            output.mkdir(); marker=output/"keep.txt"; marker.write_text("keep",encoding="utf-8")
+            with self.assertRaises(BuildFailure) as error:
+                archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id="existing")
+            self.assertIn("ARCHIVE_ALREADY_EXISTS",{item["code"] for item in error.exception.issues})
+            self.assertEqual("keep",marker.read_text(encoding="utf-8")); self.assertFalse(index.exists())
 
 if __name__=="__main__": unittest.main()

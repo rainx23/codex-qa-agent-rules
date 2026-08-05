@@ -21,7 +21,7 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 共享规则
 
-读取 `../../rules/templates/qa-generation-runtime-contract.md` 的当前输入与证据边界，并完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/requirement-quality.md` 和 `../../rules/core/analysis-report-contract.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 模板；所有需求来源均按通用 Markdown/Text/Evidence 处理。
+读取 `../../rules/templates/qa-generation-runtime-contract.md` 的运行边界，并完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-traceability.md` 和 `../../rules/core/requirement-quality.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 模板。
 
 ## 工作流
 

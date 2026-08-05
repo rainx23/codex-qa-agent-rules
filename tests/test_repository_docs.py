@@ -150,6 +150,44 @@ class RepositoryDocumentationTests(unittest.TestCase):
         listed = set(re.findall(r"python scripts/qa\.py ([a-z-]+)", text))
         self.assertEqual(actual, listed)
 
+    def test_active_markdown_links_and_skill_rule_references_exist(self):
+        roots = (ROOT / "README.md", ROOT / "AGENTS.md", ROOT / "CODEBUDDY.md", ROOT / "skills", ROOT / "rules", ROOT / "docs")
+        markdown = []
+        for entry in roots:
+            markdown.extend([entry] if entry.is_file() else entry.rglob("*.md"))
+        for path in markdown:
+            text = path.read_text(encoding="utf-8-sig")
+            for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+                relative = target.split("#", 1)[0]
+                if relative and "://" not in relative:
+                    self.assertTrue((path.parent / relative).resolve().exists(), f"{path}: {target}")
+        for skill in (ROOT / "skills").glob("*/SKILL.md"):
+            text = skill.read_text(encoding="utf-8-sig")
+            for target in re.findall(r"(?:\.\./)+rules/[\w./-]+\.md", text):
+                self.assertTrue((skill.parent / target).resolve().is_file(), f"{skill}: {target}")
+
+    def test_active_docs_do_not_advertise_removed_contracts_or_commands(self):
+        paths = [ROOT / "README.md", ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "docs").rglob("*.md")]
+        text = "\n".join(path.read_text(encoding="utf-8-sig") for path in paths)
+        for marker in (
+            "analysis-report-contract.md", "evidence-rules.md", "traceability-rules.md",
+            "qa_contracts.py", "qa_artifact_builder.py", "structured-model-contract.md",
+            "schema-check", "--mode requirement", "--mode diff", "--mode combined",
+        ):
+            self.assertNotIn(marker, text)
+        self.assertNotRegex(text, r"qa\.py (?:build|archive)[^\n`]*--draft-file")
+
+    def test_compact_rules_preserve_current_quality_boundaries(self):
+        evidence = (ROOT / "rules/core/evidence-traceability.md").read_text(encoding="utf-8")
+        for marker in ("每条最终 TC", "严格子串匹配", "集合和顺序", "二进制", "evidence/", "哈希"):
+            self.assertIn(marker, evidence)
+        xmind = (ROOT / "rules/core/xmind-structure.md").read_text(encoding="utf-8")
+        for marker in ("TC001", "2～5", "6 个以上", "共享入口", "多个平级预期", "完整树", "一个 XMind"):
+            self.assertIn(marker, xmind)
+        confirmation = (ROOT / "rules/core/confirmation-gate.md").read_text(encoding="utf-8")
+        for marker in ("blocking", "确认前不得生成", "用户原始回答", "不得自行替用户确认"):
+            self.assertIn(marker, confirmation)
+
 
 if __name__ == "__main__":
     unittest.main()

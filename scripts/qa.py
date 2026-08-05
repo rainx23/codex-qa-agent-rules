@@ -18,6 +18,7 @@ from qa_core import CoreBuildError, build_from_raw_input
 from qa_core.validation import validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts
 from qa_readonly_workflows import ReadonlyWorkflowError, run_diff_workflow, run_requirement_workflow
+from qa_validation import DIMENSIONS, SHARED_ENTRY_SCOPE_TITLE, descendant_paths, validate_markdown_file, validate_xmind_pair
 
 
 class ConfirmationError(ValueError):
@@ -83,7 +84,6 @@ def _add_requirement_workflow_inputs(parser: argparse.ArgumentParser) -> None:
 def _add_build_inputs(parser: argparse.ArgumentParser, *, archive: bool = False) -> None:
     parser.add_argument("--input", required=True, type=Path, help="包含 requirement-source.md 的目录")
     parser.add_argument("--output", required=True, type=Path)
-    parser.add_argument("--draft-file", required=True, type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--artifact-id")
     parser.add_argument("--generated-at")
     if archive:
@@ -107,6 +107,116 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def resolve_build_draft(root: Path, artifact_id: str) -> Path:
+    """Locate the one internal BuildDocument for a build/archive artifact."""
+
+    work_root = root.resolve() / ".qa-work"
+    expected = work_root / artifact_id / "build-draft.json"
+    candidates = sorted({
+        path.resolve() for path in work_root.rglob("build-draft.json")
+        if path.is_file() and path.parent.name == artifact_id
+    }) if work_root.is_dir() else []
+    if not candidates:
+        raise ValueError(
+            f"BuildDocument not found for artifact: {artifact_id}. "
+            f"Run the analysis/confirmation stage before build. Expected internal path: {expected}"
+        )
+    if len(candidates) != 1:
+        raise ValueError(
+            f"Multiple BuildDocument candidates found for artifact: {artifact_id}. "
+            "Refusing to select one automatically."
+        )
+    return candidates[0]
+
+
+def validate_regression_expectations(
+    result: dict[str, Any], output_dir: Path, expected: dict[str, Any],
+) -> dict[str, Any]:
+    """Check declared regression expectations against the published artifact tree."""
+
+    errors: list[str] = []
+    files = [path for path in output_dir.iterdir() if path.is_file()] if output_dir.is_dir() else []
+    xmind_files = [path for path in files if path.suffix.lower() == ".xmind"]
+    facts: dict[str, Any] = {
+        "semantic_errors": errors, "actual_testcase_count": 0,
+        "actual_dimensions": [], "matched_entries": [],
+        "actual_file_count": len(files), "actual_xmind_count": len(xmind_files),
+    }
+    markdown = output_dir / "testcase.xmind.md"
+    structural_entries: set[str] = set()
+    coverage_titles: list[str] = []
+    if markdown.is_file():
+        try:
+            outline = validate_markdown_file(markdown)
+            if len(xmind_files) == 1:
+                validate_xmind_pair(xmind_files[0], markdown)
+            facts["actual_testcase_count"] = len(outline.tc_nodes)
+            facts["actual_dimensions"] = [
+                node.title for node in outline.root.children if node.title in DIMENSIONS
+            ]
+            shared = next(
+                (node for node in outline.root.children if node.title == SHARED_ENTRY_SCOPE_TITLE), None
+            )
+            if shared:
+                structural_entries.update(
+                    entry.title
+                    for section in shared.children
+                    for group in section.children
+                    for entry in group.children
+                )
+                coverage_titles.extend(node.title for node in _walk_regression_nodes(shared))
+            for testcase in outline.tc_nodes:
+                coverage_titles.extend(node.title for node in _walk_regression_nodes(testcase))
+                paths = descendant_paths(testcase)
+                if testcase.level == 3 and paths and all(len(path) == 5 for path in paths):
+                    structural_entries.update(node.title for node in testcase.children[0].children)
+                elif testcase.level == 2 and paths and all(len(path) == 6 for path in paths):
+                    structural_entries.update(node.title for node in testcase.children[0].children[0].children)
+        except (OSError, ValueError) as exc:
+            errors.append(f"final testcase tree invalid: {exc}")
+    elif any(expected.get(name) for name in (
+        "expected_testcase_count", "minimum_testcase_count", "required_dimensions",
+        "required_entries", "required_topics", "covers_simulation", "covers_formal",
+    )):
+        errors.append("testcase.xmind.md not found")
+
+    actual_count = facts["actual_testcase_count"]
+    if "expected_testcase_count" in expected and actual_count != expected["expected_testcase_count"]:
+        errors.append(f"expected testcase count {expected['expected_testcase_count']}, actual {actual_count}")
+    if "minimum_testcase_count" in expected and actual_count < expected["minimum_testcase_count"]:
+        errors.append(f"minimum testcase count {expected['minimum_testcase_count']}, actual {actual_count}")
+    missing_dimensions = sorted(set(expected.get("required_dimensions", [])) - set(facts["actual_dimensions"]))
+    if missing_dimensions:
+        errors.append(f"missing required dimensions: {', '.join(missing_dimensions)}")
+    required_entries = expected.get("required_entries", [])
+    facts["matched_entries"] = [entry for entry in required_entries if entry in structural_entries]
+    missing_entries = [entry for entry in required_entries if entry not in structural_entries]
+    if missing_entries:
+        errors.append(f"missing required entries: {', '.join(missing_entries)}")
+        errors.append(f"expected {len(required_entries)} entries, matched {len(facts['matched_entries'])}")
+    tree_text = "\n".join(coverage_titles)
+    for key, token, label in (
+        ("covers_simulation", "模拟", "simulation"), ("covers_formal", "正式", "formal")
+    ):
+        if expected.get(key) is True and token not in tree_text:
+            errors.append(f"{label} coverage not found")
+    missing_topics = [topic for topic in expected.get("required_topics", []) if topic not in coverage_titles]
+    if missing_topics:
+        errors.append(f"missing required topics: {', '.join(missing_topics)}")
+    if "expected_file_count" in expected and len(files) != expected["expected_file_count"]:
+        errors.append(f"expected file count {expected['expected_file_count']}, actual {len(files)}")
+    if "expected_xmind_count" in expected and len(xmind_files) != expected["expected_xmind_count"]:
+        errors.append(f"expected XMind count {expected['expected_xmind_count']}, actual {len(xmind_files)}")
+    missing_warnings = sorted(set(expected.get("expected_warning_codes", [])) - set(result.get("warning_codes", [])))
+    if missing_warnings:
+        errors.append(f"missing expected warning codes: {', '.join(missing_warnings)}")
+    return facts
+
+
+def _walk_regression_nodes(node: Any) -> list[Any]:
+    return [node, *(item for child in node.children for item in _walk_regression_nodes(child))]
+
+
 def run_real_regression(root: Path) -> tuple[dict[str, Any], bool]:
     raw = root / "tests/fixtures/raw_input_regression"
     drafts = root / "tests/fixtures/build_document"
@@ -116,20 +226,26 @@ def run_real_regression(root: Path) -> tuple[dict[str, Any], bool]:
         for directory in sorted(path for path in raw.iterdir() if path.is_dir()):
             expected = json.loads((directory / "expected.json").read_text(encoding="utf-8"))
             status = expected["expected_status"]
-            record = {"case_id": directory.name, "expected_status": status, "success": False, "preflight_count": 0, "xmind_count": 0, "blocking_codes": []}
+            record = {"case_id": directory.name, "expected_status": status, "success": False, "preflight_count": 0, "xmind_count": 0, "blocking_codes": [], "semantic_errors": [], "actual_testcase_count": 0, "actual_dimensions": [], "matched_entries": []}
             fixture = drafts / f"{directory.name}.json"
+            output_dir = base / directory.name
             handoff = root / ".qa-work" / "regression-drafts" / directory.name / "build-draft.json"
             handoff.parent.mkdir(parents=True, exist_ok=True)
             source_fixture = fixture if fixture.is_file() else drafts / "blocking.json"
             shutil.copy2(source_fixture, handoff)
             try:
-                result = build_from_raw_input(root, input_dir=directory, draft_file=handoff, output_dir=base / directory.name, artifact_id=directory.name)
+                result = build_from_raw_input(root, input_dir=directory, draft_file=handoff, output_dir=output_dir, artifact_id=directory.name)
                 counts = {item["stage"]: item["count"] for item in result["stages"]}
-                record.update(preflight_count=counts["preflight"], xmind_count=counts["xmind"], success=status == "passed" and all(value == 1 for value in counts.values()))
+                semantic = validate_regression_expectations(result, output_dir, expected)
+                record.update(semantic, preflight_count=counts["preflight"], xmind_count=counts["xmind"], success=status == "passed" and all(value == 1 for value in counts.values()) and not semantic["semantic_errors"])
             except CoreBuildError as exc:
                 record["blocking_codes"] = [item.get("code") for item in exc.issues]
+                semantic = validate_regression_expectations({}, output_dir, expected)
+                record.update(semantic)
                 expected_codes = set(expected.get("expected_blocking_codes", []))
-                record["success"] = status == "blocked" and expected_codes.issubset(record["blocking_codes"])
+                if expected.get("expected_code"):
+                    expected_codes.add(expected["expected_code"])
+                record["success"] = status == "blocked" and expected_codes.issubset(record["blocking_codes"]) and not semantic["semantic_errors"]
             results.append(record)
     summary = {"success_cases": sum(item["expected_status"] == "passed" for item in results), "correctly_blocked": sum(item["expected_status"] == "blocked" and item["success"] for item in results), "unexpected_failures": sum(not item["success"] for item in results), "temporary_residual_count": int((root / ".qa-work").exists()), "cases": results}
     return summary, summary["success_cases"] >= 12 and summary["correctly_blocked"] >= 4 and summary["unexpected_failures"] == 0 and summary["temporary_residual_count"] == 0
@@ -148,10 +264,12 @@ def main(argv: list[str] | None = None) -> int:
             result = run_diff_workflow(root, repo=args.repo, base=args.base, head=args.head, diff_file=args.diff_file, output_dir=args.output, draft_file=args.draft_file)
             print(json.dumps({"status": result.status, "output_dir": str(result.output_dir), "files": list(result.files)}, ensure_ascii=False, indent=2)); return 0
         if args.command == "build":
-            result = build_from_raw_input(root, input_dir=args.input, draft_file=args.draft_file, output_dir=args.output, artifact_id=args.artifact_id or args.input.resolve().name, generated_at=args.generated_at)
+            artifact_id = args.artifact_id or args.input.resolve().name
+            result = build_from_raw_input(root, input_dir=args.input, draft_file=resolve_build_draft(root, artifact_id), output_dir=args.output, artifact_id=artifact_id, generated_at=args.generated_at)
             print(json.dumps(result, ensure_ascii=False, indent=2)); return 0
         if args.command == "archive":
-            result = archive_artifacts(root, input_dir=args.input, draft_file=args.draft_file, output_dir=args.output, artifact_id=args.artifact_id or args.input.resolve().name, index_path=args.index, generated_at=args.generated_at)
+            artifact_id = args.artifact_id or args.input.resolve().name
+            result = archive_artifacts(root, input_dir=args.input, draft_file=resolve_build_draft(root, artifact_id), output_dir=args.output, artifact_id=artifact_id, index_path=args.index, generated_at=args.generated_at)
             print(json.dumps(result, ensure_ascii=False, indent=2)); return 0
         if args.command == "validate":
             print(json.dumps(validate_output_directory(args.input, repository_root=root), ensure_ascii=False, indent=2)); return 0

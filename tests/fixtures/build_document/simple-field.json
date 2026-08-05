@@ -18,12 +18,12 @@
       "business_path": [
         "字段展示调整"
       ],
-      "test_point": "字段展示调整",
+      "test_point": "字段文案展示",
       "steps": [
         {
-          "action": "打开客户列表",
+          "action": "打开客户列表并查看原客户简称列",
           "expected_results": [
-            "字段显示新名称"
+            "原客户简称列显示为客户名称且查询行为不变"
           ]
         }
       ],
@@ -31,12 +31,18 @@
         {
           "path": "tests/fixtures/raw_input_regression/simple-field/requirement-source.md",
           "section": "需求",
-          "excerpt": "打开客户列表"
+          "excerpt": "将客户列表中的“客户简称”调整为“客户名称”，查询行为不变。"
         }
       ],
       "internal_tags": [
         "phase5-regression"
       ]
+    }
+  ],
+  "warnings": [
+    {
+      "code": "DISPLAY_NAME_DERIVED",
+      "message": "展示名称可由需求原文直接确定，不阻断生成。"
     }
   ]
 }

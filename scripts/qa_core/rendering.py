@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from .document import BuildDocument
+from .validation import classify_source, normalize_evidence_text
 
 
 def render_outline(nodes: list[dict[str, Any]]) -> str:
@@ -44,17 +45,20 @@ def render_analysis(document: BuildDocument) -> str:
 
 def render_traceability(document: BuildDocument) -> str:
     hashes = {str(Path(item["path"]).resolve()): item["sha256"] for item in document.evidence_sources}
-    lines = ["# Evidence Traceability", "", "| Testcase | Source | SHA-256 | Section | Excerpt |", "|---|---|---|---|---|"]
+    lines = ["# Evidence Traceability", ""]
     for testcase in document.testcases:
-        for ref in testcase.get("source_refs", []):
-            lines.append(
-                "| {tc} | {path} | {sha256} | {section} | {excerpt} |".format(
-                    tc=testcase["testcase_id"], path=ref.get("path", ""),
-                    sha256=hashes.get(str(Path(str(ref.get("path", ""))).resolve()), ""),
-                    section=ref.get("section", ""),
-                    excerpt=str(ref.get("excerpt", "")).replace("|", "\\|"),
-                )
-            )
+        title = normalize_evidence_text(str(testcase.get("test_point", "")))
+        lines.extend([f"## {testcase['testcase_id']} {title}", ""])
+        for index, ref in enumerate(testcase.get("source_refs", []), 1):
+            raw_path = str(ref.get("path", "")).replace("`", "'").replace("\r", "").replace("\n", " ")
+            if index > 1:
+                lines.extend([f"### Source {index}", ""])
+            lines.extend([
+                f"- Source: `{raw_path}`",
+                f"- SHA-256: {hashes.get(str(Path(raw_path).resolve()), '')}",
+                f"- Excerpt: {normalize_evidence_text(str(ref.get('excerpt', ''))) if classify_source(Path(raw_path)) == 'text' else '[binary attachment; excerpt not text-verified]'}",
+                "",
+            ])
     return "\n".join(lines) + "\n"
 
 

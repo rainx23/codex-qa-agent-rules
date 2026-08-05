@@ -30,20 +30,20 @@
 
 ### 1. 分析需求并生成测试用例
 
-> 根据 `D:\qa-test-workspace\qa-inputs\xxx`
+> 根据 `qa-inputs/<需求名称>`
 > 分析需求并编写测试用例。
 > 存在真正待确认点时先集中确认，
 > 确认完成后生成并校验正式 XMind。
 
 ### 2. 只做需求预审
 
-> 预审 `D:\qa-test-workspace\qa-inputs\xxx`，
+> 预审 `qa-inputs/<需求名称>`，
 > 分析需求事实、冲突、遗漏和真正需要确认的问题，
 > 暂时不要生成测试用例。
 
 ### 3. 只做需求分析
 
-> 分析 `D:\qa-test-workspace\qa-inputs\xxx`
+> 分析 `qa-inputs/<需求名称>`
 > 的业务范围、功能、数据、权限、接口、指标、风险和回归范围，
 > 只输出需求分析报告。
 
@@ -86,7 +86,7 @@ qa-inputs/<需求名称>/
 - 保存用户对待确认问题的回答，作为当前需求的真实 Evidence。
 - 已确认问题不得重复询问。
 
-需求目录还可以包含用户明确提供的附件、Diff 报告和必要业务说明。普通用户不需要提供或维护以下内部内容：
+需求目录还可以包含用户明确提供的附件、Diff 报告和必要业务说明。Markdown、TXT、JSON、YAML、CSV、SQL、LOG 等文本来源支持严格原文摘录校验；图片、PDF、Office、XMind、ZIP 等二进制附件只保留路径和哈希，不能单独满足测试用例 Evidence。普通用户不需要提供或维护以下内部内容：
 
 - `requirement-semantic.json`
 - `risk-semantic.json`
@@ -158,7 +158,7 @@ Agent 会完整扫描当前需求后集中提出真正的 blocking 问题。用�
 4. `evidence-traceability.md`：建立测试用例与真实需求来源之间的追踪关系。
 5. `generation-report.md`：记录生成状态、用例数量、维度和关键阶段计数。
 
-只有用户明确要求归档时才执行 Formal。Formal 在 Local 五文件基础上追加最小 Manifest、Index、摘要、Evidence 和审计信息；它复用同一次核心构建，不重新生成测试用例，也不生成第二个 XMind。
+只有用户明确要求归档时才执行 Formal。Formal 在 Local 五文件基础上追加最小 Manifest、Index、摘要、Evidence 和审计信息；全部来源复制到归档内 `evidence/`，Traceability 使用归档相对路径，删除原始输入后仍可独立校验。它复用同一次核心构建，不重新生成测试用例，也不生成第二个 XMind；临时归档验证或 Index 更新失败时不会发布归档。
 
 ## XMind 结构保证
 
@@ -230,8 +230,7 @@ codex-qa-agent-rules/
 │   ├── qa_core/
 │   ├── qa_validation.py
 │   └── md_to_xmind.py
-├── tests/
-└── reports/
+└── tests/
 ```
 
 - `AGENTS.md`：Codex 的工作流路由和核心门禁。
@@ -241,21 +240,10 @@ codex-qa-agent-rules/
 - `rules/core/`：确认、证据、质量、结构、追踪和治理规则。
 - `scripts/`：维护者 CLI、核心构建和校验实现。
 - `tests/`：核心行为、回归、结构和文档门禁。
-- `reports/`：各阶段验收与历史审计证据。
 
 ## 质量与稳定性
 
-当前 `7.0.0` 发布验收状态：
-
-- 全量测试：104 项通过。
-- 原始输入成功回归：12/12。
-- 正确阻断：4/4。
-- 非预期失败：0。
-- Local：严格五文件。
-- Formal：Preflight=1、XMind=1。
-- 三个真实任务验证通过。
-
-这些数字记录当前 `7.0.0` 的发布验收结果，不承诺未来版本始终保持相同测试数量。
+发布质量以可执行门禁为准：全量 unittest 必须通过，原始输入 regression 不得出现非预期失败，`qa_repo.py release` 必须通过。Local 保持严格五文件和唯一 XMind；Formal 保持单次 Preflight、单个 XMind、自包含 Evidence 与归档/Index 协同发布。
 
 ## 维护者与调试
 

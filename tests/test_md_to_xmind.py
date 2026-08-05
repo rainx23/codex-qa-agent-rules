@@ -42,7 +42,7 @@ class ConverterTests(unittest.TestCase):
         invalid.write_text("- 根\n        - 功能测试\n", encoding="utf-8")
         with self.assertRaises(ValidationError):
             convert_file(invalid)
-        self.assertFalse(invalid.with_name("invalid_workbook_20260715.xmind").exists())
+        self.assertFalse(invalid.with_suffix(".xmind").exists())
 
     def test_golden_topic_order(self):
         output = convert_file(self.source)
@@ -86,9 +86,17 @@ class ConverterTests(unittest.TestCase):
         self.assertEqual(1, result)
         self.assertIn("SUMMARY success=2 failed=1", stdout.getvalue())
         self.assertIn("FAIL", stderr.getvalue())
-        self.assertTrue((self.directory / "sample_workbook_20260715.xmind").is_file())
-        self.assertTrue((self.directory / "second_workbook.xmind").is_file())
-        self.assertFalse((self.directory / "broken_workbook.xmind").exists())
+        self.assertTrue((self.directory / "sample_xmind_20260715.xmind").is_file())
+        self.assertTrue((self.directory / "second_xmind.xmind").is_file())
+        self.assertFalse((self.directory / "broken_xmind.xmind").exists())
+
+    def test_default_output_is_one_to_one(self):
+        testcase = self.directory / "testcase.xmind.md"
+        testcase.write_text(self.source.read_text(encoding="utf-8"), encoding="utf-8")
+        ordinary = self.directory / "abc.md"
+        ordinary.write_text(self.source.read_text(encoding="utf-8"), encoding="utf-8")
+        self.assertEqual(self.directory / "testcase.xmind", convert_file(testcase))
+        self.assertEqual(self.directory / "abc.xmind", convert_file(ordinary))
 
     def test_corrupt_workbook_is_detected(self):
         output = convert_file(self.source)

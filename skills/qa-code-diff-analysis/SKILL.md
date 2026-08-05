@@ -20,7 +20,7 @@ description: 分析 Git Diff、Commit、PR 或环境代码差异，识别前后�
 
 ## 共享规则
 
-完整读取 `../../rules/core/diff-impact-rules.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/confirmation-gate.md`、`../../rules/core/requirement-quality.md`、`../../rules/core/traceability-rules.md` 与 `../../rules/core/analysis-report-contract.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 层级。按变更证据只加载相关 Profile。
+完整读取 `../../rules/core/diff-impact-rules.md`、`../../rules/core/evidence-traceability.md`、`../../rules/core/confirmation-gate.md` 和 `../../rules/core/requirement-quality.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 层级；按变更证据只加载相关 Profile。
 
 ## 工作流与输出
 

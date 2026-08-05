@@ -13,15 +13,6 @@ from console_utils import configure_utf8_console
 from validate_repository_docs import validate_repository
 
 ROOT = Path(__file__).resolve().parents[1]
-CANONICAL_PRIORITY = ("P0", "P1", "P2", "P3")
-REQUIRED_CI_COMMANDS = (
-    "python -m compileall -q scripts tests",
-    "python scripts/qa_repo.py release",
-    "python -m unittest discover -s tests -v",
-    "python scripts/qa.py validate",
-    "git diff --exit-code",
-)
-
 def validate_skill(skill_dir: Path) -> list[str]:
     errors: list[str] = []
     path = skill_dir / "SKILL.md"
@@ -50,7 +41,8 @@ def validate_workflow(path: Path) -> list[str]:
         text = path.read_text(encoding="utf-8-sig")
     except OSError as exc:
         return [str(exc)]
-    errors = [f"CI 缺少命令: {item}" for item in REQUIRED_CI_COMMANDS[:2] if item not in text]
+    required = ("python scripts/qa_repo.py release", "git diff --exit-code")
+    errors = [f"CI 缺少命令: {item}" for item in required if item not in text]
     if "|| true" in text:
         errors.append("CI must not use || true")
     return errors
@@ -62,29 +54,6 @@ def validate_fixture_layout(root: Path = ROOT) -> list[str]:
     if not (root / "tests/fixtures/sources/customer-query.java").is_file():
         errors.append("缺少 customer-query Fixture")
     return errors
-
-def validate_mode(config_path: Path) -> tuple[str, list[str]]:
-    try:
-        data = json.loads(config_path.read_text(encoding="utf-8-sig"))
-    except (OSError, json.JSONDecodeError) as exc:
-        return "unknown", [str(exc)]
-    mode = data.get("repository_mode", "unknown")
-    errors = []
-    if mode == "integrated":
-        template = config_path.parent / str(data.get("template_path", ""))
-        if not template.exists():
-            errors.append(f"template_path 不存在: {template}")
-        if not (data.get("sql_defaults") or {}).get("author"):
-            errors.append("SQL 配置迁移失败: 缺少 sql_defaults.author")
-    elif mode != "standalone":
-        errors.append(f"未知 repository_mode: {mode}")
-    return mode, errors
-
-def _repository_files(root: Path, entry: str) -> list[Path]:
-    return sorted(path for path in root.rglob(entry) if ".git" not in path.parts)
-
-def validate_repository_rules(root: Path = ROOT) -> list[str]:
-    return []
 
 def discover_formal_manifests(testcase_root: Path) -> tuple[list[Path], list[Path], list[str]]:
     if not testcase_root.is_dir():
@@ -112,11 +81,10 @@ def validate_formal_artifacts(testcase_root: Path, index_path: Path) -> tuple[li
     return manifests, errors
 
 def docs_check(root: Path = ROOT) -> list[str]:
-    return list(dict.fromkeys([*validate_repository(root), *validate_repository_rules(root)]))
+    return validate_repository(root)
 
 def ci_check(root: Path = ROOT) -> list[str]:
-    mode, mode_errors = validate_mode(root / "rules-repository.json")
-    return list(dict.fromkeys([*validate_workflow(root / ".github/workflows/qa-rules-validation.yml"), *validate_fixture_layout(root), *mode_errors]))
+    return list(dict.fromkeys([*validate_workflow(root / ".github/workflows/qa-rules-validation.yml"), *validate_fixture_layout(root)]))
 
 def formal_scan(root: Path = ROOT) -> list[str]:
     return validate_formal_artifacts(root / "testcases", root / "testcases/index.md")[1]
@@ -139,22 +107,44 @@ def pruned_reference_check(root: Path = ROOT) -> list[str]:
                     errors.append(f"deleted capability reference remains: {path}")
     return errors
 
-def release(root: Path = ROOT) -> list[str]:
-    errors = []
+def compile_check(root: Path = ROOT) -> list[str]:
+    errors: list[str] = []
     if not compileall.compile_dir(str(root / "scripts"), quiet=1): errors.append("scripts compileall failed")
     if not compileall.compile_dir(str(root / "tests"), quiet=1): errors.append("tests compileall failed")
+    return errors
+
+def repository_check(root: Path = ROOT) -> list[str]:
+    errors: list[str] = []
     for skill in sorted(path for path in (root / "skills").iterdir() if path.is_dir()):
         errors.extend(f"{skill}: {error}" for error in validate_skill(skill))
-    errors.extend(docs_check(root)); errors.extend(ci_check(root)); errors.extend(formal_scan(root)); errors.extend(pruned_reference_check(root))
-    from qa import run_real_regression
-    _, regression_passed = run_real_regression(root)
-    if not regression_passed:
-        errors.append("12+4 raw-input regression failed")
-    result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.discover(str(root / "tests")))
-    if not result.wasSuccessful(): errors.append("unit tests failed")
+    errors.extend(docs_check(root)); errors.extend(ci_check(root)); errors.extend(pruned_reference_check(root))
     if (root / ".qa-work").exists():
         errors.append("temporary .qa-work remains")
-    return list(dict.fromkeys(errors))
+    return errors
+
+def regression_check(root: Path = ROOT) -> list[str]:
+    from qa import run_real_regression
+    _, regression_passed = run_real_regression(root)
+    return [] if regression_passed else ["raw-input regression failed"]
+
+def unittest_check(root: Path = ROOT) -> list[str]:
+    result = unittest.TextTestRunner(verbosity=1).run(unittest.defaultTestLoader.discover(str(root / "tests")))
+    return [] if result.wasSuccessful() else ["unit tests failed"]
+
+def release(root: Path = ROOT) -> list[str]:
+    stages = (
+        ("compile", lambda: compile_check(root)),
+        ("regression", lambda: regression_check(root)),
+        ("unittest", lambda: unittest_check(root)),
+        ("repository", lambda: repository_check(root)),
+        ("formal-scan", lambda: formal_scan(root)),
+    )
+    for name, action in stages:
+        errors = action()
+        print(f"[{name}] {'failed' if errors else 'passed'}")
+        if errors:
+            return [f"{name}: {error}" for error in errors]
+    return []
 
 def _run(name: str, action: Callable[[], list[str]]) -> int:
     errors = action()

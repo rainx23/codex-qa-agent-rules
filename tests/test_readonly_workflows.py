@@ -419,10 +419,6 @@ class ReadonlyWorkflowCliTests(unittest.TestCase):
         self.assertFalse((ROOT / ".codebuddy/skills" / old_name).exists())
         self.assertTrue((ROOT / "skills/qa-code-diff-analysis/SKILL.md").is_file())
         marker = old_name
-        allowed = {
-            ROOT / "CHANGELOG.md",
-            ROOT / "reports/qa-framework-phase3-readonly-workflows.md",
-        }
         found = []
         for base in (ROOT / "skills", ROOT / ".codebuddy", ROOT / "tests", ROOT / "rules"):
             for path in base.rglob("*"):
@@ -430,7 +426,6 @@ class ReadonlyWorkflowCliTests(unittest.TestCase):
                     if marker in path.read_text(encoding="utf-8-sig", errors="replace"):
                         found.append(path)
         self.assertEqual([], found)
-        self.assertTrue(all(path.exists() or path.name.endswith("phase3-readonly-workflows.md") for path in allowed))
 
 
 if __name__ == "__main__":

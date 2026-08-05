@@ -11,14 +11,12 @@
 | 文件 | 职责 |
 | --- | --- |
 | [confirmation-gate.md](core/confirmation-gate.md) | 判断真正 blocking 问题及确认后的继续条件 |
-| [evidence-rules.md](core/evidence-rules.md) | 约束真实来源、用户确认和 Evidence 使用 |
+| [evidence-traceability.md](core/evidence-traceability.md) | 约束逐 TC 真实来源、摘录、哈希和追踪 |
 | [requirement-quality.md](core/requirement-quality.md) | 判断需求事实、范围、遗漏和可测试性 |
 | [testcase-quality-rules.md](core/testcase-quality-rules.md) | 约束测试用例的可执行步骤、预期和去重质量 |
 | [xmind-structure.md](core/xmind-structure.md) | 定义唯一 Markdown/XMind 展示结构 |
-| [traceability-rules.md](core/traceability-rules.md) | 约束需求、确认、风险和测试用例追踪 |
 | [diff-impact-rules.md](core/diff-impact-rules.md) | 约束代码变化、影响、风险和回归范围分析 |
 | [artifact-governance-rules.md](core/artifact-governance-rules.md) | 约束 Local 五文件、Formal 和临时产物治理 |
-| [analysis-report-contract.md](core/analysis-report-contract.md) | 规定需求与 Diff 分析报告的必要章节 |
 | [repository-documentation-rules.md](core/repository-documentation-rules.md) | 管理仓库文档、版本和发布检查 |
 
 ## 使用入口

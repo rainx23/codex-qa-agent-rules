@@ -1,15 +1,16 @@
 from __future__ import annotations
 
-import json
+import contextlib
+import io
 import sys
-import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from qa_repo import validate_mode, validate_workflow
+from qa_repo import ci_check, release, validate_workflow
 
 
 class CiAndRepositoryModeTests(unittest.TestCase):
@@ -18,28 +19,26 @@ class CiAndRepositoryModeTests(unittest.TestCase):
         self.assertTrue(path.is_file())
         self.assertEqual([], validate_workflow(path))
 
-    def test_standalone_does_not_require_nested_repository(self):
-        with tempfile.TemporaryDirectory() as temp:
-            config = Path(temp) / "rules-repository.json"
-            config.write_text(json.dumps({"repository_mode": "standalone", "sql_defaults": {"author": "Rainx"}}), encoding="utf-8")
-            mode, errors = validate_mode(config)
-            self.assertEqual("standalone", mode)
-            self.assertEqual([], errors)
+    def test_release_ci_check_has_no_repository_mode_config_dependency(self):
+        self.assertFalse((ROOT / "rules-repository.json").exists())
+        self.assertEqual([], ci_check(ROOT))
 
-    def test_integrated_missing_template_fails(self):
-        with tempfile.TemporaryDirectory() as temp:
-            config = Path(temp) / "rules-repository.json"
-            config.write_text(json.dumps({"repository_mode": "integrated", "template_path": "missing"}), encoding="utf-8")
-            mode, errors = validate_mode(config)
-            self.assertEqual("integrated", mode)
-            self.assertTrue(any("不存在" in error for error in errors))
+    def test_ci_runs_one_complete_release_chain(self):
+        text = (ROOT / ".github/workflows/qa-rules-validation.yml").read_text(encoding="utf-8")
+        self.assertEqual(1, text.count("python scripts/qa_repo.py release"))
+        self.assertNotIn("python scripts/qa.py regression", text)
+        self.assertNotIn("python -m unittest discover", text)
+        self.assertNotIn("python scripts/qa_repo.py formal-scan", text)
+        self.assertIn("git diff --exit-code", text)
 
-    def test_integrated_missing_sql_author_has_explicit_migration_error(self):
-        with tempfile.TemporaryDirectory() as temp:
-            config = Path(temp) / "rules-repository.json"
-            config.write_text(json.dumps({"repository_mode": "integrated", "template_path": "missing"}), encoding="utf-8")
-            _, errors = validate_mode(config)
-            self.assertTrue(any("SQL 配置迁移失败" in error and "sql_defaults.author" in error for error in errors))
+    def test_release_reports_failing_stage_and_stops(self):
+        output = io.StringIO()
+        with mock.patch("qa_repo.compile_check", return_value=["broken"]), \
+             mock.patch("qa_repo.regression_check") as regression, \
+             contextlib.redirect_stdout(output):
+            self.assertEqual(["compile: broken"], release(ROOT))
+        self.assertIn("[compile] failed", output.getvalue())
+        regression.assert_not_called()
 
 
 if __name__ == "__main__":
