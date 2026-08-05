@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import copy
 import json
 import re
 import sys
@@ -27,6 +28,23 @@ ISSUE_FIELDS = (
     "artifact", "error_code", "json_pointer", "message",
     "tc_id", "dimension", "details",
 )
+
+NON_BLOCKING_ISSUE_CODES = frozenset({
+    "ENTRY_BRANCH_DIAGNOSTIC_NOT_INDEPENDENT",
+    "TRACEABILITY_PREFLIGHT_WARNING",
+})
+
+
+def partition_issues(
+    issues: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Separate core quality failures from non-semantic presentation warnings."""
+
+    blocking: list[dict[str, Any]] = []
+    warnings: list[dict[str, Any]] = []
+    for issue in issues:
+        (warnings if issue.get("error_code") in NON_BLOCKING_ISSUE_CODES else blocking).append(issue)
+    return blocking, warnings
 
 
 def make_issue(
@@ -1062,12 +1080,27 @@ def shared_entry_scope_details(outline: Outline) -> dict[str, Any] | None:
             if tc_ids:
                 details["applies_to_tc_ids"] = tc_ids
         return details
-
     return {
         "scope_title": scope.title,
         "groups": [group_details(group) for group in scope.children],
     }
 
+
+def shared_entry_scope_render_projection(scope: dict[str, Any]) -> dict[str, Any]:
+    """Project canonical scope metadata to the stable Markdown/XMind tree fields."""
+
+    return {
+        "scope_title": scope.get("scope_title"),
+        "groups": [
+            {
+                "group_name": group.get("group_name"),
+                "subgroups": copy.deepcopy(group.get("subgroups", [])),
+                **({"group_id": group.get("group_id")} if group.get("group_id") else {}),
+                **({"applies_to_tc_ids": list(group.get("applies_to_tc_ids", []))} if group.get("applies_to_tc_ids") else {}),
+            }
+            for group in scope.get("groups", []) if isinstance(group, dict)
+        ],
+    }
 
 _TRACE_ALIASES = {
     "需求点ID": ("需求点id", "需求点"),
@@ -1219,10 +1252,7 @@ def validate_traceability_mapping(
         actual_scope = shared_entry_scope_details(outline)
         model_scope = testcase_model.get("shared_entry_scope")
         if isinstance(model_scope, dict):
-            expected_scope = {
-                "scope_title": model_scope.get("scope_title"),
-                "groups": model_scope.get("groups", []),
-            }
+            expected_scope = shared_entry_scope_render_projection(model_scope)
             if actual_scope != expected_scope:
                 errors.append("Testcase Model shared_entry_scope 与 XMind 全局适用入口不一致")
         elif actual_scope is not None:

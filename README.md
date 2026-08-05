@@ -1,5 +1,7 @@
 # Codex QA Agent Rules
 
+> 维护者说明：仓库正在验证只依赖原始需求与单一 BuildDocument 草稿的下一代最小核心。该能力尚未切换为正式默认入口；普通用户仍使用现有 `python scripts/qa.py build` 工作流，XMind 结构与 Local 五文件契约均未改变。
+
 ## 目录导航
 
 - [Skills](skills/README.md)：按任务类型执行的 QA 工作流。
@@ -43,6 +45,27 @@
 测试用例价值评估可识别高价值核心用例、回归保留用例、低价值冒烟、诊断不足、疑似重复和高维护成本。该阶段一能力可选且非阻塞，不自动删除、合并或降级用例，也不改变 XMind 结构、Manifest 计数或 Execution Model。
 
 第一次使用建议先阅读本 README，再看 [AGENTS.md](AGENTS.md) 和当前任务对应的 `SKILL.md`。
+
+## 四个正式用户工作流
+
+用户不需要记忆内部模型或复杂 CLI 参数：预审需求使用 [`qa-requirement-review`](skills/qa-requirement-review/SKILL.md)，正式分析使用 [`qa-requirement-analysis`](skills/qa-requirement-analysis/SKILL.md)，生成用例/XMind 使用 [`qa-testcase-design`](skills/qa-testcase-design/SKILL.md)，代码变更测试分析使用 [`qa-code-diff-analysis`](skills/qa-code-diff-analysis/SKILL.md)。
+
+- 提供需求文件、目录、截图或粘贴文本即可开始。存在真正 blocking 时会一次列出全部问题；直接回答后继续，不必维护内部 ID。
+- “只分析”不生成 XMind；“分析需求并编写测试用例”按分析后生成顺序执行。
+- “分析 Diff”默认输出风险、测试点和回归范围；只有明确要求用例/XMind 时才进入生成工作流。
+- Local 成功仍只交付五个文件，XMind 严格使用 [唯一结构契约](rules/core/xmind-structure.md)。
+- Codex 与 CodeBuddy 都路由到根目录同一批正式 Skill 和共享规则；`.codebuddy/skills/**` 只是薄包装。
+
+当前三个只读分析命令已经可用；`--draft-file` 由正式 Skill/Agent 在内部准备，普通用户只需提供输入和目标目录：
+
+```bash
+python scripts/qa.py review --input path/to/requirement --output path/to/review --draft-file path/to/internal-review-draft.md
+python scripts/qa.py analyze --input path/to/requirement --output path/to/analysis --draft-file path/to/internal-analysis-draft.md
+python scripts/qa.py diff --repo path/to/repo --base main --head HEAD --output path/to/diff-report --draft-file path/to/internal-diff-draft.md
+python scripts/qa.py diff --diff-file path/to/change.patch --output path/to/diff-report --draft-file path/to/internal-diff-draft.md
+```
+
+前三个命令只发布 Markdown，不生成 XMind；生成用例仍使用既有 `qa.py build`。
 
 ## CodeBuddy 使用
 
@@ -100,7 +123,7 @@ flowchart TD
 
 ### 2. 工作流能力：Skills
 
-- **是什么**：6 个可独立触发、可组合执行的 QA Skills，其中 4 个属于核心交付链。
+- **是什么**：7 个可独立发现、可组合执行的 QA Skills，其中 4 个是正式用户工作流，1 个内部支撑，2 个可选能力。
 - **负责**：规定每类任务需要读取哪些规则、执行哪些步骤、输出什么结果。
 - **不负责**：复制核心规则全文或绕过证据和待确认门禁。
 - **何时使用**：用户意图命中需求分析、Diff、用例设计或产物验收时。
@@ -154,15 +177,16 @@ flowchart TD
 - **何时使用**：旧项目仍引用 `docs/codex`，或执行发布前验收时。
 - **主要目录**：[docs/codex](docs/codex/)。
 
-## 6 个 QA Skills
+## 7 个 QA Skills：4 个正式工作流与 3 个支撑/可选入口
 
-其中 `Requirement → Diff → Testcase → Artifact` 是 4 个核心交付链 Skills；知识管理和 API 自动化是按明确意图或证据命中的支撑型 Skills，不是每次任务都执行的主链步骤。
+正式用户入口只有 Requirement Review、Requirement Analysis、Testcase Design 和 Code Diff Analysis。Artifact Validation 是内部支撑；Knowledge 与 API Automation 是可选能力。
 
 | Skill | 触发场景 | 主要职责 | 主要输出 |
 | --- | --- | --- | --- |
-| [`qa-requirement-analysis`](skills/qa-requirement-analysis/SKILL.md) | 禅道、Markdown、截图、需求评审 | 需求理解、事实拆解、待确认点、验收基准、风险和回归范围 | 需求分析结果 |
-| [`qa-diff-impact-analysis`](skills/qa-diff-impact-analysis/SKILL.md) | Commit、Diff、分支、工作区变更 | 变更范围、调用链、需求覆盖、疑似风险和回归范围 | Diff 影响分析 |
+| [`qa-requirement-review`](skills/qa-requirement-review/SKILL.md) | 预审、冲突、遗漏、待确认点 | 需求事实、集中 blocking、非阻塞风险与 ready 判断 | 预审结论，不生成用例 |
+| [`qa-requirement-analysis`](skills/qa-requirement-analysis/SKILL.md) | 正式分析、范围、风险 | 业务及功能/数据/权限/接口/指标影响与回归范围 | 需求分析结果 |
 | [`qa-testcase-design`](skills/qa-testcase-design/SKILL.md) | 测试点、测试用例、XMind、P0/P1/P2 | 风险矩阵、去重、最小有效用例集和固定格式输出 | XMind Markdown |
+| [`qa-code-diff-analysis`](skills/qa-code-diff-analysis/SKILL.md) | Commit、Diff、PR、环境对比 | 前后端、接口、SQL、配置、上下游风险和回归范围 | Diff 影响分析与测试点 |
 | [`qa-artifact-validation`](skills/qa-artifact-validation/SKILL.md) | 校验、转换、发布、索引 | 报告、Markdown、Workbook、Manifest 和索引校验 | 校验结果和最终产物 |
 | [`qa-knowledge-management`](skills/qa-knowledge-management/SKILL.md) | 历史知识、DDL、指标、数据验证、SQL/REC | 检索、比较、草稿、确认后持久化和离线校验 | 知识快照、数据验证模型、SQL/REC 计划 |
 | [`qa-api-automation`](skills/qa-api-automation/SKILL.md) | 接口自动化分析、新建和维护 | 提取 Groovy/SQL 参数与分支，生成 Excel 和参数文本 | API Automation Model、`.xlsx`、参数文本 |
@@ -171,7 +195,7 @@ flowchart TD
 
 Skill 的工作流说明、章节标题、边界和用户可见提示词统一使用中文；`description` 采用“中文场景说明 + 精简英文触发关键词”，以兼顾中文使用体验和英文路由兼容性。Skill 名称、目录名、YAML/JSON 字段、Schema、枚举、固定 ID、命令参数和文件路径属于机器标识，继续保持英文且不得翻译。
 
-职责边界：需求 Skill 不直接渲染 XMind；Diff Skill 不凭代码行为定义业务预期；用例 Skill 不绕过待确认门禁；产物 Skill 不修改业务规则来让校验通过。
+职责边界：预审只判断 readiness；需求分析默认不渲染 XMind；Diff Skill 不凭代码行为定义业务预期；用例 Skill 不绕过待确认门禁；产物 Skill 不修改业务规则来让校验通过。
 
 ## 核心规则
 
@@ -211,6 +235,8 @@ Profile 是业务类型专项检查清单。只有需求、Diff、代码或历�
 
 ## 从需求到 XMind 的完整工作流
 
+日常使用者只需提供需求、可选用户确认和输出目录，由 Agent 在内存中完成需求、风险和用例语义组织后调用 `python scripts/qa.py build`；无需理解或手工维护展示分组、内部 ID、Evidence 继承字段或 Outline 元数据。Local 成功时始终只交付五个文件，核心文件为 `testcase.xmind`。只有真实业务范围、入口、步骤、预期、权限或口径无法确定时才阻断；可派生展示名称、标点、空格和轻微措辞只记录 Warning。
+
 显式“需求预审/评审、完整性检查、缺失冲突歧义检查”且未要求测试用例/XMind，或明确“只分析问题暂不生成用例”时使用 `pre_review`。它复用 Requirement Analysis、Evidence、Fact 和 Confirmation，只输出预审范围、需求理解、已明确内容、问题清单、待确认、风险影响及 `ready / conditionally_ready / not_ready` 结论；不生成 Risk Matrix、Testcase Model、测试用例、XMind、Manifest、Index、SQL 或 API 自动化产物，结束后也不自动进入正式流程。同时要求“需求评审并生成测试用例/XMind”和普通“分析需求并编写测试用例”均不进入该模式，继续执行下述两阶段链。
 
 用户只需提出普通生成请求。系统按“聊天集中确认、回答后一次正式生成”处理：
@@ -242,6 +268,7 @@ flowchart TD
 ## 快速校验与发布校验
 
 - 日常完整生成：只加载 [精简运行契约](rules/templates/qa-generation-runtime-contract.md)，再运行 `python scripts/qa.py build --requirement <requirement.json> --risk <risk.json> --testcase <testcase.json> --source-file <requirement-source> [--source-file <user-confirmation.md>]`。`build` 固定为 Local 并只交付五项文件；明确要求仓库 Formal 归档时改用 `python scripts/qa.py archive ...`，不再使用 profile 参数或自然语言模式推断。
+- 框架稳定性验证：运行 `python scripts/qa.py regression`，在隔离临时目录连续执行固定真实需求基准，不修改 `qa-output`、Index 或业务输入。
 - 规则或版本发布：修改 rules、skills、scripts、tests、RULE_VERSION、CHANGELOG 或 CI 时运行 `python scripts/qa_repo.py release`。该入口保留全量单元测试、全部正式历史产物、内存契约、Skill、版本、仓库文档、知识库、CI 和跨平台相关门禁。
 
 ## 分析报告模式

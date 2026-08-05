@@ -11,6 +11,8 @@
 - `skills/`：CodeBuddy 原生 Skill 包装入口。
 - 各包装 Skill 只引用根目录对应的正式 `skills/*/SKILL.md`。
 - 本目录不保存核心规则、业务 Profile、Python 契约、校验脚本或测试产物。
+- 正式用户入口：`qa-requirement-review`、`qa-requirement-analysis`、`qa-testcase-design`、`qa-code-diff-analysis`。
+- 内部支撑：`qa-artifact-validation`；可选能力：`qa-knowledge-management`、`qa-api-automation`。
 
 ## 使用入口
 

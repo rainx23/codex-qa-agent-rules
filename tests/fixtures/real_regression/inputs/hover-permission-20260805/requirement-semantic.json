@@ -1,0 +1,47 @@
+{
+  "schema_version": "2.0.0",
+  "analysis_id": "AN-HOVER-PERMISSION-20260805",
+  "report_mode": "requirement",
+  "source_type": "requirement",
+  "source_ids": ["SOURCE-REQ", "SOURCE-IMG-1", "SOURCE-IMG-2"],
+  "analysis_scope": "临底主列表、临底汇总及汇总卡相关弹窗的悬浮内容、展示条件与外层字段权限状态绑定",
+  "business_goal": "确保悬浮计算明细与外层字段来源一致，并随外层字段权限同步脱敏或解密，避免悬浮信息越权和口径不一致",
+  "acceptance_basis": "指定入口按交易顺序展示悬浮；悬浮各组成字段与外层同名字段逐项一致并同步权限状态；汇总卡与弹窗悬浮满足需求给出的映射关系",
+  "facts": [
+    {"fact_id":"FACT-BASE","category":"confirmed","statement":"底仓浮盈悬浮中的底仓浮盈额、持底买额和持底市值分别绑定外层同名字段的值与权限状态。","source_type":"requirement","source_reference":"requirement-source.md:3-8","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-T0-ENTRY","category":"confirmed","statement":"T0利额及T0/底仓利额悬浮适用于需求列出的主列表弹窗、汇总弹窗及历程入口；四个主列表弹窗仅先卖后买、先买后卖场景有悬浮。","source_type":"requirement","source_reference":"requirement-source.md:10-14","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-T0-MAP","category":"confirmed","statement":"悬浮的已完T比与比例绑定外层已完T比，T0盈率与盈利绑定外层T0盈率，T0利额与做T额绑定外层T0利额。","source_type":"requirement","source_reference":"requirement-source.md:14-14","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-CARD","category":"confirmed","statement":"汇总卡的变仓、底浮盈、T0盈提供悬浮，金额和比率在外层解密后悬浮对应字段同步解密。","source_type":"requirement","source_reference":"requirement-source.md:16-19","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-CHANGE","category":"confirmed","statement":"变仓股弹窗的新增底仓浮盈额、新增持底买额和新增持底市值在悬浮与列表间逐项绑定并同步权限状态。","source_type":"requirement","source_reference":"requirement-source.md:21-25","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-ALLOC","category":"confirmed","statement":"分配做T汇总弹窗的做T额比悬浮中，做T额和分配市值与弹窗列表对应字段一致。","source_type":"requirement","source_reference":"requirement-source.md:27-30","confidence":"high","affects_core_expectation":true},
+    {"fact_id":"FACT-CARRY","category":"inferred","statement":"未明确变更的脱敏样式、悬浮触发方式、精度、颜色和空值样式沿用现状。","source_type":"requirement","source_reference":"requirement-source.md:32-35","confidence":"medium","affects_core_expectation":false,"handling":"作为建议确认项，不阻塞核心字段绑定和权限联动验收"}
+  ],
+  "confirmation_points": [
+    {"confirmation_id":"CONF-SUG-001","severity":"suggested","statement":"确认脱敏样式、悬浮触发方式、精度、颜色及空值样式是否均沿用现状。","fact_ids":["FACT-CARRY"],"status":"open"}
+  ],
+  "risks": [
+    {"risk_id":"RISK-BASE-PERM","statement":"底仓浮盈悬浮与列表字段权限状态不一致，可能泄露金额或显示错误计算明细。","test_priority":"P0","evidence_state":"已确认"},
+    {"risk_id":"RISK-T0-VISIBILITY","statement":"主列表非先卖后买/先买后卖场景误显示悬浮，或目标场景不显示。","test_priority":"P0","evidence_state":"已确认"},
+    {"risk_id":"RISK-T0-MAP","statement":"T0悬浮组成字段绑定错误或未随外层权限同步。","test_priority":"P0","evidence_state":"已确认"},
+    {"risk_id":"RISK-CARD-PERM","statement":"汇总卡金额或比率解密后悬浮未同步，或悬浮越权提前解密。","test_priority":"P0","evidence_state":"已确认"},
+    {"risk_id":"RISK-CHANGE-PERM","statement":"变仓股弹窗新增底仓浮盈组成字段与列表值或权限状态不一致。","test_priority":"P0","evidence_state":"已确认"},
+    {"risk_id":"RISK-ALLOC-MAP","statement":"做T额比悬浮的做T额或分配市值与列表字段不一致。","test_priority":"P1","evidence_state":"已确认"},
+    {"risk_id":"RISK-EDGE","statement":"负值、大额、零值或独立字段授权组合下悬浮格式、符号或权限联动错误。","test_priority":"P1","evidence_state":"已确认"}
+  ],
+  "acceptance_criteria": [
+    {"criterion_id":"REQ-BASE","statement":"底仓浮盈悬浮三个组成字段与外层同名字段值、符号、格式和权限状态逐项一致。","fact_ids":["FACT-BASE"],"risk_ids":["RISK-BASE-PERM","RISK-EDGE"]},
+    {"criterion_id":"REQ-T0-VIS","statement":"四个主列表弹窗仅先卖后买和先买后卖显示悬浮，其余成交顺序不显示；汇总及历程入口按需求显示。","fact_ids":["FACT-T0-ENTRY"],"risk_ids":["RISK-T0-VISIBILITY"]},
+    {"criterion_id":"REQ-T0-MAP","statement":"T0悬浮的三组字段与外层对应字段值及权限状态一致。","fact_ids":["FACT-T0-MAP"],"risk_ids":["RISK-T0-MAP","RISK-EDGE"]},
+    {"criterion_id":"REQ-CARD","statement":"汇总卡变仓、底浮盈、T0盈悬浮中的金额和比率与外层同步脱敏或解密。","fact_ids":["FACT-CARD"],"risk_ids":["RISK-CARD-PERM"]},
+    {"criterion_id":"REQ-CHANGE","statement":"变仓股弹窗新增底仓浮盈三个组成字段与列表同名字段逐项一致并同步权限。","fact_ids":["FACT-CHANGE"],"risk_ids":["RISK-CHANGE-PERM","RISK-EDGE"]},
+    {"criterion_id":"REQ-ALLOC","statement":"分配做T汇总弹窗做T额比悬浮中的做T额、分配市值与列表对应字段一致。","fact_ids":["FACT-ALLOC"],"risk_ids":["RISK-ALLOC-MAP","RISK-EDGE"]}
+  ],
+  "regression_scope": ["临底主列表相关弹窗及历程","临底汇总相关弹窗及历程","汇总卡变仓/底浮盈/T0盈","汇总卡变仓股弹窗","汇总卡分配做T汇总弹窗","字段级权限与脱敏解密"],
+  "matched_profiles": ["permission-security"],
+  "data_validation_required": "not_required",
+  "data_validation_reason": "本次验收可通过页面外层字段与悬浮字段逐项对照完成，不要求构造数据库口径。",
+  "recommended_validation_method": "not_applicable",
+  "sql_generation_status": "not_required",
+  "validation_missing_information": [],
+  "condition_matrix_required": false
+}

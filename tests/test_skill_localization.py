@@ -12,7 +12,7 @@ class SkillLocalizationTests(unittest.TestCase):
     def test_all_skills_keep_machine_identifiers_and_use_chinese_descriptions(self):
         skills_root = ROOT / "skills"
         skill_dirs = sorted(path for path in skills_root.iterdir() if path.is_dir())
-        self.assertEqual(6, len(skill_dirs))
+        self.assertEqual(7, len(skill_dirs))
         for skill_dir in skill_dirs:
             skill_file = skill_dir / "SKILL.md"
             text = skill_file.read_text(encoding="utf-8")
@@ -34,8 +34,9 @@ class SkillLocalizationTests(unittest.TestCase):
 
     def test_chinese_and_english_trigger_words_are_retained(self):
         expected = {
+            "qa-requirement-review": (("预审", "待确认"), ("Requirement review", "readiness")),
             "qa-requirement-analysis": (("需求", "分析"), ("Requirement analysis", "Markdown")),
-            "qa-diff-impact-analysis": (("Diff", "影响"), ("Diff impact analysis", "commit")),
+            "qa-code-diff-analysis": (("Diff", "代码"), ("Code diff analysis", "regression")),
             "qa-testcase-design": (("测试用例", "XMind"), ("Testcase design", "XMind Markdown")),
             "qa-artifact-validation": (("校验", "产物"), ("Artifact validation", "manifest")),
             "qa-knowledge-management": (("知识", "DDL"), ("Knowledge management", "DDL")),

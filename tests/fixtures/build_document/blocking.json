@@ -1,0 +1,5 @@
+{
+  "requirement": {"title": "范围待确认需求", "summary": "入口范围未知。", "confirmed_scope": []},
+  "blocking_questions": [{"code": "BUSINESS_SCOPE_UNRESOLVED", "question": "本次改动覆盖哪个入口？"}],
+  "testcases": []
+}

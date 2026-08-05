@@ -1,0 +1,60 @@
+{
+  "schema_version": "2.0.0",
+  "matrix_id": "RISK-MATRIX-TYGB-RENAME-20260805",
+  "analysis_ids": ["ANALYSIS-TYGB-RENAME-20260805"],
+  "risk_items": [
+    {
+      "risk_id": "RISK-NAME",
+      "risk_title": "指定入口术语改名遗漏或不一致",
+      "risk_level": "high",
+      "requirement_ids": ["REQ-NAME"],
+      "fact_ids": ["FACT-SCOPE", "FACT-RENAME"],
+      "change_ids": [],
+      "business_entry": "汇总卡片",
+      "business_entries": ["汇总卡片", "实际交易问号提示", "主列表"],
+      "business_object": "股盈利比字段展示名称",
+      "conditions": ["环境为模拟交易或正式交易"],
+      "data_shapes": ["字段名称", "提示标题与指标说明标签", "列表列名"],
+      "core_action": "访问三个指定入口并查看字段名称",
+      "core_assertion": "三个指定入口均展示“T盈股比”且不展示旧名称“股盈利比”",
+      "business_impact": "high",
+      "test_priority": "P0",
+      "evidence_state": "已确认",
+      "regression_scope": "核心回归",
+      "merge_key": "术语改名-指定入口一致性",
+      "testcase_ids": ["TC-NAME"],
+      "disposition_status": "covered",
+      "disposition_reason": "由术语改名一致性用例覆盖。"
+    },
+    {
+      "risk_id": "RISK-REGRESSION",
+      "risk_title": "文案改名引入数值格式或交互回归",
+      "risk_level": "medium",
+      "requirement_ids": ["REQ-PRESERVE"],
+      "fact_ids": ["FACT-PRESERVE"],
+      "change_ids": [],
+      "business_entry": "汇总卡片",
+      "business_entries": ["汇总卡片", "实际交易问号提示", "主列表"],
+      "business_object": "T盈股比字段的数值、说明和列表交互",
+      "conditions": ["字段展示名称已改为“T盈股比”"],
+      "data_shapes": ["百分比值", "指标定义文本", "列位置", "排序状态"],
+      "core_action": "查看数值和指标说明并操作主列表排序",
+      "core_assertion": "数值及百分比格式不变，指标定义仍为“T0利润>0的T0股占比”，列顺序及排序结果规则不变",
+      "business_impact": "medium",
+      "test_priority": "P1",
+      "evidence_state": "已确认",
+      "regression_scope": "关联回归",
+      "merge_key": "术语改名-非文案属性保持",
+      "testcase_ids": ["TC-PRESERVE"],
+      "disposition_status": "covered",
+      "disposition_reason": "由非文案属性回归用例覆盖。"
+    }
+  ],
+  "coverage_summary": {
+    "total_risks": 2,
+    "covered_risks": 2,
+    "p0_risks": 1,
+    "p0_covered": 1
+  }
+}
+

@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import copy
-import hashlib
 import json
 import re
 import tempfile
@@ -36,6 +35,7 @@ from qa_validation import (
     make_issue,
     model_issues_from_messages,
     shared_entry_scope_details,
+    shared_entry_scope_render_projection,
     testcase_details,
     validate_expected_results_consistency,
     validate_markdown_text,
@@ -80,7 +80,7 @@ _BRANCH_ENTRY_ALIASES = (
 def _normalize_existing_entry_branch(
     branch: dict[str, Any], *, pointer: str, log: list[dict[str, Any]],
 ) -> None:
-    """Bind existing real branch metadata to its steps before preflight."""
+    """Normalize existing real branch metadata without rewriting business prose."""
 
     explicit = str(branch.get("entry_name", "")).strip()
     alias = next(
@@ -97,26 +97,15 @@ def _normalize_existing_entry_branch(
     if alias:
         for field in _BRANCH_ENTRY_ALIASES:
             branch.pop(field, None)
-    steps = branch.get("steps", [])
-    if not entry_name or not isinstance(steps, list) or not steps:
-        return
-    normalized = [
-        str(step) if entry_name in str(step) else f"在【{entry_name}】，{step}"
-        for step in steps
-    ]
-    if normalized == steps:
-        return
-    before = copy.deepcopy(steps)
-    branch["steps"] = normalized
-    log.append({
-        "action_type": "deterministic_normalization",
-        "stage": "normalize_testcase_structure", "artifact": "testcase",
-        "json_pointer": pointer + "/steps",
-        "reason": "bound existing real entry metadata to branch steps before official preflight",
-        "action": f"prefixed steps with entry {entry_name}",
-        "before_hash": hashlib.sha256(json.dumps(before, ensure_ascii=False).encode()).hexdigest(),
-        "after_hash": hashlib.sha256(json.dumps(normalized, ensure_ascii=False).encode()).hexdigest(),
-    })
+    if entry_name and (entry_name != explicit or alias):
+        log.append({
+            "action_type": "deterministic_normalization",
+            "stage": "normalize_testcase_structure", "artifact": "testcase",
+            "json_pointer": pointer + "/entry_name",
+            "reason": "normalized existing real entry metadata",
+            "action": f"resolved entry_name={entry_name}",
+            "before_hash": None, "after_hash": None,
+        })
 
 
 def normalize_testcase_structure(
@@ -252,10 +241,29 @@ def _build_shared_entry_scope(
     scope = testcase.get("shared_entry_scope")
     if not isinstance(scope, dict):
         return
-    scope_id = str(scope.get("scope_id", "SCOPE-001"))
+    before_scope = copy.deepcopy(scope)
+    scope_id = str(scope.get("scope_id") or "SCOPE-001")
+    scope["scope_id"] = scope_id
+    scope["scope_title"] = SHARED_ENTRY_SCOPE_TITLE
+    scope_is_global = bool(
+        scope.get("scope_type") == "global"
+        or scope.get("global_scope") is True
+        or scope.get("applies_to_all_entries") is True
+        or before_scope.get("scope_title") == SHARED_ENTRY_SCOPE_TITLE
+    )
+    scope["scope_type"] = "global" if scope_is_global else "scoped"
     declared_tc_ids = {
         str(value) for value in scope.get("applies_to_tc_ids", []) if str(value)
     }
+    if not declared_tc_ids:
+        declared_tc_ids = {
+            str(case.get("tc_id")) for case in cases
+            if case.get("shared_entry_scope_id") == scope_id
+            or any(marker in str(case.get("common_entry", "")) for marker in ("适用入口范围", "全局适用"))
+        }
+    if not declared_tc_ids and scope.get("applies_to_all_entries") is True:
+        declared_tc_ids = {str(case.get("tc_id")) for case in cases if case.get("tc_id")}
+    scope["applies_to_tc_ids"] = sorted(declared_tc_ids)
     for case in cases:
         if str(case.get("tc_id")) in declared_tc_ids:
             case.setdefault("shared_entry_scope_id", scope_id)
@@ -263,11 +271,55 @@ def _build_shared_entry_scope(
     groups = [item for item in scope.get("groups", []) if isinstance(item, dict)]
     for index, group in enumerate(groups, 1):
         group.setdefault("group_id", f"{scope_id}-G{index:03d}")
+        explicit_name = next((str(group.get(field, "")).strip() for field in (
+            "group_name", "scope_name", "title", "entry_name", "branch_title"
+        ) if str(group.get(field, "")).strip()), "")
+        if explicit_name:
+            group["group_name"] = explicit_name
+        elif scope_is_global:
+            group["group_name"] = "全局适用"
+        else:
+            structural_name = next((str(group.get(field, "")).strip() for field in (
+                "level_1", "page_name", "list_name", "card_name", "dialog_name"
+            ) if str(group.get(field, "")).strip()), "")
+            if structural_name:
+                group["group_name"] = structural_name
+            else:
+                group["group_name"] = "适用范围"
+        raw_subgroups = group.get("subgroups")
+        if not isinstance(raw_subgroups, list):
+            subgroup_name = next((str(group.get(field, "")).strip() for field in (
+                "level_2", "subgroup_name", "page_name", "list_name", "card_name", "dialog_name"
+            ) if str(group.get(field, "")).strip()), "适用入口" if scope_is_global else "入口")
+            raw_subgroups = [{"subgroup_name": subgroup_name, "entries": group.get("entries", [])}]
+            group["subgroups"] = raw_subgroups
+        for subgroup_index, subgroup in enumerate(raw_subgroups):
+            if not isinstance(subgroup, dict):
+                continue
+            subgroup_name = next((str(subgroup.get(field, "")).strip() for field in (
+                "subgroup_name", "scope_name", "title", "entry_name", "branch_title", "level_2"
+            ) if str(subgroup.get(field, "")).strip()), "适用入口" if scope_is_global else "入口")
+            subgroup["subgroup_name"] = subgroup_name
+            subgroup["entries"] = [
+                {"entry_name": str(entry).strip()} if isinstance(entry, str) else entry
+                for entry in subgroup.get("entries", [])
+            ]
+        for alias in ("scope_name", "title", "entry_name", "branch_title", "level_1", "level_2", "entries"):
+            group.pop(alias, None)
+        group["scope_type"] = scope["scope_type"]
     if len(groups) == 1:
         group = groups[0]
         group.setdefault("applies_to_tc_ids", [str(case.get("tc_id")) for case in linked])
         for case in linked:
             case.setdefault("shared_scope_group_id", group["group_id"])
+    if scope != before_scope:
+        log.append({
+            "action_type": "deterministic_normalization", "stage": "normalize_testcase_structure",
+            "artifact": "testcase", "json_pointer": "/testcase/shared_entry_scope",
+            "reason": "normalized shared entry scope into canonical outline groups before model contract",
+            "action": "derive stable scope, group, subgroup, entry, and testcase bindings",
+            "before_hash": None, "after_hash": None,
+        })
 
 
 def _id_map(items: list[dict[str, Any]], field: str, prefix: str) -> dict[str, str]:
@@ -865,7 +917,7 @@ def _render_testcase_markdown_source(testcase: dict[str, Any]) -> str:
             group_id = str(group.get("group_id", ""))
             applies = ",".join(str(value) for value in group.get("applies_to_tc_ids", []))
             marker = f"[GROUP:{group_id};TC:{applies}] " if group_id else ""
-            lines.append(f"        - {marker}{group['group_name']}")
+            lines.append(f"        - {marker}{str(group.get('group_name') or '全局适用')}")
             for subgroup in group.get("subgroups", []):
                 lines.append(f"            - {subgroup['subgroup_name']}")
                 for entry in subgroup.get("entries", []):
@@ -1368,10 +1420,7 @@ def validate_entry_coverage_consistency(
     if outline is not None:
         rendered_scope = shared_entry_scope_details(outline)
         if isinstance(scope, dict):
-            expected_scope = {
-                "scope_title": SHARED_ENTRY_SCOPE_TITLE,
-                "groups": scope.get("groups", []),
-            }
+            expected_scope = shared_entry_scope_render_projection(scope)
             if rendered_scope != expected_scope:
                 add(
                     "SHARED_ENTRY_SCOPE_NOT_RENDERED",

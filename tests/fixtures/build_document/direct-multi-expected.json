@@ -1,0 +1,10 @@
+{
+  "requirement": {"title": "权限联动验证", "summary": "权限变化影响操作入口。", "confirmed_scope": ["管理员和普通用户"]},
+  "testcases": [
+    {"primary_dimension": "权限测试", "layout": "direct", "business_path": ["权限管理", "操作入口"], "test_point": "角色权限联动", "steps": [
+      {"action": "管理员开启目标权限并保存", "expected_results": ["保存成功", "目标操作入口立即可见"]},
+      {"action": "普通用户刷新页面", "expected_results": ["目标操作入口保持不可见"]}
+    ], "source_refs": [{"path": "tests/fixtures/raw_input_regression/permission-confirmed/requirement-source.md"}, {"path": "tests/fixtures/raw_input_regression/permission-confirmed/user-confirmation.md"}]}
+  ],
+  "confirmations": [{"question": "普通用户是否无权限", "answer": "确认无权限", "captured_at": "时间格式不固定也不阻断"}]
+}

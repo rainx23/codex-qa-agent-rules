@@ -27,6 +27,12 @@ FIELD_ALIASES: dict[tuple[str, str], dict[str, str]] = {
 }
 UNSUPPORTED_RISK_FIELDS = ("risk_description", "risk_implication", "risk_category")
 DATA_VALIDATION_ALIASES = {"yes": "required", "no": "not_required"}
+DIMENSION_ALIASES = {
+    "边界测试": "功能测试",
+    "边界值测试": "功能测试",
+    "安全测试": "权限测试",
+    "UI测试": "功能测试",
+}
 
 
 class NormalizationError(ValueError):
@@ -546,8 +552,10 @@ def _derive_invocation_evidence(
     confirmations = _confirmation_source_records(root, registry)
     entries_by_type = {
         source_type: [
-            entry for entry in registry
+        entry for entry in registry
             if _source_type_for_path(str(entry.get("source_path", ""))) == source_type
+            and Path(str(entry.get("source_path", ""))).suffix.casefold()
+            in {".md", ".txt", ".json", ".yaml", ".yml", ".sql", ".csv"}
         ]
         for source_type in ("requirement", "user_confirmation")
     }
@@ -594,6 +602,13 @@ def _derive_invocation_evidence(
             )
 
     for index, point in enumerate(requirement.get("confirmation_points", [])):
+        if isinstance(point, dict) and point.get("status") == "open":
+            point["status"] = "pending"
+            _record(
+                log, f"/requirement/confirmation_points/{index}/status",
+                "normalized open confirmation to pending",
+                before="open", after="pending",
+            )
         if not isinstance(point, dict) or point.get("status") != "resolved":
             continue
         confirmation_id = str(point.get("confirmation_id", ""))
@@ -839,6 +854,17 @@ def normalize_source_models(
     ]
     for index, case in enumerate(cases):
         pointer = f"/testcase/cases/{index}"
+        original_dimension = str(case.get("dimension", ""))
+        if original_dimension in DIMENSION_ALIASES:
+            case["dimension"] = DIMENSION_ALIASES[original_dimension]
+            secondary = list(case.get("secondary_dimensions", []))
+            if original_dimension in {"边界测试", "边界值测试"} and "异常测试" not in secondary:
+                secondary.append("异常测试")
+            case["secondary_dimensions"] = secondary
+            _record(
+                log, f"{pointer}/dimension", "mapped semantic dimension to fixed XMind dimension",
+                before=original_dimension, after=case["dimension"],
+            )
         case.setdefault("secondary_dimensions", [])
         case.setdefault("change_ids", [])
         case.setdefault("historical_defect_ids", [])
@@ -892,6 +918,13 @@ def normalize_source_models(
             case["common_entry"] = entries[0] if len(entries) == 1 else None
         case.setdefault("module_level_1", None)
         case.setdefault("module_level_2", None)
+        shared_scope_marker = any(
+            marker in str(case.get("common_entry", ""))
+            for marker in ("适用入口范围", "全局适用")
+        )
+        if shared_scope_marker and isinstance(testcase.get("shared_entry_scope"), dict):
+            case.setdefault("shared_entry_scope_id", str(testcase["shared_entry_scope"].get("scope_id") or "SCOPE-001"))
+            case["common_entry"] = None
         if not case.get("entry_branches") and case.get("module_level_1") and case.get("module_level_2"):
             if case.get("common_entry") is not None:
                 before = copy.deepcopy(case)

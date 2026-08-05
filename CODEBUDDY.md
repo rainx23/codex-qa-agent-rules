@@ -27,6 +27,8 @@ CodeBuddy 原生 Skill 入口位于：
 
 这些文件只负责把任务路由到根目录 `skills/` 中的正式 Skill，不保存第二份正式工作流正文。
 
+四个正式用户入口与 Codex 完全一致：`qa-requirement-review`、`qa-requirement-analysis`、`qa-testcase-design`、`qa-code-diff-analysis`。其他包装分别属于内部支撑或可选能力，分类以根 `skills/README.md` 为准。
+
 ## 修改与校验
 
 修改规则、Skill、脚本、测试、目录、README、版本或发布内容时，必须先读取：

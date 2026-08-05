@@ -1,0 +1,9 @@
+{
+  "requirement": {"title": "全局入口指标展示", "summary": "多个入口共同验证指标边界。", "confirmed_scope": ["模拟与正式交易"], "shared_entry_scope": [
+    {"name": "模拟交易", "groups": [{"name": "列表与弹窗", "entries": ["模拟入口1", "模拟入口2", "模拟入口3"]}]},
+    {"name": "正式交易", "groups": [{"name": "列表与弹窗", "entries": ["正式入口1", "正式入口2", "正式入口3"]}]}
+  ]},
+  "testcases": [
+    {"primary_dimension": "数据测试", "business_path": ["指标展示"], "test_point": "零值负值大数及单位", "steps": [{"action": "依次查看零值、负值、万级和亿级数据", "expected_results": ["零值显示为0", "负值保留负号", "10000显示为1万且100000000显示为1亿"]}], "source_refs": [{"path": "tests/fixtures/raw_input_regression/shared-global/requirement-source.md"}], "internal_tags": ["全局适用", "模拟", "正式"]}
+  ]
+}

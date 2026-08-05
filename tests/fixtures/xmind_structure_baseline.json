@@ -1,0 +1,38 @@
+{
+  "markdown_syntax": {
+    "node_marker": "- ",
+    "indent_spaces": 4,
+    "root_count": 1,
+    "headings_allowed": false
+  },
+  "dimension_order": [
+    "功能测试",
+    "数据测试",
+    "异常测试",
+    "权限测试",
+    "导出测试",
+    "兼容性测试",
+    "回归测试",
+    "SQL验证"
+  ],
+  "tc_pattern": "^TC\\d{3}$",
+  "layouts": {
+    "grouped_single": ["root", "dimension", "common_entry", "tc", "test_point", "step", "expected"],
+    "direct_single": ["root", "dimension", "tc", "module_level_1", "module_level_2", "step", "expected"],
+    "grouped_multi": ["root", "dimension", "common_entry", "tc", "test_point", "entry", "step", "expected"],
+    "direct_multi": ["root", "dimension", "tc", "module_level_1", "module_level_2", "entry", "step", "expected"],
+    "shared_scope": ["root", "shared_scope_title", "group", "subgroup", "entry_leaf"]
+  },
+  "shared_scope": {
+    "rendered_label": "适用入口（以下全部TC均需逐项执行）",
+    "minimum_entry_leaves": 6,
+    "ordering": "before_dimensions"
+  },
+  "forbidden_fixed_labels": ["前置条件", "操作步骤", "预期结果", "优先级"],
+  "step_expected": {
+    "minimum_expected_per_step": 1,
+    "multiple_expected_children_allowed": true,
+    "preserve_order": true
+  }
+}
+

@@ -897,6 +897,7 @@ def testcase_schema(version: str) -> dict[str, Any]:
         ["group_name", "subgroups"],
         {
             "group_id": _string(),
+            "scope_type": {"enum": ["global", "scoped"]},
             "applies_to_tc_ids": {"type": "array", "items": _string(pattern=TC_PATTERN), "uniqueItems": True},
             "group_name": _string(),
             "subgroups": {"type": "array", "items": shared_scope_subgroup, "minItems": 1},
@@ -906,6 +907,7 @@ def testcase_schema(version: str) -> dict[str, Any]:
         ["scope_id", "scope_title", "applies_to_tc_ids", "groups"],
         {
             "scope_id": _string(),
+            "scope_type": {"enum": ["global", "scoped"]},
             "scope_title": {"const": "适用入口（以下全部TC均需逐项执行）"},
             "applies_to_tc_ids": {"type": "array", "items": _string(pattern=TC_PATTERN), "minItems": 1, "uniqueItems": True},
             "groups": {"type": "array", "items": shared_scope_group, "minItems": 1},

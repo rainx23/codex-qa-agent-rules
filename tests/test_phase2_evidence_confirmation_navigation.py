@@ -279,7 +279,7 @@ class Phase2ContractsTests(unittest.TestCase):
         self.assertEqual(1, len(deduplicated))
         self.assertEqual(["RISK-001", "TC001", "TC002"], deduplicated[0]["details"]["affected_objects"])
 
-    def test_25_builder_makes_each_existing_entry_branch_diagnostic(self):
+    def test_25_builder_preserves_existing_branch_business_prose(self):
         requirement, risk, testcase = self.semantic_models()
         testcase["cases"][0]["entry_branches"] = [
             {"branch_id": "B-1", "entry_name": "主列表", "steps": ["点击问号"], "expected_results": ["显示说明"]},
@@ -288,8 +288,10 @@ class Phase2ContractsTests(unittest.TestCase):
         testcase["cases"][0]["steps"] = []
         testcase["cases"][0]["expected_results"] = []
         models = build_models(requirement, risk, testcase)
-        for branch in models.testcase["cases"][0]["entry_branches"]:
-            self.assertTrue(branch["steps"][0].startswith(f"在【{branch['entry_name']}】"))
+        self.assertEqual(
+            ["点击问号", "点击问号"],
+            [branch["steps"][0] for branch in models.testcase["cases"][0]["entry_branches"]],
+        )
 
     def test_26_explicit_entry_name_precedes_branch_title(self):
         testcase = {"cases": [{"entry_branches": [{
@@ -300,7 +302,7 @@ class Phase2ContractsTests(unittest.TestCase):
         normalize_testcase_structure({}, {"risk_items": []}, testcase, log)
         branch = testcase["cases"][0]["entry_branches"][0]
         self.assertEqual("主列表入口", branch["entry_name"])
-        self.assertEqual("在【主列表入口】，点击问号", branch["steps"][0])
+        self.assertEqual("点击问号", branch["steps"][0])
         self.assertNotIn("title", branch)
 
     def test_27_branch_title_supplies_real_entry_name(self):
@@ -311,7 +313,7 @@ class Phase2ContractsTests(unittest.TestCase):
         normalize_testcase_structure({}, {"risk_items": []}, testcase, [])
         branch = testcase["cases"][0]["entry_branches"][0]
         self.assertEqual("实际交易明细入口", branch["entry_name"])
-        self.assertEqual("在【实际交易明细入口】，点击问号", branch["steps"][0])
+        self.assertEqual("点击问号", branch["steps"][0])
 
     def test_28_entry_step_normalization_is_idempotent_and_branch_local(self):
         testcase = {"cases": [{"entry_branches": [
@@ -323,8 +325,8 @@ class Phase2ContractsTests(unittest.TestCase):
         normalize_testcase_structure({}, {"risk_items": []}, testcase, [])
         self.assertEqual(once, testcase)
         first, second = testcase["cases"][0]["entry_branches"]
-        self.assertNotIn(second["entry_name"], first["steps"][0])
-        self.assertNotIn(first["entry_name"], second["steps"][0])
+        self.assertEqual("点击问号", first["steps"][0])
+        self.assertEqual("点击问号", second["steps"][0])
 
     def test_29_missing_real_entry_still_blocks_without_placeholder(self):
         testcase = {"cases": [{

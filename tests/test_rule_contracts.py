@@ -50,7 +50,7 @@ class RuleContractTests(unittest.TestCase):
         zentao = ROOT / "rules/profiles/zentao.md"
         self.assertTrue(contract.is_file())
         self.assertTrue(zentao.is_file())
-        for skill_name in ("qa-diff-impact-analysis", "qa-artifact-validation"):
+        for skill_name in ("qa-code-diff-analysis", "qa-artifact-validation"):
             text = (ROOT / "skills" / skill_name / "SKILL.md").read_text(encoding="utf-8")
             self.assertIn("analysis-report-contract.md", text)
         requirement_skill = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")

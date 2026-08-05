@@ -37,10 +37,12 @@ from qa_contracts import (
 from qa_model_normalizer import NormalizationError
 from qa_validation import (
     ValidationError,
+    deduplicate_issues,
     issues_from_messages,
     make_issue,
+    model_issues_from_messages,
     run_task_validation,
-    summarize_issues,
+    summarize_issues, partition_issues,
     validate_testcase_model_contract,
 )
 from render_delivery_summary import render_delivery_summary
@@ -67,8 +69,8 @@ def _relative(root: Path, path: Path) -> str:
     resolved = path.resolve()
     try:
         return resolved.relative_to(root.resolve()).as_posix()
-    except ValueError as exc:
-        raise BuildFailure(f"路径必须位于仓库内：{path}") from exc
+    except ValueError:
+        return str(resolved)
 
 
 def _record(stage: str, started: float, status: str, **extra: Any) -> dict[str, Any]:
@@ -585,6 +587,11 @@ def _render_generation_report(
         item for item in models.requirement.get("confirmation_points", [])
         if item.get("severity") != "blocking" and item.get("status") == "pending"
     ]
+    validation_warnings = deduplicate_issues([
+        warning
+        for stage in stages
+        for warning in stage.get("details", {}).get("warnings", [])
+    ])
     lines = [
         "# Generation Report", "",
         "## 用例数量", "", f"- {len(cases)}", "",
@@ -613,6 +620,14 @@ def _render_generation_report(
         lines.extend(
             f"- [{item.get('confirmation_id')}] {item.get('question') or item.get('statement')}"
             for item in suggested
+        )
+    else:
+        lines.append("- 无")
+    lines.extend(["", "## Warning", ""])
+    if validation_warnings:
+        lines.extend(
+            f"- [{item.get('error_code')}] {item.get('message')}"
+            for item in validation_warnings
         )
     else:
         lines.append("- 无")
@@ -826,18 +841,19 @@ def _build_artifacts_internal(
         ) from exc
     started = time.perf_counter()
     contract_issues = validate_testcase_model_contract(models.testcase)
+    blocking_contract_issues, contract_warnings = partition_issues(contract_issues)
     stages.append(_record(
         "model_contract",
         started,
-        "failed" if contract_issues else "passed",
-        error_count=len(contract_issues),
-        details={"issues": contract_issues},
+        "failed" if blocking_contract_issues else "passed",
+        error_count=len(blocking_contract_issues),
+        details={"issues": blocking_contract_issues, "warnings": contract_warnings},
     ))
-    if contract_issues:
+    if blocking_contract_issues:
         blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
             root=root,
             output_dir=output_dir,
-            issues=contract_issues,
+            issues=blocking_contract_issues,
             stages=stages,
             normalization_log=models.normalization_log,
             build_audit_path=resolved_build_audit,
@@ -846,7 +862,7 @@ def _build_artifacts_internal(
         )
         raise BuildFailure(
             "Testcase Model Contract failed",
-            contract_issues,
+            blocking_contract_issues,
             audit_path=blocked_audit,
             diagnostic_path=blocked_diagnostic,
         )
@@ -895,14 +911,17 @@ def _build_artifacts_internal(
         root, models, report_text, markdown_text, outline, profile=profile
     )
     _assert_no_new_temporary_python(root, python_baseline)
-    if issues or outline is None:
+    blocking_issues, preflight_warnings = partition_issues(issues)
+    if blocking_issues or outline is None:
         stages.append(_record(
-            "official_preflight", started, "failed", error_count=len(issues), errors=issues
+            "official_preflight", started, "failed",
+            error_count=len(blocking_issues), errors=blocking_issues,
+            details={"warnings": preflight_warnings},
         ))
         blocked_audit, blocked_diagnostic = _write_blocked_build_audit(
             root=root,
             output_dir=output_dir,
-            issues=issues,
+            issues=blocking_issues,
             stages=stages,
             normalization_log=models.normalization_log,
             build_audit_path=resolved_build_audit,
@@ -911,11 +930,14 @@ def _build_artifacts_internal(
         )
         raise BuildFailure(
             "QA artifact preflight failed",
-            issues,
+            blocking_issues,
             audit_path=blocked_audit,
             diagnostic_path=blocked_diagnostic,
         )
-    stages.append(_record("official_preflight", started, "passed"))
+    stages.append(_record(
+        "official_preflight", started, "passed",
+        details={"warnings": preflight_warnings},
+    ))
 
     work_root = root / ".qa-work"
     work_root.mkdir(parents=True, exist_ok=True)
@@ -1051,21 +1073,28 @@ def _build_artifacts_internal(
                 xmind_markdown=paths["markdown"],
                 xmind=paths["xmind"],
             )
+        validation_issues = model_issues_from_messages(validation_errors)
+        blocking_validation_issues, validation_warnings = partition_issues(validation_issues)
+        if validation_warnings and not blocking_validation_issues:
+            for record in validation_records:
+                if record.get("status") == "failed":
+                    record["status"] = "passed-with-warning"
+                    record["warning_count"] = record.get("error_count", 0)
+                    record["error_count"] = 0
         stages.append(_record(
             "validate",
             started,
-            "failed" if validation_errors else "passed",
+            "failed" if blocking_validation_issues else "passed",
             run_count=1,
-            error_count=len(validation_errors),
-            errors=validation_errors,
-            details=validation_records,
+            error_count=len(blocking_validation_issues),
+            errors=blocking_validation_issues,
+            details={"records": validation_records, "warnings": validation_warnings},
         ))
-        if validation_errors:
-            validation_issues = issues_from_messages("validation", validation_errors)
+        if blocking_validation_issues:
             raise BuildFailure(
                 f"{'正式' if archive else 'Local'} validate_task 失败："
                 + "；".join(validation_errors),
-                validation_issues,
+                blocking_validation_issues,
             )
         assert publish_record is not None
         stages.append(publish_record)

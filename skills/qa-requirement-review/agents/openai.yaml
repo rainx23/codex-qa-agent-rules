@@ -1,0 +1,5 @@
+interface:
+  display_name: "QA 需求预审"
+  short_description: "识别需求事实、冲突、遗漏和集中待确认点"
+  default_prompt: "使用 $qa-requirement-review 预审当前需求，列出事实、blocking 待确认点和非阻塞风险，不生成用例。"
+

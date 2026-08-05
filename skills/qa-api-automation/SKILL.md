@@ -12,7 +12,7 @@ description: 用于接口自动化影响分析、新接口自动化生成和现�
 ## 规则与交接
 
 1. 完整读取 `../../rules/core/api-automation-rules.md`；需要 Groovy/SQL 细节时再读取 `../../rules/profiles/api-automation-groovy-sql.md`。
-2. 需求输入先交给 `../qa-requirement-analysis/SKILL.md`，Diff 输入先交给 `../qa-diff-impact-analysis/SKILL.md`；在各自报告中追加接口自动化影响评估，不改变人工 XMind 层级。
+2. 需求输入先交给 `../qa-requirement-analysis/SKILL.md`，Diff 输入先交给 `../qa-code-diff-analysis/SKILL.md`；在各自报告中追加接口自动化影响评估，不改变人工 XMind 层级。
 3. 使用 `../../scripts/qa_contracts.py` 中的 API Automation Model 作为唯一结构化交接模型；不手工维护或提交 JSON Schema 副本。
 
 ## 执行流程
