@@ -293,6 +293,5 @@ python scripts/qa_repo.py release
 
 - 当前版本：[RULE_VERSION](RULE_VERSION)
 - 完整变更历史：[CHANGELOG.md](CHANGELOG.md)
-- 阶段验收与审计：[reports/](reports/)
 
-`reports/` 是历史审计证据，不是当前运行规则。当前行为以 `AGENTS.md`、正式 Skills、`rules/core/**` 和实际代码为准。
+历史阶段验收与审计已由 Git 历史保留，不属于当前运行规则。当前行为以 `AGENTS.md`、正式 Skills、`rules/core/**` 和实际代码为准。
