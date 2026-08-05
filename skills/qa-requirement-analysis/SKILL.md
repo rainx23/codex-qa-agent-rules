@@ -21,7 +21,7 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 共享规则
 
-读取 `../../rules/templates/qa-generation-runtime-contract.md` 的当前输入与证据边界，并完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/requirement-quality.md` 和 `../../rules/core/analysis-report-contract.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 模板。禅道需求额外读取 `../../rules/profiles/zentao.md`；其他任务只读取明确命中的一个 Profile。
+读取 `../../rules/templates/qa-generation-runtime-contract.md` 的当前输入与证据边界，并完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/requirement-quality.md` 和 `../../rules/core/analysis-report-contract.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不定义 XMind 模板；所有需求来源均按通用 Markdown/Text/Evidence 处理。
 
 ## 工作流
 
@@ -36,6 +36,6 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 ## 边界
 
 - 确认前不创建任何文件；分析结果不得编造字段、接口、SQL、权限、入口或指标口径。
-- 不读取历史 `testcases/**`、无关 `qa-knowledge/**` 或历史产物学习格式。
+- 不读取历史 `testcases/**` 或无关历史产物学习格式。
 - 用户回答后的正式生成使用 `user-confirmation.md` 作为真实 Evidence，不修改旧模型、不自动重试。
 - `qa.py analyze` 只负责只读输入、草稿契约、白名单和发布；分析推理由本正式 Skill 完成。

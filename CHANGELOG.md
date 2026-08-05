@@ -6,6 +6,31 @@
 
 ## [Unreleased]
 
+## [7.0.0] - 2026-08-05
+
+### Removed
+
+- 物理删除接口自动化、知识管理、执行实例、测试价值评分、独立 DDL/SQL 工具链、禅道专项 Profile 和 Schema 导出，包括 Skill、CodeBuddy 包装、Python、规则、测试、Fixture、文档、CLI 与发布门禁。
+- 删除旧 `qa_contracts.py` 及已无调用的模型、枚举、错误码和序列化分支。
+
+### Changed
+
+- `qa_validation.py` 收缩为 Markdown/XMind 核心质量与完整树校验；八维和 TC 编号常量迁入该现有模块，继续保留“SQL验证”维度。
+- Evidence traceability 增加来源 SHA-256，Local Validate 同时复验来源存在性和内容哈希。
+- release 只覆盖核心编译、测试、12+4 回归、五个 Skill/包装、Local、Formal、只读工作流、文档和临时残留。
+
+## [6.0.0] - 2026-08-05
+
+### Changed
+
+- 将 BuildDocument 原始输入核心切换为默认 `qa.py build`，移除 `--engine` 双模式；Local 固定生成并校验五文件。
+- `qa.py validate` 改为只接收五文件目录；`qa.py archive` 复用一次核心构建，再追加 Manifest、Index、Summary、Evidence 与审计信息。
+- 建立 12 个成功、4 个阻断的真实原始输入回归，CI 和 release 门禁以 v6 契约为准。
+
+### Removed
+
+- 物理删除旧多模型构建器、规范化器、模型/Manifest 验证器，以及旧 Requirement/Risk/Testcase/Outline 语义 Fixture、Golden 和依赖测试。
+
 ### Added
 
 - 建立需求预审、正式需求分析、测试用例/XMind 和代码 Diff 分析四个正式用户 Skill，以及对应 CodeBuddy 薄包装、共享需求质量/Diff 规则和静态一致性门禁。

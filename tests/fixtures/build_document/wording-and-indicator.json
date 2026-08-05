@@ -1,0 +1,42 @@
+{
+  "requirement": {
+    "title": "文案与指标",
+    "summary": "验证文案与指标",
+    "confirmed_scope": [
+      "文案与指标"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖文案与指标的正常行为与结果。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "文案与指标"
+      ],
+      "test_point": "文案与指标",
+      "steps": [
+        {
+          "action": "提交指标查询",
+          "expected_results": [
+            "结果展示指定文案与指标"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/wording-and-indicator/requirement-source.md",
+          "section": "需求",
+          "excerpt": "提交指标查询"
+        }
+      ],
+      "internal_tags": [
+        "phase5-regression"
+      ]
+    }
+  ]
+}

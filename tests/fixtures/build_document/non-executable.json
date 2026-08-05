@@ -1,0 +1,20 @@
+{
+  "requirement": {
+    "title": "不可执行步骤"
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "提交"
+      ],
+      "test_point": "不可执行",
+      "steps": [],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/non-executable/requirement-source.md"
+        }
+      ]
+    }
+  ]
+}

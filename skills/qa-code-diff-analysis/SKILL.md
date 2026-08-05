@@ -31,4 +31,4 @@ description: 分析 Git Diff、Commit、PR 或环境代码差异，识别前后�
 5. 用户明确要求生成用例或 XMind 时，将当前 Diff 证据和分析结论交给 `../qa-testcase-design/SKILL.md`；未要求时停止。
 6. 将单一 `diff-draft.md` 交给 `python ../../scripts/qa.py diff` 校验并固定发布三个 Markdown；CLI 只读 Git/Diff，不执行模型推理。
 
-不得因 Diff 分析自动运行 `qa.py build`，不得把低置信度代码推断写成确定业务预期。接口自动化产物属于可选 `qa-api-automation` 能力。
+不得因 Diff 分析自动运行 `qa.py build`，不得把低置信度代码推断写成确定业务预期。接口或 SQL 变更只形成普通影响分析和测试点，不生成独立自动化或 SQL 工具产物。

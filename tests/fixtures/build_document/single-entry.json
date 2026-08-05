@@ -1,7 +1,0 @@
-{
-  "requirement": {"title": "客户字段名称调整", "summary": "调整字段展示文案。", "confirmed_scope": ["客户列表"], "analysis_sections": [{"title": "风险", "content": "验证新文案与原有查询行为。"}]},
-  "testcases": [
-    {"primary_dimension": "功能测试", "business_path": ["客户列表"], "test_point": "字段文案展示", "steps": [{"action": "打开客户列表", "expected_results": ["目标字段显示调整后的名称"]}], "source_refs": [{"path": "tests/fixtures/raw_input_regression/simple-field/requirement-source.md", "section": "需求", "excerpt": "调整字段名称"}], "internal_tags": ["regression"]}
-  ],
-  "warnings": [{"code": "DISPLAY_NAME_DERIVED", "message": "入口名称由业务路径安全派生"}]
-}

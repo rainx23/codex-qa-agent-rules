@@ -1,10 +1,39 @@
 {
-  "requirement": {"title": "多入口提示文案", "summary": "三个入口使用一致提示。", "confirmed_scope": ["列表、卡片、详情"]},
+  "requirement": {
+    "title": "多入口查询",
+    "summary": "验证多入口查询",
+    "confirmed_scope": [
+      "多入口查询"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖两个入口。"
+      }
+    ]
+  },
   "testcases": [
-    {"primary_dimension": "功能测试", "business_path": ["订单提示"], "test_point": "提示文案一致", "entry_branches": [
-      {"name": "订单列表", "steps": [{"action": "在订单列表触发提示", "expected_results": ["显示新提示文案"]}]},
-      {"name": "订单卡片", "steps": [{"action": "在订单卡片触发提示", "expected_results": ["显示新提示文案"]}]},
-      {"name": "订单详情", "steps": [{"action": "在订单详情触发提示", "expected_results": ["显示新提示文案"]}]}
-    ], "source_refs": [{"path": "tests/fixtures/raw_input_regression/multi-entry/requirement-source.md"}]}
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "多入口查询"
+      ],
+      "test_point": "多入口查询",
+      "steps": [
+        {
+          "action": "分别打开列表与详情入口",
+          "expected_results": [
+            "两个入口均可完成查询"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/multi-entry/requirement-source.md",
+          "section": "需求",
+          "excerpt": "入口"
+        }
+      ]
+    }
   ]
 }

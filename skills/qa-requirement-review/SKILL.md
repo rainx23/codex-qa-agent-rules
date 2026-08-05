@@ -20,7 +20,7 @@ description: 预审当前 QA 需求，识别事实、冲突、歧义、范围缺
 
 ## 共享规则
 
-完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/requirement-quality.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不维护 XMind 模板。禅道需求只额外读取 `../../rules/profiles/zentao.md`。
+完整读取 `../../rules/core/confirmation-gate.md`、`../../rules/core/evidence-rules.md`、`../../rules/core/requirement-quality.md`。结构保护统一引用 `../../rules/core/xmind-structure.md`，本 Skill 不维护 XMind 模板；所有来源使用同一通用预审规则。
 
 ## 工作流
 

@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import re
+import json
 from pathlib import Path
 from typing import Any
 
-from qa_contracts import DIMENSIONS
-from qa_validation import validate_markdown_file, validate_xmind_pair
+from qa_validation import DIMENSIONS, validate_markdown_file, validate_xmind_pair
+from file_hash_utils import stable_file_content_hash
 
 from .document import BuildDocument
 
@@ -43,14 +44,14 @@ def _case_node(testcase: dict[str, Any]) -> dict[str, Any]:
     layout = testcase.get("layout", "grouped")
     path = [str(value).strip() for value in testcase.get("business_path", []) if str(value).strip()]
     branches = testcase.get("entry_branches") or []
-    execution_children = (
+    step_children = (
         [{"title": branch["name"], "children": _step_nodes(branch.get("steps", []))} for branch in branches]
         if branches else _step_nodes(testcase.get("steps", []))
     )
-    point = {"title": testcase["test_point"], "children": execution_children}
+    point = {"title": testcase["test_point"], "children": step_children}
     tc = {"title": testcase["testcase_id"], "children": [point]}
     if layout == "direct":
-        children = execution_children
+        children = step_children
         for title in reversed(path or [testcase["test_point"], "通用场景"]):
             children = [{"title": title, "children": children}]
         tc["children"] = children
@@ -65,11 +66,11 @@ def _build_outline(document: BuildDocument) -> list[dict[str, Any]]:
         root["children"].append({
             "title": "适用入口（以下全部TC均需逐项执行）",
             "children": [
-                {"title": group["name"], "children": [
-                    {"title": subgroup["name"], "children": [
-                        {"title": entry, "children": []} for entry in subgroup.get("entries", [])
-                    ]} for subgroup in group.get("groups", [])
-                ]} for group in shared
+                {"title": section["name"], "children": [
+                    {"title": group["name"], "children": [
+                        {"title": entry, "children": []} for entry in group.get("entries", [])
+                    ]} for group in section.get("groups", [])
+                ]} for section in shared
             ],
         })
     for dimension in DIMENSIONS:
@@ -154,3 +155,37 @@ def final_validate_once(output_dir: Path) -> None:
         raise ValueError(f"Local v6 output must contain exactly five files: {sorted(names)}")
     if len(list(output_dir.glob("*.xmind"))) != 1:
         raise ValueError("Local v6 output must contain exactly one XMind")
+
+
+def validate_output_directory(output_dir: Path, *, repository_root: Path | None = None) -> dict[str, Any]:
+    """Validate the five published artifacts without loading Formal/model code."""
+
+    output_dir = output_dir.resolve()
+    final_validate_once(output_dir)
+    report = (output_dir / "generation-report.md").read_text(encoding="utf-8-sig")
+    match = re.search(r"```json\s*(\{.*?\})\s*```", report, re.DOTALL)
+    if not match:
+        raise ValueError("generation-report.md must contain one JSON result block")
+    payload = json.loads(match.group(1))
+    counts = payload.get("stage_counts") or {}
+    required_once = ("input_read", "draft_load", "normalization", "preflight", "markdown_render", "xmind", "final_validation", "publish")
+    if any(counts.get(name) != 1 for name in required_once):
+        raise ValueError("generation-report.md stage counts must all equal one")
+    trace = (output_dir / "evidence-traceability.md").read_text(encoding="utf-8-sig")
+    records = re.findall(r"^\|\s*TC\d{3}\s*\|\s*([^|]+?)\s*\|\s*(sha256:[0-9a-f]{64})\s*\|", trace, re.MULTILINE)
+    if not records:
+        raise ValueError("evidence-traceability.md must contain source hashes")
+    for raw, expected_hash in records:
+        path = Path(raw.strip())
+        if not path.is_absolute() and repository_root is not None:
+            path = repository_root / path
+        if not path.is_file():
+            raise ValueError(f"Evidence source does not exist: {raw.strip()}")
+        if stable_file_content_hash(path) != expected_hash:
+            raise ValueError(f"Evidence source hash mismatch: {raw.strip()}")
+    work_root = (repository_root or output_dir.parent) / ".qa-work"
+    if work_root.exists():
+        raise ValueError(f"temporary work directory remains: {work_root}")
+    if any(path.name.startswith(".qa-publish-") for path in output_dir.parent.iterdir()):
+        raise ValueError("temporary publish directory remains")
+    return payload

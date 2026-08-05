@@ -4,7 +4,7 @@
 
 本仓库提供基于真实 Evidence 的需求预审、需求分析、测试用例/XMind 和代码 Diff 测试分析。除非用户明确要求，不修改业务代码，不编造入口、字段、接口、SQL、权限、状态、指标口径或预期。
 
-规则优先级：用户本轮要求 > 本文件 > 当前正式 Skill > `rules/core/**` > 命中的一个 Profile > 示例和模板。禅道需求只按 Skill 追加 `rules/profiles/zentao.md`。
+规则优先级：用户本轮要求 > 本文件 > 当前正式 Skill > `rules/core/**` > 明确命中的通用 Profile > 示例和模板。所有来源都由通用 Markdown/Text/Evidence 规则处理。
 
 ## 四个正式工作流路由
 
@@ -13,7 +13,7 @@
 - 编写用例、生成 Markdown/XMind → `skills/qa-testcase-design/SKILL.md`。
 - Git Diff、PR、Commit、SQL 和代码影响 → `skills/qa-code-diff-analysis/SKILL.md`。
 
-组合请求按顺序执行：分析需求并生成用例 = requirement-analysis → testcase-design；分析 Diff 并生成 XMind = code-diff-analysis → testcase-design；只看待确认点 = requirement-review。`qa-artifact-validation` 是 testcase-design 的内部支撑；Knowledge 与 API Automation 是可选能力。
+组合请求按顺序执行：分析需求并生成用例 = requirement-analysis → testcase-design；分析 Diff 并生成 XMind = code-diff-analysis → testcase-design；只看待确认点 = requirement-review。`qa-artifact-validation` 是 testcase-design 的唯一内部支撑。
 
 ## 共享规则与核心禁止事项
 
@@ -23,7 +23,7 @@ Confirmation 按 `confirmation-gate.md`：只有影响业务测试范围、入�
 
 ## Local、Formal 与执行入口
 
-默认 Local。当前正式生成只使用 `python scripts/qa.py build`，成功目录严格为五文件；只有显式归档意图才使用 `python scripts/qa.py archive`。不得新增平行 Builder、临时 Python、JSON Patch、自动修复重试或第二个 XMind；首次正式校验失败立即停止并清理本次 `.qa-work`。
+默认 Local。正式生成只使用 `python scripts/qa.py build --input <dir> --output <dir>`，成功目录严格为五文件；校验使用 `qa.py validate --input <dir>`；只有显式归档意图才使用 `qa.py archive`。不得使用 `--engine`、旧多模型 JSON、平行 Builder、临时 Python、JSON Patch、自动修复重试或第二个 XMind；首次正式校验失败立即停止并清理本次 `.qa-work`。
 
 只读命令：`qa.py review` 对应需求预审，`qa.py analyze` 对应正式需求分析，`qa.py diff` 对应代码影响分析。它们只校验并发布 Agent 的单一 Markdown 草稿，不生成 XMind、模型、Manifest 或 Index；退出码 2 表示正常业务 blocking。
 

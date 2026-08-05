@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Any
 
 from .document import BuildDocument
@@ -42,12 +43,14 @@ def render_analysis(document: BuildDocument) -> str:
 
 
 def render_traceability(document: BuildDocument) -> str:
-    lines = ["# Evidence Traceability", "", "| Testcase | Source | Section | Excerpt |", "|---|---|---|---|"]
+    hashes = {str(Path(item["path"]).resolve()): item["sha256"] for item in document.evidence_sources}
+    lines = ["# Evidence Traceability", "", "| Testcase | Source | SHA-256 | Section | Excerpt |", "|---|---|---|---|---|"]
     for testcase in document.testcases:
         for ref in testcase.get("source_refs", []):
             lines.append(
-                "| {tc} | {path} | {section} | {excerpt} |".format(
+                "| {tc} | {path} | {sha256} | {section} | {excerpt} |".format(
                     tc=testcase["testcase_id"], path=ref.get("path", ""),
+                    sha256=hashes.get(str(Path(str(ref.get("path", ""))).resolve()), ""),
                     section=ref.get("section", ""),
                     excerpt=str(ref.get("excerpt", "")).replace("|", "\\|"),
                 )
@@ -67,7 +70,7 @@ def render_generation_report(document: BuildDocument, counters: dict[str, int]) 
         "testcase_count": len(document.testcases),
         "dimensions": dimensions,
         "warning_codes": [item.get("code", "CORE_WARNING") for item in document.warnings],
-        "execution_counts": counters,
+        "stage_counts": counters,
         "formal_outputs": 5,
     }
     return "# Generation Report\n\n```json\n" + json.dumps(payload, ensure_ascii=False, indent=2) + "\n```\n"

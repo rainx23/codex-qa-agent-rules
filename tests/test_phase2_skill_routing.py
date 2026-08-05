@@ -13,7 +13,7 @@ FORMAL = (
     "qa-code-diff-analysis",
 )
 INTERNAL = ("qa-artifact-validation",)
-OPTIONAL = ("qa-knowledge-management", "qa-api-automation")
+OPTIONAL = ()
 DIMENSIONS = (
     "功能测试",
     "数据测试",

@@ -104,8 +104,8 @@ Requirement、Risk、Testcase Model 是语义来源；唯一 Ordered Outline 是
 - Requirement Fact、Missing Fact、Confirmation、Risk、Evidence 的 ID、Hash、路径、摘录和反向关系。
 - `secondary_dimensions`、八维扫描状态/理由、条件矩阵和 `condition_coverage` 定位字段。
 - `test_priority`、风险等级、业务影响、回归范围、处置状态、来源类型。
-- `branch_id`、scope/group ID、`execution_instances`、执行状态和缺陷引用。
-- Testcase Value Assessment、Knowledge、API Automation、Execution Model、Schema、Manifest/Audit/Governance 字段。
+- `branch_id`、scope/group ID、内部状态和外部引用。
+- 评分、治理、归档、审计及其他内部元数据。
 - 大段 SQL、详细背景、字段说明、权限矩阵、评分与可重新生成的内部语义 JSON。
 
 `SQLV###` 或 `REC###` 若是执行所需的真实引用，可在既有步骤或预期业务文本中出现，但不得形成新层级。
@@ -118,4 +118,3 @@ Requirement、Risk、Testcase Model 是语义来源；唯一 Ordered Outline 是
 - 不得使内部模型字段、可选能力或治理字段进入 XMind。
 - 后续实现必须继续以同一 Ordered Outline 同时生成 Markdown 与 Workbook，并通过完整递归树一致性校验。
 - 历史正式产物按其对应规则版本保留；新核心替换不得反向改写历史产物。
-

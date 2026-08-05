@@ -9,8 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
-from qa_contracts import DIMENSIONS, TC_PATTERN
-from qa_validation import SHARED_ENTRY_SCOPE_TITLE, validate_markdown_text
+from qa_validation import DIMENSIONS, TC_PATTERN, SHARED_ENTRY_SCOPE_TITLE, validate_markdown_text
 
 
 class XMindStructureBaselineTests(unittest.TestCase):

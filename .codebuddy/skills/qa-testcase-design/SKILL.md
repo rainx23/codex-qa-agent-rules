@@ -1,12 +1,10 @@
 ---
 name: qa-testcase-design
-description: 基于需求、确认和可选 Diff 设计可执行可观察的测试用例，并按冻结结构生成 Local XMind 五文件。Testcase design, XMind Markdown and validated QA delivery.
+description: 基于原始需求、用户确认和可选 Diff 设计可执行测试用例并生成正式 Local 或 Formal 交付。Testcase design, XMind and validated QA delivery.
 ---
 
 # CodeBuddy Skill 适配入口
 
-完整读取并执行仓库根目录的正式 Skill：
-
 @${CODEBUDDY_SKILL_DIR}/../../../skills/qa-testcase-design/SKILL.md
 
-上述文件是本 Skill 的唯一权威工作流正文。本包装只负责发现和路径适配，不复制共享规则、XMind 结构、输出定义或执行流程。
+上文是唯一权威正式工作流；本包装只负责发现与路径适配。

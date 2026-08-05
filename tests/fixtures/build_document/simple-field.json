@@ -1,0 +1,42 @@
+{
+  "requirement": {
+    "title": "字段展示调整",
+    "summary": "验证字段展示调整",
+    "confirmed_scope": [
+      "字段展示调整"
+    ],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖字段展示调整的正常行为与结果。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": [
+        "字段展示调整"
+      ],
+      "test_point": "字段展示调整",
+      "steps": [
+        {
+          "action": "打开客户列表",
+          "expected_results": [
+            "字段显示新名称"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/simple-field/requirement-source.md",
+          "section": "需求",
+          "excerpt": "打开客户列表"
+        }
+      ],
+      "internal_tags": [
+        "phase5-regression"
+      ]
+    }
+  ]
+}

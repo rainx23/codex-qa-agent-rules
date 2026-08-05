@@ -8,12 +8,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from qa_contracts import read_rule_version
 
 
 REQUIRED_README_DIRECTORIES = (
     "skills", "rules", "rules/core", "rules/profiles",
-    "scripts", "tests", "testcases", "docs/codex", "qa-knowledge",
+    "scripts", "tests", "testcases", "docs/codex",
     ".codebuddy",
 )
 README_HEADINGS = ("## 目录定位", "## 维护约束")
@@ -234,7 +233,7 @@ def validate_codebuddy_adapter(root: Path) -> list[str]:
 def validate_repository(root: Path) -> list[str]:
     errors: list[str] = []
     try:
-        version = read_rule_version(root)
+        version = (root / "RULE_VERSION").read_text(encoding="utf-8-sig").strip()
     except (OSError, ValueError) as exc:
         return [str(exc)]
     errors.extend(validate_changelog(root, version))

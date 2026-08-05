@@ -141,4 +141,4 @@ def _entry_count(document: BuildDocument) -> int:
         for entry in group.get("entries", [])
         if str(entry).strip()
     }
-    return len(branch_names | shared_names)
+    return len(shared_names) if shared_names else len(branch_names)
