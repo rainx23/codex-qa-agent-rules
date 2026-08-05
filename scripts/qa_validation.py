@@ -14,6 +14,8 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
+from console_utils import configure_utf8_console
+
 DIMENSIONS = ("功能测试", "数据测试", "异常测试", "权限测试", "导出测试", "兼容性测试", "回归测试", "SQL验证")
 TC_PATTERN = r"^TC\d{3}$"
 SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
@@ -999,6 +1001,7 @@ def validate_markdown_file(path: Path) -> Outline:
 
 def validate_markdown_cli(argv: list[str] | None = None) -> int:
     """Library CLI adapter used by qa.py and regression tests."""
+    configure_utf8_console()
 
     parser = argparse.ArgumentParser(description="校验统一 XMind Markdown")
     parser.add_argument("files", nargs="+", type=Path)

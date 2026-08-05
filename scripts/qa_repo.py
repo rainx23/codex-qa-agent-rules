@@ -9,6 +9,7 @@ import sys
 import unittest
 from pathlib import Path
 from typing import Callable
+from console_utils import configure_utf8_console
 from validate_repository_docs import validate_repository
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 def main(argv=None) -> int:
+    configure_utf8_console()
     args=build_parser().parse_args(argv)
     return _run(args.command, globals()[args.command.replace("-","_")])
 

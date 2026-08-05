@@ -8,6 +8,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from console_utils import configure_utf8_console
+
 
 
 REQUIRED_README_DIRECTORIES = (
@@ -252,6 +254,7 @@ def validate_repository(root: Path) -> list[str]:
 
 
 def main() -> int:
+    configure_utf8_console()
     root = Path(__file__).resolve().parents[1]
     errors = validate_repository(root)
     if errors:

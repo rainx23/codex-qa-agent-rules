@@ -13,6 +13,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from console_utils import configure_utf8_console
 from qa_core import CoreBuildError, build_from_raw_input
 from qa_core.validation import validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts
@@ -135,6 +136,7 @@ def run_real_regression(root: Path) -> tuple[dict[str, Any], bool]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    configure_utf8_console()
     args = build_parser().parse_args(argv); root = Path(__file__).resolve().parents[1]
     try:
         if args.command == "confirm":
