@@ -1,62 +1,310 @@
 # Codex QA Agent Rules
 
-这是一个同时支持 Codex 和 CodeBuddy 的 QA 分析与测试用例框架。普通用户只需用自然语言提供当前需求目录或代码比较范围，即可完成需求预审、需求分析、正式测试用例/XMind 生成，以及代码 Diff 测试影响分析；不需要手工运行命令或维护内部数据结构。
+这是面向软件测试工作的 QA 分析和测试用例生成框架，同时支持 Codex 和 CodeBuddy。普通用户通过自然语言提供需求目录或代码比较范围，即可完成需求预审、需求分析、测试用例与 XMind 生成、代码 Diff 分析；不需要手工维护 JSON、`BuildDocument` 或内部草稿。
 
-## 用自然语言开始
+## 核心能力
 
-### 完整测试用例与 XMind
+| 能力 | 用途 | 主要结果 |
+| --- | --- | --- |
+| 需求预审 | 找出冲突、遗漏和真正待确认问题 | 预审结果、确认模板 |
+| 需求分析 | 分析业务范围、影响、风险和回归 | 需求分析报告 |
+| 测试用例与 XMind | 设计并校验正式测试用例 | Local 五文件 |
+| 代码 Diff 分析 | 根据代码变化输出影响和测试点 | Diff 分析报告 |
 
-> 根据 `D:\qa-test-workspace\qa-inputs\tygb-rename-20260805` 分析需求并编写测试用例。存在真正待确认点时先集中确认；确认完成后生成并校验正式 XMind。
+## 适用场景
 
-### 需求预审
+框架适合以下软件测试工作：
 
-> 预审 `D:\qa-test-workspace\qa-inputs\555497`，分析需求事实、冲突、遗漏和真正需要确认的问题，暂时不要生成测试用例。
+- 页面、列表、卡片、弹窗等交互需求。
+- 字段、文案、状态和权限需求。
+- 指标定义、计算公式和统计口径需求。
+- 模拟交易、正式交易和跨入口数据一致性验证。
+- 前端、后端、接口、SQL 和配置 Diff 分析。
+- 变更风险、测试点和回归范围分析。
 
-### 正式需求分析
+当前范围是四个正式 QA 工作流，不包含独立的接口自动化、知识管理、执行实例、用例价值评分、DDL/SQL 工具链、特定需求平台 Profile 或 Schema 导出能力。
 
-> 分析 `D:\qa-test-workspace\qa-inputs\555497` 的业务范围、功能、数据、权限、接口、指标、风险和回归范围，只输出需求分析报告。
+## 快速开始
 
-### 代码 Diff 分析
+自然语言是普通用户的正式入口。把示例中的 `xxx` 替换为当前需求目录即可。
 
-> 分析当前仓库相对于 `main` 的代码 Diff，输出代码影响、风险、测试点和回归范围。
+### 1. 分析需求并生成测试用例
 
-### 确认后继续生成
+> 根据 `D:\qa-test-workspace\qa-inputs\xxx`
+> 分析需求并编写测试用例。
+> 存在真正待确认点时先集中确认，
+> 确认完成后生成并校验正式 XMind。
 
-> 该需求的确认内容已经补充完成。请读取需求目录中的用户确认，继续生成并校验正式测试用例 XMind。
+### 2. 只做需求预审
 
-Codex 与 CodeBuddy 会把这些请求路由到同一套正式 Skills 和 `rules/core` 规则。Agent 负责内部生成与校验；用户不需要创建草稿、填写内部对象、维护语义 JSON、选择引擎或理解内部渲染流程。
+> 预审 `D:\qa-test-workspace\qa-inputs\xxx`，
+> 分析需求事实、冲突、遗漏和真正需要确认的问题，
+> 暂时不要生成测试用例。
+
+### 3. 只做需求分析
+
+> 分析 `D:\qa-test-workspace\qa-inputs\xxx`
+> 的业务范围、功能、数据、权限、接口、指标、风险和回归范围，
+> 只输出需求分析报告。
+
+### 4. 确认后继续生成
+
+> 该需求的确认内容已经补充完成。
+> 请读取需求目录中的用户确认，
+> 继续生成并校验正式测试用例 XMind。
+
+### 5. 代码 Diff 分析
+
+> 分析当前代码仓库相对于 `main` 的代码 Diff，
+> 输出变更影响、风险、测试点、待确认逻辑和回归范围。
+
+### Diff 与 XMind 组合任务
+
+> 分析需求目录和代码仓库相对于 `main` 的 Diff，
+> 结合需求与代码变更编写测试用例，
+> 生成并校验正式 XMind。
+
+## 需求输入
+
+标准需求目录只要求原始需求，可选保存当前用户确认：
+
+```text
+qa-inputs/<需求名称>/
+├── requirement-source.md
+└── user-confirmation.md   # 可选
+```
+
+`requirement-source.md`：
+
+- 保存原始需求，是正式需求来源。
+- 可以包含页面说明、字段、规则、指标、权限和验收内容。
+- 应保留足以定位测试目标与预期的原始业务语义。
+
+`user-confirmation.md`：
+
+- 只有存在真正 blocking 问题时才需要。
+- 保存用户对待确认问题的回答，作为当前需求的真实 Evidence。
+- 已确认问题不得重复询问。
+
+需求目录还可以包含用户明确提供的附件、Diff 报告和必要业务说明。普通用户不需要提供或维护以下内部内容：
+
+- `requirement-semantic.json`
+- `risk-semantic.json`
+- `testcase-semantic.json`
+- `testcase-model.json`
+- `BuildDocument`
+- `build-draft.json`
+- Schema
+
+## 完整工作流程
+
+```mermaid
+flowchart TD
+    A["需求原文"] --> B["识别需求事实与范围"]
+    B --> C{"是否存在真正待确认点"}
+    C -- "有" --> D["停止并集中确认"]
+    D --> E["读取用户确认"]
+    C -- "无" --> F["需求与风险分析"]
+    E --> F
+    F --> G["测试场景设计"]
+    G --> H["一次正式 Preflight"]
+    H --> I["生成 Markdown"]
+    I --> J["生成一次 XMind"]
+    J --> K["校验完整树和五文件"]
+    K --> L["返回正式产物"]
+```
+
+流程保证：
+
+- 有真正 blocking 时不生成半成品 XMind。
+- 已确认问题不重复询问。
+- Preflight 失败后停止，不自动修改并重试。
+- 每次成功构建只生成一个 XMind。
+
+## 待确认机制
+
+待确认机制用于避免凭空补充会改变测试结论的业务信息。只有缺少以下内容且确实影响用例设计时才允许阻断：
+
+- 测试范围。
+- 页面或入口。
+- 操作步骤。
+- 预期结果。
+- 成功或失败标准。
+- 权限角色。
+- 指标口径。
+- 模拟交易和正式交易范围。
+
+以下内容不得作为业务阻断理由：
+
+- 内部 ID。
+- 展示字段。
+- `group_name`。
+- `entry_name`。
+- 时间格式。
+- Evidence 展示格式。
+- 标点和轻微措辞。
+- SQL 是否一定需要。
+- 回归标签形式。
+
+Agent 会完整扫描当前需求后集中提出真正的 blocking 问题。用户确认写入当前需求目录后，后续分析和生成直接复用，不再重复提问。
 
 ## 正式输出
 
-默认 Local 交付严格包含五个文件：
+默认使用 Local，成功目录严格包含五个文件：
 
-1. `requirement-analysis-report.md`
-2. `testcase.xmind.md`
-3. 唯一的 `testcase.xmind`
-4. `evidence-traceability.md`
-5. `generation-report.md`
+1. `requirement-analysis-report.md`：记录需求事实、范围、影响、风险和回归建议。
+2. `testcase.xmind.md`：保存可审查的测试用例 Ordered Outline。
+3. `testcase.xmind`：供 XMind 打开的唯一正式 Workbook。
+4. `evidence-traceability.md`：建立测试用例与真实需求来源之间的追踪关系。
+5. `generation-report.md`：记录生成状态、用例数量、维度和关键阶段计数。
 
-只有明确要求归档时才生成 Formal 扩展。正式 XMind 的唯一结构来源是 [xmind-structure.md](rules/core/xmind-structure.md)，固定维度为功能、数据、异常、权限、导出、兼容性、回归、SQL验证。
+只有用户明确要求归档时才执行 Formal。Formal 在 Local 五文件基础上追加最小 Manifest、Index、摘要、Evidence 和审计信息；它复用同一次核心构建，不重新生成测试用例，也不生成第二个 XMind。
+
+## XMind 结构保证
+
+XMind 和对应 Markdown 的唯一权威结构文件是 [rules/core/xmind-structure.md](rules/core/xmind-structure.md)。README 只说明关键保证，不复制完整规则。
+
+固定八个正式维度为：
+
+1. 功能测试
+2. 数据测试
+3. 异常测试
+4. 权限测试
+5. 导出测试
+6. 兼容性测试
+7. 回归测试
+8. SQL验证
+
+结构还保证：
+
+- 只渲染实际有测试用例的维度。
+- TC 使用 `TC001`、`TC002`……全局连续编号。
+- 单入口、2～5 个平级入口和 6+ 共享入口使用固定结构。
+- 一个步骤可以对应多个有序预期。
+- Markdown 和 XMind 共用同一棵 Ordered Outline。
+- 步骤和预期直接使用业务文本表达。
+
+XMind 不显示以下固定标签节点：
+
+- “前置条件”
+- “操作步骤”
+- “预期结果”
+- “优先级”
+
+删除独立 SQL 工具链不影响“SQL验证”维度。当需求或 Diff 涉及数据库逻辑且证据充分时，仍可以设计 SQL 验证测试点。
+
+## Codex 与 CodeBuddy
+
+Codex 和 CodeBuddy 使用相同的 `AGENTS.md`、根 `skills/**`、`rules/core/**`、XMind 结构、Confirmation Gate、Evidence 规则，以及相同的阻断与 Warning 分级。
+
+```text
+Codex：AGENTS.md → 正式 Skill → rules/core
+CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core
+```
+
+- 不维护两套业务规则。
+- CodeBuddy 包装只负责 Skill 发现和路径适配。
+- 两者的自然语言表述可以不同，但核心测试范围、结构和质量门禁必须一致。
 
 ## 5 个 QA Skills
 
-- [需求预审](skills/qa-requirement-review/SKILL.md)
-- [需求分析](skills/qa-requirement-analysis/SKILL.md)
-- [测试用例与 XMind](skills/qa-testcase-design/SKILL.md)
-- [代码 Diff 测试分析](skills/qa-code-diff-analysis/SKILL.md)
+| Skill | 类型 | 职责 |
+| --- | --- | --- |
+| [qa-requirement-review](skills/qa-requirement-review/SKILL.md) | 正式入口 | 需求预审与待确认 |
+| [qa-requirement-analysis](skills/qa-requirement-analysis/SKILL.md) | 正式入口 | 需求影响、风险和回归分析 |
+| [qa-testcase-design](skills/qa-testcase-design/SKILL.md) | 正式入口 | 用例设计和正式 XMind |
+| [qa-code-diff-analysis](skills/qa-code-diff-analysis/SKILL.md) | 正式入口 | 代码 Diff 测试分析 |
+| [qa-artifact-validation](skills/qa-artifact-validation/SKILL.md) | 内部支撑 | Markdown、XMind 和产物校验 |
 
-[产物校验](skills/qa-artifact-validation/SKILL.md)是测试用例工作流的内部支撑。`.codebuddy/skills` 只提供同名薄包装，正式 Skill 始终是唯一权威正文。
+## 仓库结构
+
+```text
+codex-qa-agent-rules/
+├── AGENTS.md
+├── CODEBUDDY.md
+├── skills/
+├── .codebuddy/skills/
+├── rules/core/
+├── scripts/
+│   ├── qa.py
+│   ├── qa_core/
+│   ├── qa_validation.py
+│   └── md_to_xmind.py
+├── tests/
+└── reports/
+```
+
+- `AGENTS.md`：Codex 的工作流路由和核心门禁。
+- `CODEBUDDY.md`：CodeBuddy 的统一导入入口。
+- `skills/`：四个正式工作流和一个内部校验支撑的唯一正文。
+- `.codebuddy/skills/`：与根 Skill 同名的 CodeBuddy 薄包装。
+- `rules/core/`：确认、证据、质量、结构、追踪和治理规则。
+- `scripts/`：维护者 CLI、核心构建和校验实现。
+- `tests/`：核心行为、回归、结构和文档门禁。
+- `reports/`：各阶段验收与历史审计证据。
+
+## 质量与稳定性
+
+当前 `7.0.0` 发布验收状态：
+
+- 全量测试：104 项通过。
+- 原始输入成功回归：12/12。
+- 正确阻断：4/4。
+- 非预期失败：0。
+- Local：严格五文件。
+- Formal：Preflight=1、XMind=1。
+- 三个真实任务验证通过。
+
+这些数字记录当前 `7.0.0` 的发布验收结果，不承诺未来版本始终保持相同测试数量。
 
 ## 维护者与调试
 
-以下命令仅供框架维护、自动化验证和故障定位，普通用户无需手工执行：
+普通用户无需手工运行 CLI。以下入口用于 Skill 内部调用、自动化测试、回归、CI 和排障：
 
 ```text
-python -m compileall -q scripts tests
-python -m unittest discover -s tests -v
+python scripts/qa.py confirm
+python scripts/qa.py review
+python scripts/qa.py analyze
+python scripts/qa.py diff
+python scripts/qa.py build
+python scripts/qa.py validate
+python scripts/qa.py archive
 python scripts/qa.py regression
 python scripts/qa_repo.py release
-git diff --check
 ```
 
-CLI 详情见 [scripts/README.md](scripts/README.md)，版本见 [RULE_VERSION](RULE_VERSION)，历史见 [CHANGELOG.md](CHANGELOG.md)。
+参数和维护约束见 [scripts/README.md](scripts/README.md)。
+
+## 常见问题
+
+### 为什么没有直接生成 XMind？
+
+存在真正 blocking 待确认问题时，框架会先停止并集中提问。确认完成前不生成半成品 XMind。
+
+### 用户需要创建 JSON 吗？
+
+不需要。普通用户只需维护原始需求和必要的用户确认，内部草稿由 Agent 负责。
+
+### 为什么只有部分维度出现在 XMind？
+
+八个维度定义固定，但只展示当前需求实际有测试用例的维度。
+
+### SQL 工具已删除，还能写 SQL 验证用例吗？
+
+可以。“SQL验证”仍是正式维度；需求或 Diff 有充分数据库证据时仍可设计对应测试点。
+
+### Codex 和 CodeBuddy 是否生成完全相同的文字？
+
+不要求逐字一致，但两者使用相同规则，测试范围、结构和质量门禁必须一致。
+
+### 单个需求生成结果不理想时是否修改框架？
+
+先判断是否属于需求信息、用户确认或本次用例设计问题。只有多个真实需求复现同一核心问题时，才考虑修改框架。
+
+## 版本与历史
+
+- 当前版本：[RULE_VERSION](RULE_VERSION)
+- 完整变更历史：[CHANGELOG.md](CHANGELOG.md)
+- 阶段验收与审计：[reports/](reports/)
+
+`reports/` 是历史审计证据，不是当前运行规则。当前行为以 `AGENTS.md`、正式 Skills、`rules/core/**` 和实际代码为准。

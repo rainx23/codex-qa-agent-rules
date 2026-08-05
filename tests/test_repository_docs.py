@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from validate_repository_docs import REQUIRED_README_DIRECTORIES, validate_repository, validate_skill_catalog
+from qa import build_parser as build_qa_parser
 
 
 def create_repository(root: Path) -> None:
@@ -98,6 +100,55 @@ class RepositoryDocumentationTests(unittest.TestCase):
                 encoding="utf-8",
             )
             self.assertTrue(any("清单与实际" in item for item in validate_skill_catalog(root)))
+
+    def test_current_root_readme_covers_user_workflows_before_cli(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
+        required = (
+            "## 核心能力", "## 快速开始", "## 需求输入", "## 完整工作流程",
+            "## 待确认机制", "## 正式输出", "## XMind 结构保证",
+            "## Codex 与 CodeBuddy", "## 5 个 QA Skills", "## 维护者与调试",
+            "需求预审", "需求分析", "测试用例与 XMind", "代码 Diff 分析",
+            "requirement-source.md", "user-confirmation.md",
+            "requirement-analysis-report.md", "testcase.xmind.md", "testcase.xmind",
+            "evidence-traceability.md", "generation-report.md",
+        )
+        for marker in required:
+            self.assertIn(marker, text)
+        self.assertLess(text.index("## 快速开始"), text.index("## 维护者与调试"))
+        for dimension in ("功能测试", "数据测试", "异常测试", "权限测试", "导出测试", "兼容性测试", "回归测试", "SQL验证"):
+            self.assertIn(dimension, text)
+        for label in ("前置条件", "操作步骤", "预期结果", "优先级"):
+            self.assertIn(f'“{label}”', text)
+        self.assertIn("普通用户不需要提供或维护", text)
+        self.assertIn("CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core", text)
+
+    def test_current_readmes_do_not_advertise_removed_capabilities(self):
+        root_text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
+        for marker in (
+            "API Automation", "Knowledge Management", "Execution Instances",
+            "Testcase Value Assessment", "Schema Export", "禅道专项 Profile",
+        ):
+            self.assertNotIn(marker, root_text)
+
+        rules_text = (ROOT / "rules/README.md").read_text(encoding="utf-8-sig")
+        for marker in ("profiles/", "templates/", "qa_contracts", "schema-check"):
+            self.assertNotIn(marker, rules_text)
+
+    def test_current_root_readme_relative_links_exist(self):
+        path = ROOT / "README.md"
+        text = path.read_text(encoding="utf-8-sig")
+        for target in re.findall(r"\[[^\]]*\]\(([^)]+)\)", text):
+            relative = target.split("#", 1)[0]
+            if relative and "://" not in relative:
+                self.assertTrue((path.parent / relative).resolve().exists(), target)
+
+    def test_current_root_readme_cli_catalog_matches_qa_parser(self):
+        parser = build_qa_parser()
+        subparsers = next(action for action in parser._actions if hasattr(action, "choices") and action.choices)
+        actual = set(subparsers.choices)
+        text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
+        listed = set(re.findall(r"python scripts/qa\.py ([a-z-]+)", text))
+        self.assertEqual(actual, listed)
 
 
 if __name__ == "__main__":
