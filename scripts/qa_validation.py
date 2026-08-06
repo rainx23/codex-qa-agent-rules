@@ -1,5 +1,5 @@
 ﻿#!/usr/bin/env python3
-"""Core Markdown and XMind validators for the v6 QA framework."""
+"""Core Markdown and XMind validators for the QA framework."""
 from __future__ import annotations
 import argparse
 import json

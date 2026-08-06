@@ -53,7 +53,7 @@ def build_from_raw_input(
     output_dir = output_dir.resolve()
     work_root = root / ".qa-work"
     work_root.mkdir(parents=True, exist_ok=True)
-    work_dir = Path(tempfile.mkdtemp(prefix="v6-build-", dir=work_root))
+    work_dir = Path(tempfile.mkdtemp(prefix="qa-build-", dir=work_root))
     counters = {"input_read": 0, "draft_load": 0, "normalization": 0, "preflight": 0, "markdown_render": 0, "xmind": 0, "final_validation": 0, "publish": 0}
     try:
         requirement, confirmation, attachments = _discover_sources(input_dir)
@@ -73,13 +73,13 @@ def build_from_raw_input(
         document.evidence_sources = [
             {"path": str(path), "sha256": stable_file_content_hash(path)} for path in sources
         ]
-        document.generation_metadata.update({"engine": "v6", "artifact_id": artifact_id, "generated_at": generated_at})
+        document.generation_metadata.update({"artifact_id": artifact_id, "generated_at": generated_at})
         normalize_once(document)
         counters["normalization"] = 1
         issues = preflight_once(document, source_paths, source_texts)
         counters["preflight"] = 1
         if issues:
-            raise CoreBuildError("v6 core preflight failed", issues)
+            raise CoreBuildError("core preflight failed", issues)
 
         stage = work_dir / "output"
         stage.mkdir()
@@ -96,7 +96,7 @@ def build_from_raw_input(
         final_validate_once(stage, repository_root=root)
         counters["final_validation"] = 1
         if output_dir.exists() and any(output_dir.iterdir()):
-            raise CoreBuildError(f"v6 output directory is not empty: {output_dir}")
+            raise CoreBuildError(f"output directory is not empty: {output_dir}")
         output_dir.parent.mkdir(parents=True, exist_ok=True)
         if output_dir.exists():
             output_dir.rmdir()
@@ -108,7 +108,7 @@ def build_from_raw_input(
             shutil.rmtree(publish_stage, ignore_errors=True)
         counters["publish"] = 1
         return {
-            "status": "passed", "engine": "v6", "output_dir": str(output_dir),
+            "status": "passed", "output_dir": str(output_dir),
             "files": sorted(path.name for path in output_dir.iterdir()),
             "testcase_count": len(document.testcases),
             "entry_count": _entry_count(document),

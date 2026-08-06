@@ -32,3 +32,17 @@ description: 分析 Git Diff、Commit、PR 或环境代码差异，识别前后�
 6. 将单一 `diff-draft.md` 交给 `python ../../scripts/qa.py diff` 校验并固定发布三个 Markdown；CLI 只读 Git/Diff，不执行模型推理。
 
 不得因 Diff 分析自动运行 `qa.py build`，不得把低置信度代码推断写成确定业务预期。接口或 SQL 变更只形成普通影响分析和测试点，不生成独立自动化或 SQL 工具产物。
+
+## Profile 路由
+
+- 页面、列表、卡片、弹窗、下钻、导出、字段配置 → `../../rules/profiles/web-ui.md`
+- 资金、持仓、交易、策略、行情、指标、金额精度 → `../../rules/profiles/finance-trading.md`
+- API、请求响应、状态码、字段兼容、幂等 → `../../rules/profiles/api.md`
+- 角色、越权、数据隔离、脱敏、安全边界 → `../../rules/profiles/permission-security.md`
+- 性能、稳定性、并发、浏览器兼容 → `../../rules/profiles/nonfunctional.md`
+
+只读取明确命中的 Profile 并去重；Profile 只扫描遗漏风险，不覆盖真实 Diff、用户确认或核心规则，不得机械逐条生成测试点。
+
+## 对话返回
+
+只摘要改动影响、高优先测试点、回归范围、待确认代码逻辑和正式结果目录；不粘贴完整报告、CLI JSON、哈希、内部草稿或阶段计数。

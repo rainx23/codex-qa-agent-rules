@@ -307,9 +307,9 @@ def final_validate_once(output_dir: Path, *, repository_root: Path | None = None
         "evidence-traceability.md", "generation-report.md",
     }
     if names != expected:
-        raise ValueError(f"Local v6 output must contain exactly five files: {sorted(names)}")
+        raise ValueError(f"Local output must contain exactly five files: {sorted(names)}")
     if len(list(output_dir.glob("*.xmind"))) != 1:
-        raise ValueError("Local v6 output must contain exactly one XMind")
+        raise ValueError("Local output must contain exactly one XMind")
 
 
 def validate_output_directory(output_dir: Path, *, repository_root: Path | None = None) -> dict[str, Any]:
@@ -322,6 +322,8 @@ def validate_output_directory(output_dir: Path, *, repository_root: Path | None 
     if not match:
         raise ValueError("generation-report.md must contain one JSON result block")
     payload = json.loads(match.group(1))
+    if payload.get("output_file_count") != len([path for path in output_dir.iterdir() if path.is_file()]):
+        raise ValueError("generation-report.md output_file_count must match Local files")
     counts = payload.get("stage_counts") or {}
     required_once = ("input_read", "draft_load", "normalization", "preflight", "markdown_render", "xmind", "final_validation", "publish")
     if any(counts.get(name) != 1 for name in required_once):

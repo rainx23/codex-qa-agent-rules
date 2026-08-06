@@ -1,6 +1,6 @@
 ---
 name: qa-artifact-validation
-description: 校验 v6 Local 五文件或 Formal 扩展归档的结构、来源与生成次数。Artifact validation for QA XMind, Markdown, Evidence and formal archives.
+description: 校验正式 Local 五文件或 Formal 扩展归档的结构、来源与生成次数。Artifact validation for QA XMind, Markdown, Evidence and formal archives.
 ---
 
 # CodeBuddy Skill 适配入口

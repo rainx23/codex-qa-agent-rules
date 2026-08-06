@@ -21,7 +21,7 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 `xmind-structure.md` 是唯一展示结构来源，不得新增固定字段节点。
 
-## v6 工作流
+## 正式工作流
 
 1. 先处理真实业务阻断；用户确认必须在草稿与 Preflight 前应用。
 2. 在 `.qa-work/<artifact-id>/build-draft.json` 只写一个内部草稿，内容只表达 `BuildDocument`；Build/Archive 自动定位该文件，普通用户不传草稿路径。不得生成 Requirement/Risk/Testcase/Outline 多模型 JSON。
@@ -40,3 +40,19 @@ Local 成功目录严格包含：
 - `generation-report.md`
 
 只有用户明确要求 Formal、Manifest、Index 或 Evidence Bundle 时，才调用 `qa.py archive --input <dir> --output <dir> --index <index.md>`。Formal 必须复用同一次核心构建，不得二次 Preflight 或生成第二个 XMind。
+
+## Profile 路由
+
+- 页面、列表、卡片、弹窗、下钻、导出、字段配置 → `../../rules/profiles/web-ui.md`
+- 资金、持仓、交易、策略、行情、指标、金额精度 → `../../rules/profiles/finance-trading.md`
+- API、请求响应、状态码、字段兼容、幂等 → `../../rules/profiles/api.md`
+- 角色、越权、数据隔离、脱敏、安全边界 → `../../rules/profiles/permission-security.md`
+- 性能、稳定性、并发、浏览器兼容 → `../../rules/profiles/nonfunctional.md`
+
+只加载明确命中的 Profile，多 Profile 去重；它们只补充风险扫描，不能覆盖用户确认或核心规则，也不得机械转换成 TC。
+
+## 输入与返回
+
+聊天内容、截图、文件和可访问链接先由 Agent 整理：可验证事实写入 `requirement-source.md`，确认写入 `user-confirmation.md`；文本附件可参与摘录，二进制附件不能作为唯一 Evidence。用户无需创建内部草稿。
+
+成功时只说明用例数量、覆盖维度、真实入口、模拟/正式范围、Warning、一个 XMind 和正式产物目录；失败时说明阶段、原因、影响对象、正式文件与清理结果。不得返回完整 CLI JSON、哈希、内部字段或堆栈。

@@ -39,3 +39,12 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 - 不读取历史 `testcases/**` 或无关历史产物学习格式。
 - 用户回答后的正式生成使用 `user-confirmation.md` 作为真实 Evidence，不修改旧模型、不自动重试。
 - `qa.py analyze` 只负责只读输入、草稿契约、白名单和发布；分析推理由本正式 Skill 完成。
+
+## 输入与对话返回
+
+聊天中的需求事实先落入 `requirement-source.md`，确认落入 `user-confirmation.md`；JSON、YAML、CSV、SQL、LOG 可作为文本 Evidence，截图、PDF、Office、XMind、ZIP 只能作为附加二进制 Evidence。Agent 负责整理，用户无需创建内部草稿。
+
+- 正式主需求必须落为 Markdown/Text，不宣称 CLI 可直接解析图片正文。
+- 二进制附件不能成为某个 TC 的唯一 Evidence。
+
+分析完成后只摘要页面、数据、接口、权限、指标影响和主要风险，并给出 `requirement-analysis-report.md`；有 blocking 时集中提问并说明尚未生成 XMind。不得返回完整报告、CLI JSON、哈希、阶段计数或内部字段。

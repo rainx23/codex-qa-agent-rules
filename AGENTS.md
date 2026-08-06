@@ -31,6 +31,16 @@ Formal 将全部来源复制到归档内 `evidence/`，Traceability 只引用归
 
 只读命令：`qa.py review` 对应需求预审，`qa.py analyze` 对应正式需求分析，`qa.py diff` 对应代码影响分析。它们只校验并发布 Agent 的单一 Markdown 草稿，不生成 XMind、模型、Manifest 或 Index；退出码 2 表示正常业务 blocking。
 
+## 对话返回原则
+
+- 先给处理状态，再给关键业务结论。
+- 不直接粘贴完整 CLI JSON、哈希、阶段计数或内部 BuildDocument。
+- 不向普通用户展示 `.qa-work`、内部草稿路径和内部字段。
+- 成功时说明用例数量、覆盖维度、关键入口、模拟/正式范围、Warning 和产物位置。
+- Blocking 时集中提出全部业务问题，并明确尚未生成 XMind。
+- 失败时说明失败阶段、可定位原因、正式产物和清理结果，不展示 Python 堆栈。
+- 完整分析和测试用例以正式文件为准，聊天不重复粘贴整份报告。
+
 ## 框架修改门禁
 
 修改本仓库前读取 `rules/core/repository-documentation-rules.md`，完成前判断 README、CHANGELOG 和版本影响并运行 `python scripts/qa_repo.py release`。

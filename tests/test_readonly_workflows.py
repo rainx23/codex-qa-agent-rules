@@ -3,6 +3,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import re
 import subprocess
 import sys
 import tempfile
@@ -16,6 +17,7 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 from qa import main
+from analysis_contract import ANALYSIS_SECTION_TITLES
 
 
 REVIEW_READY = """# 需求预审
@@ -50,9 +52,6 @@ REVIEW_READY = """# 需求预审
 
 可以进入正式分析。
 
-## Evidence 来源
-
-- requirement-source.md
 """
 
 REVIEW_BLOCKED = REVIEW_READY.replace(
@@ -81,10 +80,6 @@ ANALYSIS_READY = """# 需求分析
 ## Blocking 待确认点
 
 - 无
-
-## Evidence 来源
-
-- requirement-source.md
 
 ## 业务背景
 
@@ -283,6 +278,31 @@ class ReadonlyWorkflowCliTests(unittest.TestCase):
             self.assertEqual(0, code, error)
             self.assert_safe_outputs(output, {"requirement-review.md"})
 
+    def test_requirement_evidence_is_deterministic_for_review_and_analyze(self) -> None:
+        confirmation = self.requirements / "user-confirmation.md"
+        confirmation.write_text("# 用户确认\n\n已确认当前范围。\n", encoding="utf-8")
+        (self.requirements / "business.json").write_text('{"rule":"真实附件"}', encoding="utf-8")
+        (self.requirements / "screen.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+        forged = "\n## Evidence 来源\n\n- 需求：`C:/fake/wrong.md`\n"
+        drafts = {
+            "review": REVIEW_READY.replace("## 冲突与歧义", forged + "\n## 冲突与歧义"),
+            "analyze": ANALYSIS_READY.replace("## 业务背景", forged + "\n## 业务背景"),
+        }
+        for command, draft in drafts.items():
+            with self.subTest(command=command):
+                output = self.temp / f"evidence-{command}"
+                code, _, error = self.invoke([
+                    command, "--input", str(self.requirements), "--output", str(output),
+                    "--draft-file", str(self.write(f"{command}-evidence.md", draft)),
+                ])
+                self.assertEqual(0, code, error)
+                report = next(output.glob("*.md")).read_text(encoding="utf-8")
+                self.assertNotIn("C:/fake", report)
+                self.assertNotIn(str(self.requirements), report)
+                for name in ("requirement-source.md", "user-confirmation.md", "business.json", "screen.png"):
+                    self.assertIn(f"`{name}`", report)
+                self.assertEqual(1, report.count("## Evidence 来源"))
+
     def test_review_blocking_returns_two_and_writes_confirmation_template(self) -> None:
         output = self.temp / "review-blocked"
         code, _, error = self.invoke([
@@ -326,6 +346,16 @@ class ReadonlyWorkflowCliTests(unittest.TestCase):
         self.assert_safe_outputs(output, {"requirement-analysis-report.md"})
         text = (output / "requirement-analysis-report.md").read_text(encoding="utf-8")
         self.assertIn("不机械要求 SQL", text)
+        self.assertEqual(list(ANALYSIS_SECTION_TITLES), re.findall(r"(?m)^## (.+)$", text))
+
+    def test_analyze_missing_required_section_is_blocked(self) -> None:
+        draft = re.sub(r"(?ms)^## 页面影响\s*$\n.*?(?=^## |\Z)", "", ANALYSIS_READY)
+        code, _, error = self.invoke([
+            "analyze", "--input", str(self.requirements), "--output", str(self.temp / "missing-section"),
+            "--draft-file", str(self.write("missing-section.md", draft)),
+        ])
+        self.assertEqual(1, code)
+        self.assertIn("页面影响", error)
 
     def test_analyze_blocked_does_not_publish_formal_report(self) -> None:
         blocked = ANALYSIS_READY.replace("readiness: ready", "readiness: blocked").replace(

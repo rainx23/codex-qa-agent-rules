@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Repository gates for the v6 raw-input QA core."""
+"""Repository gates for the raw-input QA core."""
 from __future__ import annotations
 import argparse
 import compileall

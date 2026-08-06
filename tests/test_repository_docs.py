@@ -188,6 +188,24 @@ class RepositoryDocumentationTests(unittest.TestCase):
         for marker in ("blocking", "确认前不得生成", "用户原始回答", "不得自行替用户确认"):
             self.assertIn(marker, confirmation)
 
+    def test_active_version_profile_and_conversation_contracts(self):
+        active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
+        text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
+        self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
+        self.assertEqual("7.0.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
+        self.assertIn("## 对话返回原则", agents)
+        for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):
+            self.assertIn(marker, agents)
+        for name in ("qa-testcase-design", "qa-code-diff-analysis"):
+            skill = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
+            for profile in ("web-ui.md", "finance-trading.md", "api.md", "permission-security.md", "nonfunctional.md"):
+                self.assertEqual(1, skill.count(profile))
+            self.assertIn("不得机械", skill)
+        for skill in (ROOT / "skills").glob("*/SKILL.md"):
+            content = skill.read_text(encoding="utf-8")
+            self.assertNotRegex(content, r"(?s)## (?:输入与)?对话返回.*(?:SHA-256|stage_counts|\.qa-work)")
+
 
 if __name__ == "__main__":
     unittest.main()

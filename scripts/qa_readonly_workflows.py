@@ -15,6 +15,11 @@ import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
+from analysis_contract import (
+    ANALYSIS_SECTION_TITLES, render_requirement_evidence,
+    replace_requirement_evidence_section,
+)
+
 
 IGNORED_REQUIREMENT_NAMES = frozenset({
     "requirement-semantic.json",
@@ -221,16 +226,6 @@ def _blocking_items(text: str) -> list[str]:
     return items
 
 
-def _append_requirement_evidence(text: str, inputs: RequirementInput) -> str:
-    if _section(text, "Evidence 来源") is not None:
-        return text
-    lines = [text.rstrip(), "", "## Evidence 来源", "", f"- 需求：`{inputs.source}`"]
-    if inputs.confirmation:
-        lines.append(f"- 用户确认：`{inputs.confirmation}`")
-    lines.extend(f"- 附件：`{path}`" for path in inputs.attachments)
-    return "\n".join(lines).rstrip() + "\n"
-
-
 def _confirmation_template(items: list[str]) -> str:
     lines = ["# 用户确认模板", "", "请逐项填写回答；已有明确结论无需重复确认。"]
     for index, item in enumerate(items, 1):
@@ -282,15 +277,9 @@ def run_requirement_workflow(
         _snapshot_requirement_inputs(inputs, work_dir)
         draft_name = "review-draft.md" if command == "review" else "analysis-draft.md"
         text = _read_draft(draft_file, work_dir, draft_name)
-        common = (
-            "需求目标", "已确认事实", "业务范围", "Blocking 待确认点", "Evidence 来源",
-        )
+        common = ("需求目标", "已确认事实", "业务范围", "Blocking 待确认点")
         review_only = ("冲突与歧义", "非阻塞风险和建议", "Readiness 结论")
-        analysis_only = (
-            "业务背景", "已确认结论", "不在范围内的内容", "功能影响", "页面影响",
-            "数据影响", "接口影响", "权限影响", "指标影响", "风险分析", "回归范围",
-            "测试策略建议", "SQL/接口/页面验证建议",
-        )
+        analysis_only = tuple(title for title in ANALYSIS_SECTION_TITLES if title not in common and title != "Evidence 来源")
         _require_sections(text, common + (review_only if command == "review" else analysis_only))
         readiness = _readiness(text)
         blocking = _blocking_items(text)
@@ -305,7 +294,9 @@ def run_requirement_workflow(
             })
             if repeated:
                 raise ReadonlyWorkflowError(f"已确认问题不得重复询问：{', '.join(repeated)}")
-        text = _append_requirement_evidence(text, inputs)
+        evidence = render_requirement_evidence(inputs.source, inputs.confirmation, inputs.attachments)
+        before = "冲突与歧义" if command == "review" else "业务背景"
+        text = replace_requirement_evidence_section(text, evidence, before_heading=before)
         if command == "review":
             files = {"requirement-review.md": text}
             if blocking:

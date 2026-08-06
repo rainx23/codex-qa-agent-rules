@@ -1,6 +1,7 @@
 from __future__ import annotations
 import json
 import io
+import re
 import shutil
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from qa import build_parser, main, resolve_build_draft, validate_regression_expe
 from qa_core import BuildDocument, CoreBuildError, build_from_raw_input
 from qa_core.validation import classify_source, final_validate_once, normalize_once, preflight_once, read_text_source, validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive
+from analysis_contract import ANALYSIS_SECTION_TITLES
 
 RAW=ROOT/"tests/fixtures/raw_input_regression"
 DRAFTS=ROOT/"tests/fixtures/build_document"
@@ -106,6 +108,13 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             self.assertEqual(1,len(list(output.glob("*.xmind"))))
             self.assertEqual("passed",validate_output_directory(output,repository_root=ROOT)["status"])
             self.assertTrue(all(item["count"]==1 for item in result["stages"]))
+            report=(output/"generation-report.md").read_text(encoding="utf-8")
+            self.assertNotIn("formal_outputs",report); self.assertNotIn('"engine"',report)
+            self.assertEqual(5,json.loads(report.split("```json",1)[1].split("```",1)[0])["output_file_count"])
+            analysis=(output/"requirement-analysis-report.md").read_text(encoding="utf-8")
+            self.assertEqual(list(ANALYSIS_SECTION_TITLES),re.findall(r"(?m)^## (.+)$",analysis))
+            self.assertIn("当前证据未涉及",analysis)
+            self.assertIn("- 需求：`requirement-source.md`",analysis)
 
     def test_regression_command_enforces_all_cases_and_cleans_work(self):
         self.assertEqual(0,main(["regression"]))

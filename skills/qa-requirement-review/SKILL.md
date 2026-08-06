@@ -32,3 +32,12 @@ description: 预审当前 QA 需求，识别事实、冲突、歧义、范围缺
 6. 将单一 `review-draft.md` 放入隔离工作区并调用 `python ../../scripts/qa.py review --input <需求> --output <目录> --draft-file <内部草稿>` 校验发布；草稿由 Agent 生成，不要求用户填写。
 
 确认前不创建任何文件。预审阶段不生成 Risk/Testcase 模型、`testcase.xmind.md`、XMind、半成品正式产物或持久任务状态。
+
+## 输入与对话返回
+
+聊天中的粘贴内容、截图、文件和可访问链接先整理为可验证的 `requirement-source.md`；用户确认写入 `user-confirmation.md`。文本附件可参与摘录，二进制附件只能追加，用户无需创建内部草稿。
+
+- 正式主需求必须落为 Markdown/Text，不宣称 CLI 可直接解析图片正文。
+- 二进制附件不能成为某个 TC 的唯一 Evidence。
+
+Blocking 时先说明尚未生成测试用例或 XMind，再一次列出全部业务问题和非阻塞风险，请用户按序号回复；不显示内部确认 ID。Ready 时摘要关键范围、入口、环境和非阻塞风险。两种结果均不粘贴完整 CLI JSON、哈希或内部字段。
