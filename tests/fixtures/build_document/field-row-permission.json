@@ -1,0 +1,30 @@
+{
+  "requirement": {
+    "title": "字段与行权限验证",
+    "summary": "验证字段权限三态与行权限三态在两个真实入口生效。",
+    "confirmed_scope": ["权限配置页", "数据展示页", "明文", "监控", "敏感", "不受限", "条件受限", "无权限"],
+    "analysis_sections": [{"title": "权限范围", "content": "仅覆盖 Evidence 明确的权限配置页和数据展示页。"}]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "权限测试",
+      "business_path": ["字段权限"],
+      "test_point": "明文、监控、敏感",
+      "entry_branches": [
+        {"name": "权限配置页", "steps": [{"action": "依次配置字段为明文、监控、敏感并保存", "expected_results": ["三种字段权限均可按配置保存"]}]},
+        {"name": "数据展示页", "steps": [{"action": "分别使用三种字段权限查看目标字段", "expected_results": ["字段分别按明文、监控、敏感状态展示"]}]}
+      ],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/field-row-permission/user-confirmation.md", "excerpt": "字段权限明文、监控、敏感均需要验证。"}]
+    },
+    {
+      "primary_dimension": "权限测试",
+      "business_path": ["行权限"],
+      "test_point": "不受限、条件受限、无权限",
+      "entry_branches": [
+        {"name": "权限配置页", "steps": [{"action": "依次配置行权限为不受限、条件受限、无权限并保存", "expected_results": ["三种行权限均可按配置保存"]}]},
+        {"name": "数据展示页", "steps": [{"action": "分别使用三种行权限查询目标数据", "expected_results": ["数据范围分别符合不受限、实际条件受限、无权限配置"]}]}
+      ],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/field-row-permission/user-confirmation.md", "excerpt": "行权限包含不受限、条件受限、无权限。"}]
+    }
+  ]
+}

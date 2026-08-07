@@ -192,7 +192,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
         active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
         text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
         self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
-        self.assertEqual("7.0.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("8.0.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## 对话返回原则", agents)
         for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):

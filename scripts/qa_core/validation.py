@@ -35,8 +35,14 @@ FORBIDDEN_LABELS = ("前置条件", "操作步骤", "预期结果", "优先级")
 
 
 def normalize_once(document: BuildDocument) -> None:
-    """Assign IDs and create the one ordered outline without rewriting prose."""
+    """Establish canonical testcase order, assign IDs and build one outline."""
 
+    dimension_order = {name: index for index, name in enumerate(DIMENSIONS)}
+    document.testcases.sort(
+        key=lambda testcase: dimension_order.get(
+            testcase.get("primary_dimension"), len(DIMENSIONS)
+        )
+    )
     for index, testcase in enumerate(document.testcases, 1):
         testcase["testcase_id"] = f"TC{index:03d}"
         testcase.setdefault("internal_tags", [])

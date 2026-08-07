@@ -5,6 +5,7 @@
 当前正式命令：
 
 - `python scripts/qa.py review|analyze|diff`
+- `python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation.json>`
 - `python scripts/qa.py build|validate|archive|regression`
 - `python scripts/qa_repo.py docs-check|ci-check|formal-scan|release`
 - `python scripts/md_to_xmind.py`
@@ -13,4 +14,4 @@
 
 ## 维护约束
 
-脚本必须有当前 CLI、核心模块或发布门禁的真实调用方；不保留兼容入口和未调用工具。
+脚本必须有当前 CLI、核心模块或发布门禁的真实调用方；不保留兼容入口和未调用工具。正式确认使用 UTF-8/UTF-8-SIG 文件输入；不提供 stdin 确认入口。

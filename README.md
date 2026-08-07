@@ -250,7 +250,7 @@ codex-qa-agent-rules/
 普通用户无需手工运行 CLI。以下入口用于 Skill 内部调用、自动化测试、回归、CI 和排障：
 
 ```text
-python scripts/qa.py confirm
+python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation.json>
 python scripts/qa.py review
 python scripts/qa.py analyze
 python scripts/qa.py diff

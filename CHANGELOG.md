@@ -6,6 +6,18 @@
 
 ## [Unreleased]
 
+## [8.0.0] - 2026-08-07
+
+### Fixed
+
+- 正式 Agent 确认改为优先使用 UTF-8/UTF-8-SIG `--record-file`，禁止 Windows/PowerShell 非 ASCII 确认经 stdin 管道传递，并在写入 Evidence 前拒绝明显编码损坏。
+- 测试用例生成增加 Evidence 驱动的入口预规划，权限 Profile 示例不再充当真实入口或 TC Evidence，继续保留 2～5 平级入口、6+ 共享入口和首次失败即停规则。
+- `normalize_once()` 在编号前按固定维度稳定排序 Testcase，使 BuildDocument、Markdown、XMind 与 Evidence 共用唯一 Canonical Order，同时保持同维度和业务树内部顺序。
+
+### Removed
+
+- 删除没有正式工作流调用方、会在 Windows/PowerShell 管道中损坏非 ASCII 确认的 `qa.py confirm --record-stdin`；自动化改用 `--record-file`。
+
 ## [7.0.0] - 2026-08-05
 
 ### Removed

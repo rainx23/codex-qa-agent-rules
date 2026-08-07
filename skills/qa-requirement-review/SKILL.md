@@ -35,7 +35,7 @@ description: 预审当前 QA 需求，识别事实、冲突、歧义、范围缺
 
 ## 输入与对话返回
 
-聊天中的粘贴内容、截图、文件和可访问链接先整理为可验证的 `requirement-source.md`；用户确认写入 `user-confirmation.md`。文本附件可参与摘录，二进制附件只能追加，用户无需创建内部草稿。
+聊天中的粘贴内容、截图、文件和可访问链接先整理为可验证的 `requirement-source.md`。结构化用户确认先写入隔离工作区的 UTF-8/UTF-8-SIG JSON，再调用 `qa.py confirm --record-file <file>` 生成 `user-confirmation.md`，成功后删除临时 JSON；Windows/PowerShell 含非 ASCII 内容禁止走 `--record-stdin` 或默认编码，PowerShell 写 JSON 必须显式使用 `Set-Content -Encoding utf8`。文本附件可参与摘录，二进制附件只能追加，用户无需创建内部草稿。
 
 - 正式主需求必须落为 Markdown/Text，不宣称 CLI 可直接解析图片正文。
 - 二进制附件不能成为某个 TC 的唯一 Evidence。

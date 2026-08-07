@@ -6,13 +6,14 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from contextlib import redirect_stderr
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
-from qa import build_parser, main, resolve_build_draft, validate_regression_expectations
+from qa import build_parser, load_confirmation_records, main, resolve_build_draft, validate_regression_expectations
 from qa_core import BuildDocument, CoreBuildError, build_from_raw_input
 from qa_core.validation import classify_source, final_validate_once, normalize_once, preflight_once, read_text_source, validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive
@@ -93,9 +94,9 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 code=main(["build","--input",str(RAW/"simple-field"),"--output",str(Path(temp)/"invalid"),"--artifact-id",artifact])
             self.assertEqual(1,code); self.assertIn("build-draft.json root must be an object",error.getvalue())
 
-    def test_catalog_has_twelve_success_and_four_blockers(self):
+    def test_catalog_has_thirteen_success_and_four_blockers(self):
         expected=[json.loads(path.read_text(encoding="utf-8")) for path in RAW.glob("*/expected.json")]
-        self.assertEqual(12,sum(item["expected_status"]=="passed" for item in expected))
+        self.assertEqual(13,sum(item["expected_status"]=="passed" for item in expected))
         self.assertEqual(4,sum(item["expected_status"]=="blocked" for item in expected))
         allowed={"requirement-source.md","user-confirmation.md","expected.json"}
         for directory in RAW.iterdir(): self.assertTrue({p.name for p in directory.iterdir()}<=allowed)
@@ -120,9 +121,122 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         self.assertEqual(0,main(["regression"]))
         self.assertFalse((ROOT/".qa-work").exists())
 
+    def test_confirmation_record_file_preserves_chinese_for_utf8_and_bom(self):
+        sentences = (
+            "字段权限明文、监控、敏感均需要验证。",
+            "行权限包含不受限、条件受限、无权限。",
+        )
+        record = {
+            "confirmation_id": "CONF-权限-20260807",
+            "question": "Please confirm 权限范围 2026?",
+            "user_answer": " ".join(sentences) + " Mixed ASCII 123，标点正常。",
+            "normalized_conclusion": "；".join(sentences),
+        }
+        with tempfile.TemporaryDirectory(prefix="中文确认-路径-") as temp:
+            root = Path(temp)
+            for encoding in ("utf-8", "utf-8-sig"):
+                with self.subTest(encoding=encoding):
+                    source = root / f"确认-{encoding}.json"
+                    output = root / f"user-confirmation-{encoding}.md"
+                    source.write_text(json.dumps(record, ensure_ascii=False), encoding=encoding)
+                    self.assertEqual(0, main(["confirm", "--output", str(output), "--record-file", str(source)]))
+                    rendered = output.read_text(encoding="utf-8-sig")
+                    for sentence in sentences:
+                        self.assertIn(sentence, rendered)
+                    self.assertNotIn("???", rendered)
+                    self.assertIn(record["user_answer"], rendered)
+
+    def test_confirmation_rejects_obvious_corruption_but_allows_question(self):
+        valid = {"confirmation_id":"C1", "question":"是否继续?", "user_answer":"可以吗? 可以。", "normalized_conclusion":"可以。"}
+        self.assertEqual([valid], load_confirmation_records(record_json=[json.dumps(valid, ensure_ascii=False)], record_files=[]))
+        broken = dict(valid, user_answer="????????")
+        with self.assertRaisesRegex(ValueError, "编码损坏"):
+            load_confirmation_records(record_json=[json.dumps(broken)], record_files=[])
+
+    def test_confirmation_stdin_is_not_a_public_cli_input(self):
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args(["confirm", "--output", "confirmation.md", "--record-stdin"])
+
+    def test_permission_profile_and_skill_keep_evidence_entry_boundary(self):
+        profile=(ROOT/"rules/profiles/permission-security.md").read_text(encoding="utf-8")
+        skill=(ROOT/"skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        for marker in ("Profile 示例与真实入口", "不能作为某个 TC 的业务 Evidence", "真实入口数量只根据当前 Evidence 计算"):
+            self.assertIn(marker, profile)
+        for marker in ("入口结构规划", "2～5 个真实入口", "shared_entry_scope", "步骤文本不得再次拼接"):
+            self.assertIn(marker, skill)
+
+    def test_normalize_establishes_one_canonical_order_for_all_artifacts(self):
+        dimensions = ("权限测试", "功能测试", "回归测试", "数据测试", "异常测试")
+        points = ("场景C", "场景A", "场景E", "场景B", "场景D")
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp); input_dir = base / "input"; input_dir.mkdir()
+            source = input_dir / "requirement-source.md"
+            source.write_text("验证固定维度稳定排序。", encoding="utf-8")
+            data = {
+                "requirement": {"title":"顺序回归", "summary":"验证顺序", "confirmed_scope":["固定维度"], "analysis_sections":[]},
+                "testcases": [
+                    {
+                        "testcase_id": "TC999",
+                        "primary_dimension": dimension,
+                        "business_path": [point],
+                        "test_point": point,
+                        "steps": [{"action":f"执行{point}操作", "expected_results":[f"{point}返回明确结果"]}],
+                        "source_refs": [{"path":str(source), "excerpt":"验证固定维度稳定排序。"}],
+                    }
+                    for dimension, point in zip(dimensions, points)
+                ],
+            }
+            document = BuildDocument.from_dict(json.loads(json.dumps(data, ensure_ascii=False)))
+            normalize_once(document)
+            expected_dimensions = ["功能测试", "数据测试", "异常测试", "权限测试", "回归测试"]
+            expected_points = ["场景A", "场景B", "场景D", "场景C", "场景E"]
+            expected_ids = [f"TC{index:03d}" for index in range(1, 6)]
+            self.assertEqual(expected_dimensions, [item["primary_dimension"] for item in document.testcases])
+            self.assertEqual(expected_points, [item["test_point"] for item in document.testcases])
+            self.assertEqual(expected_ids, [item["testcase_id"] for item in document.testcases])
+
+            draft = base / "build-draft.json"
+            draft.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+            output = base / "output"
+            build_from_raw_input(ROOT, input_dir=input_dir, draft_file=draft, output_dir=output, artifact_id="canonical-order")
+            markdown_ids = re.findall(r"(?m)^\s*- (TC\d{3})$", (output/"testcase.xmind.md").read_text(encoding="utf-8"))
+            evidence_ids = re.findall(r"(?m)^## (TC\d{3})", (output/"evidence-traceability.md").read_text(encoding="utf-8"))
+            with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                content = json.loads(archive.read("content.json").decode("utf-8"))
+            def titles(node):
+                return [node.get("title"), *(title for child in node.get("children", {}).get("attached", []) for title in titles(child))]
+            xmind_ids = [title for title in titles(content[0]["rootTopic"]) if re.fullmatch(r"TC\d{3}", str(title))]
+            self.assertEqual(expected_ids, markdown_ids)
+            self.assertEqual(expected_ids, xmind_ids)
+            self.assertEqual(expected_ids, evidence_ids)
+
+    def test_normalize_is_stable_within_dimension_and_preserves_branch_order(self):
+        source = RAW/"multi-entry"/"requirement-source.md"
+        data = json.loads((DRAFTS/"multi-entry.json").read_text(encoding="utf-8"))
+        first = json.loads(json.dumps(data["testcases"][0], ensure_ascii=False))
+        second = json.loads(json.dumps(first, ensure_ascii=False))
+        first["primary_dimension"] = second["primary_dimension"] = "权限测试"
+        first["test_point"], second["test_point"] = "场景C", "场景D"
+        functional_a = json.loads(json.dumps(first, ensure_ascii=False)); functional_a.update(primary_dimension="功能测试", test_point="场景A")
+        functional_b = json.loads(json.dumps(first, ensure_ascii=False)); functional_b.update(primary_dimension="功能测试", test_point="场景B")
+        original_branches = [item["name"] for item in first["entry_branches"]]
+        document = BuildDocument.from_dict({"requirement":data["requirement"], "testcases":[first, functional_a, functional_b, second]})
+        normalize_once(document)
+        self.assertEqual(["场景A", "场景B", "场景C", "场景D"], [item["test_point"] for item in document.testcases])
+        self.assertTrue(all([branch["name"] for branch in item["entry_branches"]] == original_branches for item in document.testcases))
+
+    def test_unknown_dimension_sorts_last_and_still_blocks_preflight(self):
+        data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        unknown=json.loads(json.dumps(data["testcases"][0],ensure_ascii=False)); unknown["primary_dimension"]="不存在的维度"
+        document=BuildDocument.from_dict({"requirement":data["requirement"],"testcases":[unknown,data["testcases"][0]]})
+        normalize_once(document)
+        self.assertEqual("不存在的维度",document.testcases[-1]["primary_dimension"])
+        issues=preflight_once(document,{(RAW/"simple-field"/"requirement-source.md").resolve()})
+        self.assertIn("INVALID_PRIMARY_DIMENSION",{item["code"] for item in issues})
+
     def test_multi_entry_and_shared_global_satisfy_semantic_expectations(self):
         with tempfile.TemporaryDirectory() as temp:
-            for name in ("multi-entry", "shared-global"):
+            for name in ("multi-entry", "shared-global", "field-row-permission"):
                 with self.subTest(name=name):
                     output=Path(temp)/name
                     result=build_from_raw_input(ROOT,input_dir=RAW/name,draft_file=self.handoff(name),output_dir=output,artifact_id=name)
