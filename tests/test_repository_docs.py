@@ -104,13 +104,15 @@ class RepositoryDocumentationTests(unittest.TestCase):
     def test_current_root_readme_covers_user_workflows_before_cli(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
         required = (
-            "## 核心能力", "## 快速开始", "## 需求输入", "## 完整工作流程",
+            "## 核心能力", "## 快速开始", "## Codex / CodeBuddy 提示词用法", "## 需求输入", "## 完整工作流程",
             "## 待确认机制", "## 正式输出", "## XMind 结构保证",
             "## Codex 与 CodeBuddy", "## 5 个 QA Skills", "## 维护者与调试",
             "需求预审", "需求分析", "测试用例与 XMind", "代码 Diff 分析",
             "requirement-source.md", "user-confirmation.md",
             "requirement-analysis-report.md", "testcase.xmind.md", "testcase.xmind",
             "evidence-traceability.md", "generation-report.md",
+            "不需要手动调用 Skill", "不需要手动运行 CLI",
+            "以上待确认内容已经确认完成，请继续生成测试用例并校验 XMind",
         )
         for marker in required:
             self.assertIn(marker, text)
@@ -121,6 +123,15 @@ class RepositoryDocumentationTests(unittest.TestCase):
             self.assertIn(f'“{label}”', text)
         self.assertIn("普通用户不需要提供或维护", text)
         self.assertIn("CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core", text)
+
+    def test_current_root_readme_distinguishes_local_formal_and_user_blocking(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
+        for marker in (
+            "### Local 与 Formal", "默认就是 Local", "Formal 正式归档",
+            "生成正式 XMind", "不等于 Formal 归档", "业务待确认点",
+            "框架内部问题", "user-confirmation.md",
+        ):
+            self.assertIn(marker, text)
 
     def test_current_readmes_do_not_advertise_removed_capabilities(self):
         root_text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
