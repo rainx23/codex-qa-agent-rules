@@ -9,7 +9,7 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 ## 输入与规则
 
-输入目录包含 `requirement-source.md`、可选 `user-confirmation.md` 和用户明确提供的附件。必须读取：
+原始需求可以来自 MCP、聊天文本、截图、附件或显式本地目录；Agent 在进入正式 Builder 前负责整理内部文本 Evidence 快照，用户无需预先创建输入目录。正式构建输入包含整理后的 `requirement-source.md`、可选 `user-confirmation.md` 和用户明确提供的附件。必须读取：
 
 - `../../rules/core/confirmation-gate.md`
 - `../../rules/core/evidence-traceability.md`
@@ -68,6 +68,6 @@ Local 成功目录严格包含：
 
 ## 输入与返回
 
-聊天内容、截图、文件和可访问链接先由 Agent 整理：可验证事实写入 `requirement-source.md`；结构化确认先写入隔离工作区的 UTF-8/UTF-8-SIG JSON，再调用 `qa.py confirm --record-file <file>` 生成 `user-confirmation.md`，成功后删除临时 JSON。Windows/PowerShell 含非 ASCII 内容时禁止使用 `--record-stdin`、默认编码或未指定编码的 `Set-Content`；如由 PowerShell 写 JSON，必须显式使用 `Set-Content -Encoding utf8`。文本附件可参与摘录，二进制附件不能作为唯一 Evidence。用户无需创建内部草稿。
+MCP、聊天内容、截图、文件和可访问链接先由 Agent 整理：可验证事实写入 `requirement-source.md`；结构化确认先写入隔离工作区的 UTF-8/UTF-8-SIG JSON，再调用 `qa.py confirm --record-file <file>` 生成 `user-confirmation.md`，成功后删除临时 JSON。Windows/PowerShell 含非 ASCII 内容时禁止使用 `--record-stdin`、默认编码或未指定编码的 `Set-Content`；如由 PowerShell 写 JSON，必须显式使用 `Set-Content -Encoding utf8`。文本附件可参与摘录，二进制附件不能作为唯一 Evidence。用户无需创建输入目录或内部草稿。
 
 成功时只说明用例数量、覆盖维度、真实入口、模拟/正式范围、Warning、一个 XMind 和正式产物目录。非业务 blocking 的生成结构错误只说明未通过正式校验、未产生 XMind、临时文件已清理，且不需要补充业务确认；入口结构错误可概括为“测试用例入口结构不符合正式规则”，顺序错误可概括为“测试用例与 Evidence 顺序不一致”。不得要求普通用户选择 `entry_branches`、编码修复、固定维度排序、TC 编号或“重新生成”。首次正式 Build 仍立即停止，不自动修复重试。不得返回完整 CLI JSON、哈希、内部字段或堆栈。

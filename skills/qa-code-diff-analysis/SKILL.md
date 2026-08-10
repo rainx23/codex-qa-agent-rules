@@ -16,7 +16,7 @@ description: 分析 Git Diff、Commit、PR 或环境代码差异，识别前后�
 ## 输入
 
 - Git 工作区、暂存区、Commit、Commit 范围、PR 补丁或两套代码的明确比较范围。
-- 可选需求、当前用户确认和业务补充说明。
+- 可选的 MCP 需求、聊天文本、截图、附件、显式本地目录、当前用户确认和业务补充说明；Agent 在交接正式 Builder 前负责整理内部文本 Evidence 快照。
 
 ## 共享规则
 

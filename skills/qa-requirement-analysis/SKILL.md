@@ -15,7 +15,7 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 输入
 
-- 当前需求原文或目录。
+- 当前 MCP 需求、聊天文本、截图、附件或显式本地目录。
 - 当前有效的用户确认和业务补充说明。
 - 可选、明确提供的 Diff 结论。
 
@@ -42,7 +42,7 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 输入与对话返回
 
-聊天中的需求事实先落入 `requirement-source.md`，确认落入 `user-confirmation.md`；JSON、YAML、CSV、SQL、LOG 可作为文本 Evidence，截图、PDF、Office、XMind、ZIP 只能作为附加二进制 Evidence。Agent 负责整理，用户无需创建内部草稿。
+原始需求可以来自 MCP、聊天文本、截图、附件或显式本地目录；Agent 在进入正式校验前负责整理内部文本 Evidence 快照，用户无需创建输入目录、`requirement-source.md`、`user-confirmation.md` 或内部草稿。JSON、YAML、CSV、SQL、LOG 可作为文本 Evidence，截图、PDF、Office、XMind、ZIP 只能作为附加二进制 Evidence。
 
 - 正式主需求必须落为 Markdown/Text，不宣称 CLI 可直接解析图片正文。
 - 二进制附件不能成为某个 TC 的唯一 Evidence。

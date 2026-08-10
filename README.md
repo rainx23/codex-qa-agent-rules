@@ -26,180 +26,49 @@
 
 ## 快速开始
 
-自然语言是普通用户的正式入口。最常用的一句话是：
+自然语言是普通用户的正式入口。以下提示词 Codex 和 CodeBuddy 通用，日常推荐直接复制：
 
-> 根据 `qa-inputs/<需求名称>` 分析需求并生成测试用例，存在待确认点先确认，确认后生成并校验 XMind。
+> 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。
 
-Codex 和 CodeBuddy 都可以直接使用这句话，默认交付 Local；用户不需要指定 Skill 或运行 Python CLI。更多场景直接套用下一节的模板。
+“当前需求”可以来自禅道 MCP、当前聊天文字、截图、附件、用户补充、明确提供的本地需求内容或这些来源的组合。Agent 负责整理正式 Evidence，普通用户无需提前创建 `qa-inputs`、`requirement-source.md` 或 `user-confirmation.md`。
 
 ## Codex / CodeBuddy 提示词用法
 
-Codex 和 CodeBuddy 使用同一套自然语言提示词、正式 Skill 和核心规则。普通用户只需说明要分析或生成什么、需求在哪里，以及是否需要正式归档；不需要手动调用 Skill，不需要手动运行 CLI，也不需要创建 `BuildDocument`、JSON 模型或内部草稿。
+以下提示词 Codex 和 CodeBuddy 通用。两者最终使用同一套正式 Skill 和核心规则；用户不需要指定 Skill、运行 Python CLI 或提前建立需求目录。
 
 ### 使用前提
 
-使用 Codex 时，打开或进入 `codex-qa-agent-rules` 工作区。Codex 按 `AGENTS.md → 正式 Skill → rules/core → 命中的 Profile` 自动路由，用户直接描述任务即可，不必写 `python scripts/qa.py ...` 或“使用 qa-testcase-design Skill”。
+使用 Codex 时，加载链路为 `AGENTS.md → 根正式 Skill → rules`；使用 CodeBuddy 时，加载链路为 `CODEBUDDY.md → .codebuddy/skills 薄包装 → 根正式 Skill → rules`。CodeBuddy 薄包装只负责发现和路径适配，不维护第二套业务规则。
 
-使用 CodeBuddy 时，打开包含本仓库的工作区。CodeBuddy 按 `CODEBUDDY.md → .codebuddy/skills 薄包装 → 根 skills → rules/core` 加载同一套规则；薄包装只负责发现和路径适配，不维护第二套业务规则。业务提示词与 Codex 相同，普通用户同样不需要手动运行 CLI。
+### 推荐提示词清单
 
-| 项目 | Codex | CodeBuddy |
-| --- | --- | --- |
-| 用户提示词 | 相同 | 相同 |
-| 规则入口 | `AGENTS.md` | `CODEBUDDY.md` → `AGENTS.md` |
-| 正式 Skill | `skills/**` | 根 `skills/**` |
-| CodeBuddy 包装 | 不使用 | `.codebuddy/skills/**` |
-| 用户是否手工调用 Skill | 否 | 否 |
-| 用户是否运行 Python CLI | 否 | 否 |
-| 默认交付 | Local | Local |
-| Formal | 用户明确要求才执行 | 用户明确要求才执行 |
+| 场景 | 推荐提示词 |
+| --- | --- |
+| 需求预审 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，预审当前需求，分析需求事实、范围、冲突、遗漏和真正需要确认的问题，暂时不要生成测试用例。 |
+| 需求分析 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求的业务范围、功能、页面、数据、接口、权限、指标、风险和回归范围，只输出需求分析结果。 |
+| 分析并生成（日常推荐） | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。 |
+| 需求明确直接生成 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，根据当前需求编写测试用例并生成XMind，生成后执行正式校验。 |
+| MCP 当前禅道需求 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，通过MCP读取当前禅道需求，分析需求并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。 |
+| 指定禅道需求 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，通过MCP读取禅道需求&lt;需求ID或名称&gt;，分析需求并编写测试用例，有待确认点先集中确认，确认后生成并校验XMind。 |
+| 聊天文字/截图/附件 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，结合我当前对话提供的需求文字、截图和附件分析需求并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。 |
+| 禅道+聊天补充 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，通过MCP读取当前禅道需求并结合我在当前对话中的补充内容分析需求并编写测试用例，有冲突或待确认点先集中确认，确认后生成并校验XMind。 |
+| 确认后继续 | 以上待确认内容已经确认完成，请根据仓库规则 `xxxx\codex-qa-agent-rules`，结合我的确认继续生成测试用例并校验XMind。 |
+| 当前代码 Diff | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前代码相对于main的Diff，输出变更影响、风险、测试点、待确认逻辑和回归范围，暂时不要生成XMind。 |
+| 指定版本 Diff | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析&lt;base commit&gt;到&lt;head commit&gt;的代码Diff，输出变更影响、风险、测试点和回归范围。 |
+| 需求+Diff 分析 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，结合当前需求和当前代码相对于main的Diff，分析实际业务影响、风险、测试点和回归范围，暂时不要生成XMind。 |
+| 需求+Diff 生成 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，结合当前需求和当前代码相对于main的Diff分析并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。 |
+| Formal 正式归档 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求并编写测试用例，校验通过后执行Formal正式归档。 |
+| 校验已有用例 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，校验当前已生成的测试用例和XMind，检查结构、Evidence、覆盖范围和正式产物是否符合规则，不重新设计测试用例。 |
 
-### 最常用提示词
-
-日常分析需求并生成测试用例，推荐写：
-
-```text
-根据 `qa-inputs/<需求名称>`，
-分析需求并编写测试用例。
-如果存在真正影响测试结果的待确认点，先集中向我确认；
-确认完成后生成并校验正式 XMind。
-```
-
-更短的写法：
-
-```text
-根据 `qa-inputs/<需求名称>` 分析需求并生成测试用例，存在待确认点先确认，确认后生成并校验 XMind。
-```
-
-两种写法都默认生成 Local，专项 Profile 会按需求自动加载，用户不需要指定 Skill。
-
-### 需求预审与需求分析
-
-需求刚拿到、想先检查能否进入测试且不希望立即生成用例时：
-
-```text
-预审 `qa-inputs/<需求名称>`，
-检查需求事实、冲突、遗漏和真正需要确认的问题。
-先不要生成测试用例或 XMind。
-```
-
-只需要业务范围与风险分析时：
-
-```text
-分析 `qa-inputs/<需求名称>`，
-输出业务范围、功能、页面、数据、接口、权限、指标、风险和回归范围，
-只输出需求分析结果，不生成测试用例。
-```
-
-### 测试用例与 XMind
-
-需求已经明确时可以写：
-
-```text
-根据 `qa-inputs/<需求名称>` 编写测试用例并生成 XMind。
-按当前需求真实入口、业务规则和 Evidence 设计，
-生成后执行正式校验。
-```
-
-即使提示词写“直接生成”，如果存在真正业务 Blocking，Agent 仍会先停止并集中确认，不能跳过 Confirmation Gate。
-
-权限需求可以写：
-
-```text
-根据 `qa-inputs/<需求名称>`，
-分析字段权限和行权限相关需求并编写测试用例。
-字段权限、行权限及权限条件只按照需求实际涉及范围设计，
-不要因为 Profile 中存在示例而补充需求未声明的入口或条件组合。
-存在真正待确认点时先集中确认，确认后生成并校验正式 XMind。
-```
-
-这会按需加载权限 Profile，但不会把 Profile 示例当作需求事实。
-
-### 用户确认后继续
-
-回答完业务待确认问题后，只需写：
-
-```text
-以上待确认内容已经确认完成，请继续生成测试用例并校验 XMind。
-```
-
-也可以简写为“确认内容已补充完成，继续生成”。如果确认已保存到需求目录：
-
-```text
-请读取 `qa-inputs/<需求名称>/user-confirmation.md`，
-继续生成并校验正式测试用例 XMind。
-```
-
-无需要求 Agent 重新构建 `BuildDocument`、重跑 Preflight、调整 `entry_branches`、重排固定维度或修复 Evidence；这些是框架内部概念。
-
-### Diff 分析
-
-只分析当前分支相对 `main` 的影响：
-
-```text
-分析当前代码仓库相对于 `main` 的 Diff，
-说明实际业务影响、风险、测试点、待确认代码逻辑和回归范围。
-暂时不要生成 XMind。
-```
-
-同时需要测试用例：
-
-```text
-分析当前需求及代码仓库相对于 `main` 的 Diff，
-结合需求和真实代码变化编写测试用例，
-生成并校验正式 XMind。
-```
-
-比较两个 Commit：
-
-```text
-分析 `<base commit>` 到 `<head commit>` 的代码变化，
-输出影响分析、测试点和回归范围。
-```
-
-普通用户不需要手工调用 `qa.py diff`。
+“直接生成”不会跳过真正业务 Blocking；存在影响测试结论的问题时，Agent 仍会先集中确认。用户直接在聊天中回答即可，Agent 负责保存确认 Evidence，不要求用户创建 `user-confirmation.md`。
 
 ### Local 与 Formal
 
-默认就是 Local，无需额外说明：
-
-```text
-根据 `qa-inputs/<需求名称>` 分析需求并生成测试用例和 XMind。
-```
-
-成功后只生成 Local 五文件。只有明确表达“正式归档”“Formal”“归档到正式测试用例库”或“更新正式 Index”时，才属于 Formal 意图，例如：
-
-```text
-根据 `qa-inputs/<需求名称>` 分析需求并生成测试用例，
-校验通过后执行 Formal 正式归档。
-```
-
-也可以写“将该需求生成并校验测试用例后正式归档”。仅说“生成正式 XMind”不能自动理解为 Formal Archive；这里的“正式 XMind”只是经过正式校验的 Local XMind，不等于 Formal 归档。
-
-### 输入路径与聊天附件
-
-仓库内需求优先使用相对路径。例如需求位于 `qa-inputs/pc-field-row-permissions-20260807/` 时：
-
-```text
-根据 `qa-inputs/pc-field-row-permissions-20260807` 分析需求并生成测试用例。
-```
-
-仓库外需求可以提供明确路径，但 README 示例不写死开发者电脑路径。用户也可以直接粘贴需求文本，或上传 Markdown、TXT、截图、PDF 和其他附件，Agent 可以先理解这些内容。
-
-进入正式生成链前，需求事实应形成正式文本 Evidence，用户确认保存为 `user-confirmation.md`；图片、PDF、Office 等作为附加二进制 Evidence，不能单独满足最终测试用例的文本 Evidence 门禁。普通用户不需要自己创建 `BuildDocument`。
-
-### 失败时如何处理
-
-只有 Agent 明确列出“业务待确认点”时，用户才需要补充业务信息。确认后使用上面的继续提示词即可。
-
-如果提示“生成未通过正式校验”且原因属于 XMind 结构、Evidence 顺序、TC 编号、固定维度顺序、`BuildDocument`、`entry_branches`、`.qa-work`、内部编码或文件生成，这些都是框架内部问题。普通用户不需要决定如何调整入口分支、重排维度或修复内部产物。
-
-### 无需这样写
-
-普通用户无需写“使用 qa-testcase-design skill”“调用 qa.py build”“生成 BuildDocument”“执行 Preflight”“创建 testcase-model.json”“调整 entry_branches”或“按固定维度重新排序”。请直接描述要分析什么、要生成什么、需求在哪里，以及是否需要正式归档。
+普通“生成XMind”默认交付 Local。只有用户明确要求 `Formal`、正式归档、归档到正式测试用例库或更新正式 Index，才执行 Archive。
 
 ## 需求输入
 
-标准需求目录只要求原始需求，可选保存当前用户确认：
+禅道 MCP、当前聊天文字、截图、附件及用户补充是推荐输入方式，Agent 负责整理进入正式流程所需的文本 Evidence。`qa-inputs` 只是可选的本地文件输入方式，例如：
 
 ```text
 qa-inputs/<需求名称>/
@@ -279,7 +148,7 @@ flowchart TD
 - SQL 是否一定需要。
 - 回归标签形式。
 
-Agent 会完整扫描当前需求后集中提出真正的 blocking 问题。用户确认写入当前需求目录后，后续分析和生成直接复用，不再重复提问。
+Agent 会完整扫描当前需求后集中提出真正的 blocking 问题。用户可以直接在聊天中回答，由 Agent 保存确认 Evidence；后续分析和生成直接复用，不再重复提问。
 
 ## 正式输出
 

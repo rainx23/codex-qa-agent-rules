@@ -111,8 +111,9 @@ class RepositoryDocumentationTests(unittest.TestCase):
             "requirement-source.md", "user-confirmation.md",
             "requirement-analysis-report.md", "testcase.xmind.md", "testcase.xmind",
             "evidence-traceability.md", "generation-report.md",
-            "不需要手动调用 Skill", "不需要手动运行 CLI",
-            "以上待确认内容已经确认完成，请继续生成测试用例并校验 XMind",
+            "以下提示词 Codex 和 CodeBuddy 通用", "MCP 当前禅道需求",
+            "聊天文字/截图/附件", "用户无需提前创建",
+            "以上待确认内容已经确认完成",
         )
         for marker in required:
             self.assertIn(marker, text)
@@ -127,11 +128,24 @@ class RepositoryDocumentationTests(unittest.TestCase):
     def test_current_root_readme_distinguishes_local_formal_and_user_blocking(self):
         text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
         for marker in (
-            "### Local 与 Formal", "默认就是 Local", "Formal 正式归档",
-            "生成正式 XMind", "不等于 Formal 归档", "业务待确认点",
-            "框架内部问题", "user-confirmation.md",
+            "### Local 与 Formal", "默认交付 Local", "Formal 正式归档",
+            "只有用户明确要求", "业务 Blocking", "user-confirmation.md",
         ):
             self.assertIn(marker, text)
+
+    def test_current_root_readme_recommends_conversation_sources_over_local_input(self):
+        text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
+        prompt_start = text.index("### 推荐提示词清单")
+        prompt_end = text.index("### Local 与 Formal", prompt_start)
+        prompt_section = text[prompt_start:prompt_end]
+        self.assertNotIn("qa-inputs/<需求名称>", prompt_section)
+        self.assertIn("`qa-inputs` 只是可选的本地文件输入方式", text)
+        for marker in ("禅道 MCP", "当前聊天文字", "截图", "附件", "Agent 负责保存确认 Evidence"):
+            self.assertIn(marker, text)
+        prompt_rows = [line for line in prompt_section.splitlines() if line.startswith("| ")][2:]
+        self.assertEqual(15, len(prompt_rows))
+        for row in prompt_rows:
+            self.assertEqual(2, row.count(" |"), row)
 
     def test_current_readmes_do_not_advertise_removed_capabilities(self):
         root_text = (ROOT / "README.md").read_text(encoding="utf-8-sig")
