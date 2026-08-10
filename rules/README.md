@@ -14,6 +14,7 @@
 | [evidence-traceability.md](core/evidence-traceability.md) | 约束逐 TC 真实来源、摘录、哈希和追踪 |
 | [requirement-quality.md](core/requirement-quality.md) | 判断需求事实、范围、遗漏和可测试性 |
 | [testcase-quality-rules.md](core/testcase-quality-rules.md) | 约束测试用例的可执行步骤、预期和去重质量 |
+| [sql-validation-rules.md](core/sql-validation-rules.md) | 约束 SQL验证的真实性、Blocking、可执行语句、格式、逻辑和方言 |
 | [xmind-structure.md](core/xmind-structure.md) | 定义唯一 Markdown/XMind 展示结构 |
 | [diff-impact-rules.md](core/diff-impact-rules.md) | 约束代码变化、影响、风险和回归范围分析 |
 | [artifact-governance-rules.md](core/artifact-governance-rules.md) | 约束 Local 五文件、Formal 和临时产物治理 |

@@ -21,6 +21,8 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 `xmind-structure.md` 是唯一展示结构来源，不得新增固定字段节点。
 
+当需求、Diff 或用户明确要求命中“SQL验证”维度时，再读取 `../../rules/core/sql-validation-rules.md`；非 SQL 任务不加载该规则，也不生成 SQL 用例。SQL验证属于核心范围但可执行 SQL 所需的表、字段、Join 关系、过滤字段、枚举值、计算口径、数据范围或数据库方言无法由 Evidence 唯一确定时，按 Confirmation Gate 集中 Blocking；确认前不生成 SQL 用例或正式 XMind。
+
 ## 正式工作流
 
 1. 先处理真实业务阻断；用户确认必须在草稿与 Preflight 前应用。

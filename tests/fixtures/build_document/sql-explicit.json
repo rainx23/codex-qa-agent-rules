@@ -21,7 +21,7 @@
       "test_point": "显式 SQL 校验",
       "steps": [
         {
-          "action": "执行需求指定查询",
+          "action": "执行以下SQL查询指定运单区域属性：select crm_receive_area_attribute from dwd_biz.dwd_biz_waybill_extend_td where waybill_number = ''",
           "expected_results": [
             "查询结果与页面数据一致"
           ]
@@ -31,7 +31,7 @@
         {
           "path": "tests/fixtures/raw_input_regression/sql-explicit/requirement-source.md",
           "section": "需求",
-          "excerpt": "执行需求指定查询"
+          "excerpt": "使用以下 SQL 查询指定运单的区域属性"
         }
       ],
       "internal_tags": [

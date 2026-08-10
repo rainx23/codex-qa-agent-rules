@@ -213,11 +213,30 @@ class RepositoryDocumentationTests(unittest.TestCase):
         for marker in ("blocking", "确认前不得生成", "用户原始回答", "不得自行替用户确认"):
             self.assertIn(marker, confirmation)
 
+    def test_sql_validation_rule_is_independent_conditional_and_complete(self):
+        sql_rule = (ROOT / "rules/core/sql-validation-rules.md").read_text(encoding="utf-8")
+        for marker in (
+            "真实 Evidence", "无法从当前 Evidence 唯一确定时", "必须 Blocking",
+            "确认前不得生成 SQL 用例", "完整 SQL", "Markdown 和 XMind 必须完整保留 SQL",
+            "关键字使用小写", "前置逗号", "默认不使用 `select *`",
+            "必须使用有效 `where`", "默认不使用 `limit`", "`t1`、`t2`、`t3`",
+            "CTE 使用 `v_` 前缀", "数据库方言", "先聚合再 Join",
+            "`<field>`", "`xxx`", "`TODO`", "不得输出伪 SQL",
+        ):
+            self.assertIn(marker, sql_rule)
+        quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        self.assertEqual(1, quality.count("sql-validation-rules.md"))
+        self.assertNotIn("CTE 使用 `v_`", quality)
+        skill = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        self.assertEqual(1, skill.count("sql-validation-rules.md"))
+        for marker in ("命中“SQL验证”维度时，再读取", "非 SQL 任务不加载", "不生成 SQL 用例", "集中 Blocking"):
+            self.assertIn(marker, skill)
+
     def test_active_version_profile_and_conversation_contracts(self):
         active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
         text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
         self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
-        self.assertEqual("8.0.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("8.1.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## 对话返回原则", agents)
         for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):

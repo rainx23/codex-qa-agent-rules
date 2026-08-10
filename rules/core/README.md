@@ -14,6 +14,7 @@
 | `evidence-traceability.md` | 逐 TC 来源、摘录、哈希和追踪 |
 | `requirement-quality.md` | 需求事实、范围和可测试性 |
 | `testcase-quality-rules.md` | 用例步骤、预期、覆盖和去重质量 |
+| `sql-validation-rules.md` | SQL验证的真实性、Blocking、可执行性、格式、逻辑与方言 |
 | `xmind-structure.md` | 唯一 Markdown/XMind 结构 |
 | `diff-impact-rules.md` | 代码变化与测试影响分析 |
 | `artifact-governance-rules.md` | Local、Formal 和临时产物治理 |

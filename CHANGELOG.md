@@ -6,6 +6,17 @@
 
 ## [Unreleased]
 
+## [8.1.0] - 2026-08-10
+
+### Added
+
+- 新增独立核心规则 `rules/core/sql-validation-rules.md`，约束 SQL验证的真实 Evidence、Blocking、完整可执行 SQL、格式、逻辑、查询范围和数据库方言。
+- SQL regression 使用可执行查询并验证 Markdown/XMind 原样保留；文档契约覆盖未知库表字段、Join、计算口径和方言的 Blocking，以及非 SQL 任务不加载规则。
+
+### Changed
+
+- `qa-testcase-design` 仅在需求、Diff 或用户明确要求命中 SQL验证时加载新规则；`testcase-quality-rules.md` 只保留条件入口，不复制 SQL 规则正文。
+
 ## [8.0.0] - 2026-08-07
 
 ### Fixed

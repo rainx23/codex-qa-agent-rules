@@ -117,6 +117,28 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             self.assertIn("当前证据未涉及",analysis)
             self.assertIn("- 需求：`requirement-source.md`",analysis)
 
+    def test_sql_fixture_preserves_complete_executable_sql_in_markdown_and_xmind(self):
+        sql = "select crm_receive_area_attribute from dwd_biz.dwd_biz_waybill_extend_td where waybill_number = ''"
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "sql-output"
+            build_from_raw_input(
+                ROOT,
+                input_dir=RAW/"sql-explicit",
+                draft_file=self.handoff("sql-explicit"),
+                output_dir=output,
+                artifact_id="sql-preservation",
+            )
+            markdown = (output/"testcase.xmind.md").read_text(encoding="utf-8")
+            self.assertIn(sql, markdown)
+            self.assertNotIn("select *", markdown.lower())
+            with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                content = json.loads(archive.read("content.json").decode("utf-8"))
+
+            def titles(node):
+                return [node.get("title"), *(title for child in node.get("children", {}).get("attached", []) for title in titles(child))]
+
+            self.assertTrue(any(sql in str(title) for title in titles(content[0]["rootTopic"])))
+
     def test_regression_command_enforces_all_cases_and_cleans_work(self):
         self.assertEqual(0,main(["regression"]))
         self.assertFalse((ROOT/".qa-work").exists())
