@@ -6,11 +6,14 @@
 
 - `python scripts/qa.py review|analyze|diff`
 - `python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation.json>`
+- `python scripts/qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>`（只读检查并保留唯一 Draft）
 - `python scripts/qa.py build|validate|archive|regression`
 - `python scripts/qa_repo.py docs-check|ci-check|formal-scan|release`
 - `python scripts/md_to_xmind.py`
 
-`qa_core` 实现 BuildDocument、单次构建、渲染与最终校验；`qa_validation.py` 只保留 Markdown/XMind 核心质量与完整树校验；`file_hash_utils.py` 提供 Evidence 和 Formal 使用的稳定哈希。不得新增平行 Builder、独立模型 CLI 或生成式 Schema。
+`qa_core` 实现 BuildDocument、Requirement Coverage/Dimension Scope/Scenario Contract Preflight、同源只读 Draft Lint、单次正式构建、渲染与最终校验；`qa_validation.py` 只保留 Markdown/XMind 核心质量与完整树校验；`file_hash_utils.py` 提供 Evidence 和 Formal 使用的稳定哈希。Core 不解析自然语言或从 TC 反推 Facts；Lint 不调用 XMind 转换、不写正式文件、不删除 Draft；不得新增平行 Builder、独立模型 CLI 或生成式 Schema。
+
+内部 Contract 的 Authoritative/Reference/Derived 边界、Legacy 策略、Validator 职责、Issue Code Inventory 和 Architecture Invariants 统一维护在 `rules/templates/qa-generation-runtime-contract.md`，本 README 不复制 Schema。
 
 ## 维护约束
 

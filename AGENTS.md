@@ -19,17 +19,23 @@
 
 正式 Skill 引用 `rules/core/**` 的唯一正文，不复制规则。XMind/Markdown 结构唯一来源是 `rules/core/xmind-structure.md`；固定八维、TC###、节点层级、单/多/共享入口和步骤—多预期映射均不得改变，也不得新增“前置条件”“操作步骤”“预期结果”“优先级”等固定标题节点。
 
+生成 TC 前必须按 `testcase-quality-rules.md` 完成内部 Dimension Scope Planning；Profile 只扫描当前 Evidence 支持的候选风险，不得覆盖用户明确排除或把清单机械转换成测试维度。
+
+关系、边界、算法分支或逐档状态有明确 Evidence 时，还必须完成 Concrete Scenario Planning；优先复用用户示例，只对显式 Scenario Contract 执行机器 Coverage，禁止用数字正则猜测普通 TC。
+
+新 Draft 在 Requirement Analysis 后先建立显式 Requirement Fact Inventory，再让 Execution/Dimension/Entry/Scenario Planning 和 TC 引用 Facts；Core 只验证 Contract，不从自然语言或 TC 反推需求事实，Fact ID 不得进入 XMind。
+
 Confirmation 按 `confirmation-gate.md`：只有影响业务测试范围、入口、动作、预期、成败标准、权限、指标或模拟/正式范围的问题才 blocking；确认前不创建任何文件、不调用 Builder、不生成正式或半成品产物。Evidence 与追踪统一使用 `evidence-traceability.md`，其他质量、Diff 与产物治理使用对应 core 规则。
 
 ## Local、Formal 与执行入口
 
-默认 Local。正式生成只使用 `python scripts/qa.py build --input <dir> --output <dir>`，成功目录严格为五文件；校验使用 `qa.py validate --input <dir>`；只有显式归档意图才使用 `qa.py archive`。不得使用 `--engine`、旧多模型 JSON、平行 Builder、临时 Python、JSON Patch、自动修复重试或第二个 XMind；首次正式校验失败立即停止并清理本次 `.qa-work`。
+默认 Local。正式 Build 前使用 `python scripts/qa.py lint --input <dir> --artifact-id <artifact-id>` 只读检查唯一 Draft；技术错误由 Agent 原地修正同一个 `build-draft.json` 后可再次 Lint，业务 Blocking 必须停止并确认。Lint 通过后，正式生成只使用一次 `python scripts/qa.py build --input <dir> --output <dir>`，成功目录严格为五文件；校验使用 `qa.py validate --input <dir>`；只有显式归档意图才使用 `qa.py archive`。不得使用 `--engine`、旧多模型 JSON、平行 Builder、临时 Python、JSON Patch、正式 Build 自动修复重试或第二个 XMind；首次正式校验失败立即停止并清理本次 `.qa-work`。
 
-Build/Archive 按 artifact 自动读取 `.qa-work/<artifact-id>/build-draft.json`，普通用户不得传递内部草稿路径。`.md/.txt/.json/.yaml/.yml/.csv/.sql/.log` 等文本来源参与严格摘录校验；图片、PDF、Office、XMind、ZIP 与未知扩展名仅作为二进制附件和哈希来源，不能单独满足逐 TC Evidence。
+Lint/Build/Archive 按 artifact 自动读取 `.qa-work/<artifact-id>/build-draft.json`，普通用户不得传递内部草稿路径。Lint 不生成 Markdown/XMind/五文件、不发布或修改 Evidence，也不删除 Draft；Build/Archive 继续按正式事务清理。`.md/.txt/.json/.yaml/.yml/.csv/.sql/.log` 等文本来源参与严格摘录校验；图片、PDF、Office、XMind、ZIP 与未知扩展名仅作为二进制附件和哈希来源，不能单独满足逐 TC Evidence。
 
 Formal 将全部来源复制到归档内 `evidence/`，Traceability 只引用归档相对路径；临时归档完整验证后才与 Index 一起发布，任一步失败均不得留下新归档或 Index 变更。
 
-只读命令：`qa.py review` 对应需求预审，`qa.py analyze` 对应正式需求分析，`qa.py diff` 对应代码影响分析。它们只校验并发布 Agent 的单一 Markdown 草稿，不生成 XMind、模型、Manifest 或 Index；退出码 2 表示正常业务 blocking。
+只读命令：`qa.py review` 对应需求预审，`qa.py analyze` 对应正式需求分析，`qa.py diff` 对应代码影响分析，`qa.py lint` 对应 BuildDocument 正式构建前检查。Lint 的退出码 0 表示通过、1 表示 Agent 可修复的技术错误、2 表示必须确认的业务 Blocking；它不证明业务范围完整或符合用户全部真实意图。
 
 ## 对话返回原则
 

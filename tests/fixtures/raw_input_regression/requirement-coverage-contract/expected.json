@@ -1,0 +1,18 @@
+{
+  "expected_status": "passed",
+  "expected_testcase_count": 7,
+  "required_dimensions": ["功能测试", "回归测试"],
+  "required_entries": [
+    "汇总卡片-变仓股弹窗", "主列表-预选中股票弹窗-历程", "主列表-成交股弹窗-历程",
+    "主列表-已买股票弹窗-历程", "主列表-已卖股票弹窗-历程", "汇总-T0底仓弹窗-历程",
+    "汇总-T0股弹窗-历程", "汇总-建加减清弹窗-历程", "报表-投资股票分析-盈利-底仓股-历程"
+  ],
+  "required_topics": [
+    "正式交易左短右长", "正式交易左长右短", "正式交易左右等长",
+    "模拟交易左短右长", "模拟交易左长右短", "模拟交易左右等长", "必要回归"
+  ],
+  "covers_simulation": true,
+  "covers_formal": true,
+  "expected_file_count": 5,
+  "expected_xmind_count": 1
+}

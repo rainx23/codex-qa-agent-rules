@@ -1,8 +1,8 @@
 {
   "requirement": {
     "title": "模拟与正式交易指标单位换算",
-    "summary": "验证模拟和正式交易六个入口的零值、负值、万级和亿级单位换算。",
-    "confirmed_scope": ["模拟交易", "正式交易", "六个完整入口", "零值", "负值", "万级", "亿级"],
+    "summary": "验证允许合并的模拟和正式交易六个入口的零值、负值、万级和亿级单位换算。",
+    "confirmed_scope": ["模拟与正式允许合并", "六个完整入口", "零值", "负值", "万级", "亿级"],
     "analysis_sections": [
       {"title": "范围", "content": "六个入口共用相同指标规则，并覆盖四类数值边界。"}
     ],
@@ -19,8 +19,8 @@
   "testcases": [
     {
       "primary_dimension": "数据测试",
-      "business_path": ["交易指标"],
-      "test_point": "零值、负值、万级和亿级单位换算",
+      "business_path": ["正式交易 + 模拟交易"],
+      "test_point": "正式与模拟交易共用的零值、负值、万级和亿级单位换算",
       "steps": [
         {
           "action": "在共享范围的每个完整入口分别准备指标值0、-1、10000和100000000并查看展示结果",
@@ -33,7 +33,7 @@
         }
       ],
       "source_refs": [
-        {"path": "tests/fixtures/raw_input_regression/shared-global/requirement-source.md", "section": "需求", "excerpt": "模拟和正式交易的六个入口共同展示同一指标，覆盖零值、负值、万级和亿级单位换算。"}
+        {"path": "tests/fixtures/raw_input_regression/shared-global/requirement-source.md", "section": "需求", "excerpt": "模拟和正式交易逻辑完全一致，可以合并成一条用例；六个入口共同展示同一指标，覆盖零值、负值、万级和亿级单位换算。"}
       ]
     }
   ]

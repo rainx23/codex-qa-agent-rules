@@ -32,22 +32,90 @@ BINARY_SOURCE_SUFFIXES = {
     ".xls", ".xmind", ".zip",
 }
 FORBIDDEN_LABELS = ("前置条件", "操作步骤", "预期结果", "优先级")
+DIMENSION_SCOPE_STATUSES = frozenset({"included", "excluded", "not_applicable"})
+REQUIREMENT_FACT_TYPES = frozenset({
+    "execution_scope", "entry", "field", "behavior", "scenario", "exclusion",
+})
+REQUIREMENT_FACT_STATUSES = frozenset({"required", "superseded"})
 
 
 def normalize_once(document: BuildDocument) -> None:
     """Establish canonical testcase order, assign IDs and build one outline."""
 
-    dimension_order = {name: index for index, name in enumerate(DIMENSIONS)}
-    document.testcases.sort(
-        key=lambda testcase: dimension_order.get(
-            testcase.get("primary_dimension"), len(DIMENSIONS)
-        )
-    )
+    _normalize_dimension_scope(document)
+    document.testcases[:] = _canonical_testcase_order(document.testcases)
     for index, testcase in enumerate(document.testcases, 1):
         testcase["testcase_id"] = f"TC{index:03d}"
         testcase.setdefault("internal_tags", [])
     document.ordered_outline = _build_outline(document)
     document.generation_metadata["normalization_count"] = 1
+
+
+def _normalize_dimension_scope(document: BuildDocument) -> None:
+    if not document.dimension_scope:
+        used = {
+            testcase.get("primary_dimension")
+            for testcase in document.testcases
+            if testcase.get("primary_dimension") in DIMENSIONS
+        }
+        document.dimension_scope = [
+            {
+                "dimension": dimension,
+                "status": "included" if dimension in used else "not_applicable",
+                "reason": (
+                    "兼容旧 Draft：已有 Testcase 使用该主维度"
+                    if dimension in used
+                    else "兼容旧 Draft：当前 Testcase 未使用该主维度"
+                ),
+            }
+            for dimension in DIMENSIONS
+        ]
+        document.generation_metadata["dimension_scope_mode"] = "legacy_derived"
+        return
+    order = {dimension: index for index, dimension in enumerate(DIMENSIONS)}
+    document.dimension_scope.sort(
+        key=lambda item: order.get(item.get("dimension"), len(DIMENSIONS))
+    )
+    document.generation_metadata["dimension_scope_mode"] = "explicit"
+
+
+def _outline_group_title(testcase: dict[str, Any]) -> str:
+    path = testcase.get("business_path") or [testcase["test_point"]]
+    return str(path[0]).strip()
+
+
+def _canonical_testcase_order(testcases: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Match the Outline's dimension and first-seen top-level node traversal."""
+
+    dimension_order = {name: index for index, name in enumerate(DIMENSIONS)}
+    dimension_sorted = sorted(
+        testcases,
+        key=lambda testcase: dimension_order.get(
+            testcase.get("primary_dimension"), len(DIMENSIONS)
+        ),
+    )
+    canonical: list[dict[str, Any]] = []
+    for dimension in dict.fromkeys(
+        testcase.get("primary_dimension") for testcase in dimension_sorted
+    ):
+        buckets: list[list[dict[str, Any]]] = []
+        grouped_buckets: dict[str, list[dict[str, Any]]] = {}
+        for testcase in (
+            item for item in dimension_sorted
+            if item.get("primary_dimension") == dimension
+        ):
+            if testcase.get("layout", "grouped") == "grouped":
+                group = _outline_group_title(testcase)
+                bucket = grouped_buckets.get(group)
+                if bucket is None:
+                    bucket = []
+                    grouped_buckets[group] = bucket
+                    buckets.append(bucket)
+                bucket.append(testcase)
+            else:
+                buckets.append([testcase])
+        canonical.extend(testcase for bucket in buckets for testcase in bucket)
+    return canonical
 
 
 def _step_nodes(steps: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -104,7 +172,7 @@ def _build_outline(document: BuildDocument) -> list[dict[str, Any]]:
         for testcase in cases:
             node = _case_node(testcase)
             if testcase.get("layout", "grouped") == "grouped":
-                group = str((testcase.get("business_path") or [testcase["test_point"]])[0]).strip()
+                group = _outline_group_title(testcase)
                 existing = next((item for item in dimension_node["children"] if item["title"] == group), None)
                 if existing is None:
                     existing = {"title": group, "children": []}
@@ -198,6 +266,9 @@ def preflight_once(
         issues.append({"code": "UNRESOLVED_BLOCKING", "message": "存在未解决的真实业务阻断项"})
     if not document.testcases:
         issues.append({"code": "NO_TESTCASE", "message": "BuildDocument 没有 Testcase"})
+    _validate_dimension_scope(document, issues)
+    _validate_requirement_coverage(document, source_paths, issues, source_texts)
+    _validate_scenario_contract(document, issues)
     for testcase in document.testcases:
         dimension = testcase.get("primary_dimension")
         if dimension not in DIMENSIONS:
@@ -213,12 +284,351 @@ def preflight_once(
         if any(not step.get("expected_results") or any(not str(value).strip() for value in step.get("expected_results", [])) for step in steps):
             issues.append({"code": "UNOBSERVABLE_EXPECTED", "message": testcase.get("test_point", "")})
         _validate_testcase_evidence(testcase, source_paths, issues, source_texts)
-    _validate_outline_shape(document.ordered_outline, issues)
+    _validate_outline_shape(
+        document.ordered_outline,
+        issues,
+        [str(testcase.get("testcase_id", "")) for testcase in document.testcases],
+    )
     document.generation_metadata["preflight_count"] = 1
     return issues
 
 
-def _validate_outline_shape(nodes: list[dict[str, Any]], issues: list[dict[str, str]]) -> None:
+def _validate_dimension_scope(
+    document: BuildDocument, issues: list[dict[str, str]],
+) -> None:
+    scope: dict[str, str] = {}
+    for item in document.dimension_scope:
+        dimension = str(item.get("dimension", "")).strip()
+        status = str(item.get("status", "")).strip()
+        reason = str(item.get("reason", "")).strip()
+        if dimension not in DIMENSIONS:
+            issues.append({
+                "code": "DIMENSION_SCOPE_INVALID",
+                "message": f"invalid dimension: {dimension or '<empty>'}",
+            })
+            continue
+        if dimension in scope:
+            issues.append({
+                "code": "DIMENSION_SCOPE_INVALID",
+                "message": f"duplicate dimension: {dimension}",
+            })
+            continue
+        if status not in DIMENSION_SCOPE_STATUSES:
+            issues.append({
+                "code": "DIMENSION_SCOPE_INVALID",
+                "message": f"{dimension}: invalid status {status or '<empty>'}",
+            })
+            continue
+        if not reason:
+            issues.append({
+                "code": "DIMENSION_SCOPE_INVALID",
+                "message": f"{dimension}: reason is required",
+            })
+        scope[dimension] = status
+    missing = [dimension for dimension in DIMENSIONS if dimension not in scope]
+    if missing:
+        issues.append({
+            "code": "DIMENSION_SCOPE_INCOMPLETE",
+            "message": f"missing dimensions: {', '.join(missing)}",
+        })
+    for testcase in document.testcases:
+        dimension = testcase.get("primary_dimension")
+        status = scope.get(str(dimension))
+        if status == "excluded":
+            issues.append({
+                "code": "EXCLUDED_DIMENSION_HAS_TESTCASE",
+                "message": f"{dimension}: {testcase.get('test_point', '')}",
+            })
+        elif status == "not_applicable":
+            issues.append({
+                "code": "TESTCASE_OUTSIDE_DIMENSION_SCOPE",
+                "message": f"{dimension}: {testcase.get('test_point', '')}",
+            })
+
+
+def _source_ref_key(ref: dict[str, Any]) -> tuple[Path, str] | None:
+    path = str(ref.get("path", "")).strip()
+    excerpt = normalize_evidence_text(str(ref.get("excerpt", "")))
+    return (Path(path).resolve(), excerpt) if path and excerpt else None
+
+
+def _string_refs(
+    value: Any, owner: str, facts: dict[str, dict[str, Any]], issues: list[dict[str, str]],
+) -> list[str]:
+    if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+        issues.append({
+            "code": "REQUIREMENT_FACT_INVALID",
+            "message": f"{owner}: requirement_fact_refs must be string IDs",
+        })
+        return []
+    result: list[str] = []
+    for fact_id in value:
+        if fact_id not in facts:
+            issues.append({
+                "code": "UNKNOWN_REQUIREMENT_FACT_REF",
+                "message": f"{owner}: {fact_id}",
+            })
+        else:
+            result.append(fact_id)
+    return result
+
+
+def _validate_requirement_coverage(
+    document: BuildDocument, source_paths: set[Path], issues: list[dict[str, str]],
+    source_texts: dict[Path, str | None] | None,
+) -> None:
+    if not document.requirement_facts:
+        has_refs = any(testcase.get("requirement_fact_refs") for testcase in document.testcases)
+        has_refs = has_refs or any(item.get("requirement_fact_refs") for item in document.dimension_scope)
+        has_refs = has_refs or any(item.get("requirement_fact_refs") for item in document.scenario_requirements)
+        if document.requirement_fact_inventory or has_refs:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": "Requirement Fact references or inventory require requirement_facts",
+            })
+        return
+
+    facts: dict[str, dict[str, Any]] = {}
+    root_issue_count = len(issues)
+    for item in document.requirement_facts:
+        fact_id = str(item.get("fact_id", "")).strip()
+        fact_type = str(item.get("type", "")).strip()
+        title = str(item.get("title", "")).strip()
+        status = str(item.get("status", "required")).strip()
+        refs = item.get("source_refs")
+        if not fact_id or not title or fact_type not in REQUIREMENT_FACT_TYPES or status not in REQUIREMENT_FACT_STATUSES:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": f"{fact_id or '<empty>'}: invalid type, title or status",
+            })
+            continue
+        if fact_id in facts:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": f"duplicate fact_id: {fact_id}",
+            })
+            continue
+        evidence_issues: list[dict[str, str]] = []
+        _validate_testcase_evidence(
+            {"testcase_id": fact_id, "source_refs": refs},
+            source_paths,
+            evidence_issues,
+            source_texts,
+        )
+        if evidence_issues:
+            issues.append({
+                "code": "REQUIREMENT_FACT_SOURCE_INVALID",
+                "message": f"{fact_id}: " + "; ".join(error["message"] for error in evidence_issues),
+            })
+        facts[fact_id] = item
+
+    if len(issues) > root_issue_count:
+        return
+
+    required = {
+        fact_id: item for fact_id, item in facts.items()
+        if str(item.get("status", "required")) == "required"
+    }
+    inventory_issue_count = len(issues)
+    if document.requirement_fact_inventory:
+        actual = {
+            fact_type: sum(1 for item in required.values() if item.get("type") == fact_type)
+            for fact_type in REQUIREMENT_FACT_TYPES
+        }
+        for fact_type, declared in document.requirement_fact_inventory.items():
+            if fact_type not in REQUIREMENT_FACT_TYPES or not isinstance(declared, int) or declared < 0:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_INVENTORY_MISMATCH",
+                    "message": f"invalid inventory: {fact_type}={declared}",
+                })
+            elif actual[fact_type] != declared:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_INVENTORY_MISMATCH",
+                    "message": f"{fact_type}: declared={declared}, actual={actual[fact_type]}",
+                })
+    if len(issues) > inventory_issue_count:
+        return
+
+    testcase_coverage: set[str] = set()
+    for testcase in document.testcases:
+        owner = str(testcase.get("test_point", "testcase"))
+        refs = _string_refs(testcase.get("requirement_fact_refs", []), owner, facts, issues)
+        testcase_coverage.update(refs)
+        shallow = "\n".join([
+            *(str(value) for value in testcase.get("business_path", [])), owner,
+        ])
+        for fact_id in refs:
+            fact = facts[fact_id]
+            if fact.get("type") == "execution_scope" and str(fact.get("title", "")) not in shallow:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_NOT_COVERED",
+                    "message": f"{fact_id}: execution scope is not visible in {owner}",
+                })
+
+    scenario_planning: set[str] = set()
+    for scenario in document.scenario_requirements:
+        scenario_planning.update(_string_refs(
+            scenario.get("requirement_fact_refs", []),
+            f"scenario:{scenario.get('scenario_id', '')}", facts, issues,
+        ))
+
+    exclusion_planning: set[str] = set()
+    for item in document.dimension_scope:
+        refs = _string_refs(
+            item.get("requirement_fact_refs", []),
+            f"dimension:{item.get('dimension', '')}", facts, issues,
+        )
+        if item.get("status") == "excluded":
+            exclusion_planning.update(refs)
+
+    entry_planning: set[str] = set()
+    for testcase in document.testcases:
+        for branch in testcase.get("entry_branches") or []:
+            entry_planning.update(_string_refs(
+                branch.get("requirement_fact_refs", []),
+                f"entry:{branch.get('name', '')}", facts, issues,
+            ))
+    for section in document.requirement.get("shared_entry_scope") or []:
+        for group in section.get("groups", []):
+            entry_names = {str(entry) for entry in group.get("entries", [])}
+            mapping = group.get("entry_fact_refs", {})
+            if not isinstance(mapping, dict):
+                issues.append({
+                    "code": "REQUIREMENT_FACT_INVALID",
+                    "message": f"shared entry group {group.get('name', '')}: entry_fact_refs must be an object",
+                })
+                continue
+            for entry_name, fact_id in mapping.items():
+                refs = _string_refs([fact_id], f"shared-entry:{entry_name}", facts, issues)
+                if entry_name not in entry_names:
+                    issues.append({
+                        "code": "REQUIREMENT_FACT_NOT_PLANNED",
+                        "message": f"shared entry missing from structure: {entry_name}",
+                    })
+                entry_planning.update(refs)
+
+    for fact_id, fact in required.items():
+        fact_type = str(fact.get("type"))
+        if fact_type in {"execution_scope", "field", "behavior"} and fact_id not in testcase_coverage:
+            issues.append({"code": "REQUIREMENT_FACT_NOT_COVERED", "message": fact_id})
+        elif fact_type == "entry" and fact_id not in entry_planning:
+            issues.append({"code": "REQUIREMENT_FACT_NOT_PLANNED", "message": fact_id})
+        elif fact_type == "scenario" and fact_id not in scenario_planning:
+            issues.append({"code": "REQUIREMENT_FACT_NOT_PLANNED", "message": fact_id})
+        elif fact_type == "exclusion" and fact_id not in exclusion_planning:
+            issues.append({"code": "REQUIREMENT_FACT_NOT_PLANNED", "message": fact_id})
+
+
+def _testcase_scenario_text(testcase: dict[str, Any]) -> str:
+    values = [
+        *(str(value) for value in testcase.get("business_path", [])),
+        str(testcase.get("test_point", "")),
+    ]
+    branches = testcase.get("entry_branches") or []
+    steps = (
+        [step for branch in branches for step in branch.get("steps", [])]
+        if branches else testcase.get("steps", [])
+    )
+    values.extend(str(step.get("action", "")) for step in steps)
+    values.extend(
+        str(expected)
+        for step in steps
+        for expected in step.get("expected_results", [])
+    )
+    return "\n".join(values)
+
+
+def _validate_scenario_contract(
+    document: BuildDocument, issues: list[dict[str, str]],
+) -> None:
+    if not document.scenario_requirements:
+        if any(testcase.get("scenario_refs") for testcase in document.testcases):
+            issues.append({
+                "code": "SCENARIO_CONTRACT_INVALID",
+                "message": "testcase scenario_refs require scenario_requirements",
+            })
+        return
+    testcase_evidence = {
+        key
+        for testcase in document.testcases
+        for ref in testcase.get("source_refs", [])
+        if isinstance(ref, dict) and (key := _source_ref_key(ref)) is not None
+    }
+    scenarios: dict[str, dict[str, Any]] = {}
+    for item in document.scenario_requirements:
+        scenario_id = str(item.get("scenario_id", "")).strip()
+        title = str(item.get("title", "")).strip()
+        example = str(item.get("example", "")).strip()
+        refs = item.get("source_refs")
+        if not scenario_id or not title or not example or not isinstance(refs, list) or not refs:
+            issues.append({
+                "code": "SCENARIO_CONTRACT_INVALID",
+                "message": f"{scenario_id or '<empty>'}: title, example and source_refs are required",
+            })
+            continue
+        if scenario_id in scenarios:
+            issues.append({
+                "code": "SCENARIO_CONTRACT_INVALID",
+                "message": f"duplicate scenario_id: {scenario_id}",
+            })
+            continue
+        ref_keys = {
+            key for ref in refs
+            if isinstance(ref, dict) and (key := _source_ref_key(ref)) is not None
+        }
+        if len(ref_keys) != len(refs) or not ref_keys.issubset(testcase_evidence):
+            issues.append({
+                "code": "SCENARIO_CONTRACT_INVALID",
+                "message": f"{scenario_id}: source_refs must be backed by testcase Evidence",
+            })
+        scenarios[scenario_id] = item
+    covered: set[str] = set()
+    for testcase in document.testcases:
+        refs = testcase.get("scenario_refs", [])
+        if not isinstance(refs, list) or any(not isinstance(value, str) for value in refs):
+            issues.append({
+                "code": "SCENARIO_CONTRACT_INVALID",
+                "message": f"{testcase.get('test_point', '')}: scenario_refs must be string IDs",
+            })
+            continue
+        testcase_text = _testcase_scenario_text(testcase)
+        for scenario_id in refs:
+            scenario = scenarios.get(scenario_id)
+            if scenario is None:
+                issues.append({
+                    "code": "SCENARIO_CONTRACT_INVALID",
+                    "message": f"unknown scenario_ref: {scenario_id}",
+                })
+                continue
+            covered.add(scenario_id)
+            title = str(scenario["title"]).strip()
+            shallow_text = "\n".join([
+                *(str(value) for value in testcase.get("business_path", [])),
+                str(testcase.get("test_point", "")),
+            ])
+            if title not in shallow_text:
+                issues.append({
+                    "code": "REQUIRED_SCENARIO_TITLE_NOT_VISIBLE",
+                    "message": f"{scenario_id}: {testcase.get('test_point', '')}",
+                })
+            example = str(scenario["example"]).strip()
+            if example not in testcase_text:
+                issues.append({
+                    "code": "REQUIRED_SCENARIO_EXAMPLE_MISSING",
+                    "message": f"{scenario_id}: {testcase.get('test_point', '')}",
+                })
+    for scenario_id in scenarios:
+        if scenario_id not in covered:
+            issues.append({
+                "code": "REQUIRED_SCENARIO_NOT_COVERED",
+                "message": scenario_id,
+            })
+
+
+def _validate_outline_shape(
+    nodes: list[dict[str, Any]], issues: list[dict[str, str]],
+    testcase_ids: list[str] | None = None,
+) -> None:
     titles: list[str] = []
     tc_titles: list[str] = []
     def visit(node: dict[str, Any]) -> None:
@@ -235,6 +645,11 @@ def _validate_outline_shape(nodes: list[dict[str, Any]], issues: list[dict[str, 
     expected = [f"TC{index:03d}" for index in range(1, len(tc_titles) + 1)]
     if sorted(tc_titles) != expected:
         issues.append({"code": "TC_SEQUENCE_INVALID", "message": str(tc_titles)})
+    if testcase_ids is not None and tc_titles != testcase_ids:
+        issues.append({
+            "code": "TC_CANONICAL_ORDER_MISMATCH",
+            "message": f"document={testcase_ids}, outline={tc_titles}",
+        })
 
 
 def _validate_traceability(

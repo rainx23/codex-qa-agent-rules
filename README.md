@@ -1,14 +1,23 @@
 # Codex QA Agent Rules
 
-这是面向软件测试工作的 QA 分析和测试用例生成框架，同时支持 Codex 和 CodeBuddy。普通用户通过自然语言提供需求目录或代码比较范围，即可完成需求预审、需求分析、测试用例与 XMind 生成、代码 Diff 分析；不需要手工维护 JSON、`BuildDocument` 或内部草稿。
+这是面向软件测试工作的 QA 分析、需求覆盖和 XMind 测试用例生成框架，同时支持 Codex 和 CodeBuddy。普通用户直接通过自然语言提供禅道需求、当前聊天、截图、附件、Diff 或补充确认，即可完成正式 QA 工作流；不需要理解或手工维护 JSON、`BuildDocument`、CLI 和内部草稿。
+
+## 当前状态
+
+核心框架已通过真实业务需求 Final Acceptance，当前进入稳定维护状态。默认不再主动增加新的 Scope、Requirement Fact、Scenario、Validator、Builder 或 XMind 层级；后续主要处理真实 Bug、兼容修复和明确的新需求。
+
+- 当前版本以 [RULE_VERSION](RULE_VERSION) 为唯一来源。
+- 完整版本历史以 [CHANGELOG.md](CHANGELOG.md) 为准。
+- 内部 Contract、Validator 和运行边界以 [QA 日常生成最小契约](rules/templates/qa-generation-runtime-contract.md) 为准，README 不复制内部 Schema。
 
 ## 核心能力
 
 | 能力 | 用途 | 主要结果 |
 | --- | --- | --- |
 | 需求预审 | 找出冲突、遗漏和真正待确认问题 | 预审结果、确认模板 |
-| 需求分析 | 分析业务范围、影响、风险和回归 | 需求分析报告 |
-| 测试用例与 XMind | 设计并校验正式测试用例 | Local 五文件 |
+| 需求分析 | 保留明确需求事实，分析业务范围、影响、风险和回归 | 需求分析报告 |
+| 测试设计与需求覆盖 | 规划执行范围、测试维度、真实入口和具体场景，并检查已识别事实是否落入测试 | 内部测试 Draft |
+| 测试用例与 XMind | Draft Lint 通过后只执行一次正式 Build，再 Validate | Local 五文件与一个 XMind |
 | 代码 Diff 分析 | 根据代码变化输出影响和测试点 | Diff 分析报告 |
 
 ## 适用场景
@@ -102,26 +111,47 @@ qa-inputs/<需求名称>/
 
 ```mermaid
 flowchart TD
-    A["需求原文"] --> B["识别需求事实与范围"]
-    B --> C{"是否存在真正待确认点"}
+    A["需求原文 / 用户确认 / Diff"] --> B["识别需求事实与测试范围"]
+    B --> C{"是否存在真正 Business Blocking"}
     C -- "有" --> D["停止并集中确认"]
-    D --> E["读取用户确认"]
-    C -- "无" --> F["需求与风险分析"]
-    E --> F
-    F --> G["测试场景设计"]
-    G --> H["一次正式 Preflight"]
-    H --> I["生成 Markdown"]
-    I --> J["生成一次 XMind"]
-    J --> K["校验完整树和五文件"]
-    K --> L["返回正式产物"]
+    D --> E["保存用户确认 Evidence"]
+    E --> B
+    C -- "无" --> F["规划执行范围与测试维度"]
+    F --> G["规划真实业务入口"]
+    G --> H["规划场景与测试数据"]
+    H --> I["设计测试点并检查需求覆盖"]
+    I --> J["生成唯一测试 Draft"]
+    J --> K["Draft Lint"]
+    K --> L{"Lint 结果"}
+    L -- "Technical Error" --> M["修正同一个 Draft"]
+    M --> K
+    L -- "Business Blocking" --> D
+    L -- "PASS" --> N["Build ONCE"]
+    N --> O["生成 Markdown / XMind / Evidence"]
+    O --> P["Validate"]
+    P --> Q["返回 Local 五文件"]
+    Q --> R{"是否明确要求 Formal"}
+    R -- "否" --> S["完成"]
+    R -- "是" --> T["Formal Archive"]
 ```
 
 流程保证：
 
-- 有真正 blocking 时不生成半成品 XMind。
-- 已确认问题不重复询问。
-- Preflight 失败后停止，不自动修改并重试。
-- 每次成功构建只生成一个 XMind。
+- Business Blocking 会在生成前集中确认，已确认问题不重复询问。
+- Technical Error 由 Agent 修正同一个 Draft 后重新执行 Draft Lint，不要求用户处理内部结构问题。
+- 只有 Draft Lint PASS 后才执行正式 Build；Build 只允许一次，失败立即停止，不自动修改后重试。
+- Validate 通过后才交付严格五文件和一个 XMind；Formal 只在用户明确要求时执行，并复用同一次核心 Build。
+
+## 需求理解与覆盖原则
+
+框架在生成 TC 前会完成需求事实识别、执行范围、测试维度、真实入口、场景/数据和需求覆盖规划。这些是 Agent 内部工作，普通用户仍只需提供自然语言需求和必要确认。
+
+- **Requirement Coverage**：对已经识别并进入需求事实清单的明确内容，框架会检查它们是否进入后续 Scope、Entry、Scenario 或 Testcase。自然语言理解本身仍依赖 Agent 分析质量，因此编号列表、字段清单和明确枚举会优先逐项保留；框架不宣称绝对不会漏解自然语言需求。
+- **Execution Scope**：正式/模拟、不同角色、平台或其他独立验收范围在需要独立执行和诊断时保持清晰可见；同时避免 Execution × Dimension × Entry × Scenario 的机械笛卡尔积。
+- **Dimension Scope**：固定八维不变，但只生成当前 Requirement、Confirmation、Diff、代码或历史缺陷真正支持的维度；用户明确排除的维度不得被 Profile 重新加入。
+- **Entry Scope**：2～5 个真实入口使用平级入口分支，6+ 公共入口使用共享范围；最终 XMind 保留真实入口名称，不用“相关入口”“上述页面”等占位表达。
+- **Concrete Scenario**：大小、长短、阈值、边界、精度、排序、状态转换或 UI 截断等关系优先复用 Requirement 示例；没有业务口径风险时可设计最小安全数据，使测试人员拿到 XMind 即可执行。
+- **Profile Risk Scan**：Profile 只扫描候选风险，不是 Testcase 模板。Web UI 不自动生成兼容性测试，Finance 不自动生成数据测试，API 也不自动填充全部异常场景；只有真实 Evidence 支持的风险才进入正式测试范围。
 
 ## 待确认机制
 
@@ -147,8 +177,9 @@ flowchart TD
 - 标点和轻微措辞。
 - SQL 是否一定需要。
 - 回归标签形式。
+- Dimension Scope、Scenario Planning、入口组织、Coverage 引用、内部 ID 和 Evidence 展示格式等 Agent 能确定的技术问题。
 
-Agent 会完整扫描当前需求后集中提出真正的 blocking 问题。用户可以直接在聊天中回答，由 Agent 保存确认 Evidence；后续分析和生成直接复用，不再重复提问。
+Agent 会先完整扫描当前需求，再一次集中提出真正影响业务测试结论的问题。用户直接在聊天中回答即可，由 Agent 保存确认 Evidence；后续分析和生成直接复用，不再重复提问。
 
 ## 正式输出
 
@@ -245,7 +276,16 @@ codex-qa-agent-rules/
 
 ## 质量与稳定性
 
-发布质量以可执行门禁为准：全量 unittest 必须通过，原始输入 regression 不得出现非预期失败，`qa_repo.py release` 必须通过。Local 保持严格五文件和唯一 XMind；Formal 保持单次 Preflight、单个 XMind、自包含 Evidence 与归档/Index 协同发布。
+发布质量以可执行门禁为准：全量 unittest 必须通过，原始输入 regression 不得出现非预期失败，`qa_repo.py release` 必须通过。Local 保持严格五文件和唯一 XMind；Formal 复用同一次核心 Build，并保持自包含 Evidence 与归档/Index 协同发布。
+
+## 稳定维护模式
+
+当前核心框架已冻结进入普通维护。默认不再扩展 Requirement Fact Type、Scope 类型、Scenario 类型、XMind 层级、Validator、Builder 或新的正式生成链路。
+
+- 真实 Bug、规则描述错误或兼容修复：按 Patch 治理。
+- 明确的兼容增强：按仓库版本规则评估是否为 Minor。
+- 新业务能力：单独评估，不继续使用本轮 Phase 编号推进。
+- 核心规则或代码修改完成后，维护者必须运行 `python scripts/qa_repo.py release`。
 
 ## 维护者与调试
 
@@ -256,6 +296,7 @@ python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8
 python scripts/qa.py review
 python scripts/qa.py analyze
 python scripts/qa.py diff
+python scripts/qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>
 python scripts/qa.py build
 python scripts/qa.py validate
 python scripts/qa.py archive
@@ -291,9 +332,17 @@ python scripts/qa_repo.py release
 
 先判断是否属于需求信息、用户确认或本次用例设计问题。只有多个真实需求复现同一核心问题时，才考虑修改框架。
 
-## 版本与历史
+## 进一步文档
 
-- 当前版本：[RULE_VERSION](RULE_VERSION)
-- 完整变更历史：[CHANGELOG.md](CHANGELOG.md)
+| 文档 | 职责 |
+| --- | --- |
+| [AGENTS.md](AGENTS.md) | Codex 正式工作流路由和框架治理 |
+| [Core Rules](rules/core/README.md) | Confirmation、Evidence、质量、XMind 与产物规则 |
+| [Profiles](rules/profiles/README.md) | 各领域候选风险扫描入口 |
+| [Runtime Contract](rules/templates/qa-generation-runtime-contract.md) | 内部 Contract、Validator、Lint/Build 和生命周期边界 |
+| [Scripts](scripts/README.md) | 正式 CLI 与维护约束 |
+| [Tests](tests/README.md) | 回归、Fixture 和发布门禁 |
+| [CHANGELOG.md](CHANGELOG.md) | 完整版本历史 |
+| [RULE_VERSION](RULE_VERSION) | 唯一机器版本来源 |
 
-历史阶段验收与审计已由 Git 历史保留，不属于当前运行规则。当前行为以 `AGENTS.md`、正式 Skills、`rules/core/**` 和实际代码为准。
+当前行为以 `AGENTS.md`、正式 Skills、Core Rules、Runtime Contract 和实际代码为准。

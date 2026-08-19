@@ -1,0 +1,43 @@
+{
+  "requirement": {
+    "title": "共享入口均衡收缩场景",
+    "summary": "六个入口共享三种具体关系场景",
+    "confirmed_scope": ["正式与模拟允许合并", "六个共享入口", "三个具体关系场景"],
+    "analysis_sections": [{"title": "范围", "content": "一份共享入口树和三个可执行场景，不复制环境与入口组合。"}],
+    "shared_entry_scope": [
+      {"name": "交易页面", "groups": [{"name": "共享入口", "entries": ["持仓列表", "持仓详情", "股票卡片", "历程弹窗", "汇总弹窗", "导出预览"]}]}
+    ]
+  },
+  "dimension_scope": [
+    {"dimension": "功能测试", "status": "included", "reason": "Requirement 直接定义均衡收缩展示算法"},
+    {"dimension": "数据测试", "status": "not_applicable", "reason": "具体值仅表达 UI 长短关系"},
+    {"dimension": "异常测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及异常"},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限"},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "导出预览是共享入口，未修改导出规则"},
+    {"dimension": "兼容性测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及兼容差异"},
+    {"dimension": "回归测试", "status": "not_applicable", "reason": "当前 Evidence 未要求独立回归"},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库"}
+  ],
+  "scenario_requirements": [
+    {"scenario_id": "left-short-right-long", "title": "左短右长", "example": "1333,1300万999", "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左短右长使用“1333,1300万999”"}]},
+    {"scenario_id": "left-long-right-short", "title": "左长右短", "example": "1300万999,1333", "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左长右短使用“1300万999,1333”"}]},
+    {"scenario_id": "equal-length", "title": "左右等长", "example": "1300万999,1200万888", "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左右等长使用“1300万999,1200万888”"}]}
+  ],
+  "testcases": [
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易 + 模拟交易"], "test_point": "左短右长具体场景", "scenario_refs": ["left-short-right-long"],
+      "steps": [{"action": "在正式与模拟交易的当前共享入口使用「1333,1300万999」逐档缩小列宽", "expected_results": ["较长右侧先截断", "共同截断阶段显示「133...,130...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左短右长使用“1333,1300万999”"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易 + 模拟交易"], "test_point": "左长右短具体场景", "scenario_refs": ["left-long-right-short"],
+      "steps": [{"action": "在正式与模拟交易的当前共享入口使用「1300万999,1333」逐档缩小列宽", "expected_results": ["较长左侧先截断", "共同截断阶段显示「130...,133...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左长右短使用“1300万999,1333”"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易 + 模拟交易"], "test_point": "左右等长具体场景", "scenario_refs": ["equal-length"],
+      "steps": [{"action": "在正式与模拟交易的当前共享入口使用「1300万999,1200万888」逐档缩小列宽", "expected_results": ["左右两侧从同一档开始共同截断", "极窄阶段显示「130...,120...」且两侧无单侧过度截断"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-shared-entries/user-confirmation.md", "excerpt": "左右等长使用“1300万999,1200万888”"}]
+    }
+  ]
+}

@@ -8,4 +8,5 @@
 - 正式 Agent 流程必须把结构化确认写入隔离工作区的临时 JSON，成功后删除；Windows/PowerShell 含非 ASCII 内容禁止通过 `--record-stdin` 或默认编码管道传递。如使用 PowerShell 创建 JSON，必须显式 `Set-Content -Encoding utf8`。
 - `qa.py confirm` 检测到连续替换问号或 Unicode 替换字符等明显编码损坏时必须拒绝写入，不得把损坏回答作为 Evidence；普通单个问号不阻断。
 - 已确认内容必须进入后续需求分析、测试用例和 Evidence；仍适用于当前来源的问题不得重复询问或在生成阶段重新制造。
+- 用户确认新增、排除或覆盖执行范围、入口、字段、行为、场景或测试排除项时，必须更新最终 Requirement Fact Inventory；被新确认替代的旧 Fact 删除 required 约束或标记为 `superseded`，不得与新结论同时强制覆盖。
 - 已确认结论与新来源冲突时，应基于真实冲突重新阻断，不得静默覆盖用户回答。

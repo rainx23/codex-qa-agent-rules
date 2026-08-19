@@ -10,6 +10,7 @@
 - 需求分析、Diff、用例层级和质量要求直接读取正式 Skill、Profile 与 core 规则。
 
 ## 使用入口
+- 测试用例正式 Build 前执行 `python scripts/qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>`；技术错误可修正同一 Draft 后再次检查，业务 Blocking 必须停止确认。
 - 发布前执行 `python scripts/qa_repo.py release`。
 
 ## 维护约束

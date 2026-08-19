@@ -1,0 +1,15 @@
+{
+  "expected_status": "passed",
+  "expected_testcase_count": 3,
+  "required_dimensions": ["功能测试", "回归测试"],
+  "required_entries": ["主列表历程弹窗", "持仓详情历程弹窗"],
+  "required_topics": [
+    "正式交易列宽均衡收缩",
+    "模拟交易列宽均衡收缩",
+    "正式与模拟交易既有展示回归"
+  ],
+  "covers_simulation": true,
+  "covers_formal": true,
+  "expected_file_count": 5,
+  "expected_xmind_count": 1
+}

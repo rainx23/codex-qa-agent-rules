@@ -1,0 +1,15 @@
+{
+  "expected_status": "passed",
+  "expected_testcase_count": 2,
+  "required_dimensions": ["功能测试"],
+  "required_topics": [
+    "正式交易历程弹窗列宽均衡收缩",
+    "模拟交易历程弹窗列宽均衡收缩",
+    "正式交易买卖时额显示为「1333,1300万9...」",
+    "模拟交易买卖时额显示为「1333,1300万9...」"
+  ],
+  "covers_simulation": true,
+  "covers_formal": true,
+  "expected_file_count": 5,
+  "expected_xmind_count": 1
+}

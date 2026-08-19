@@ -1,0 +1,18 @@
+{
+  "expected_status": "passed",
+  "expected_testcase_count": 7,
+  "required_dimensions": ["功能测试", "回归测试"],
+  "required_topics": [
+    "正式交易左短右长时优先收缩右侧",
+    "正式交易左长右短时优先收缩左侧",
+    "正式交易左右等长时均衡共同收缩",
+    "模拟交易左短右长时优先收缩右侧",
+    "模拟交易左长右短时优先收缩左侧",
+    "模拟交易左右等长时均衡共同收缩",
+    "双环境均衡收缩既有展示回归"
+  ],
+  "covers_simulation": true,
+  "covers_formal": true,
+  "expected_file_count": 5,
+  "expected_xmind_count": 1
+}

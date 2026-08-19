@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from console_utils import configure_utf8_console
-from qa_core import CoreBuildError, build_from_raw_input
+from qa_core import CoreBuildError, build_from_raw_input, lint_draft
 from qa_core.validation import validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts
 from qa_readonly_workflows import ReadonlyWorkflowError, run_diff_workflow, run_requirement_workflow
@@ -108,6 +108,11 @@ def _add_build_inputs(parser: argparse.ArgumentParser, *, archive: bool = False)
         parser.add_argument("--index", type=Path, default=Path("testcases/index.md"))
 
 
+def _add_lint_inputs(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--input", required=True, type=Path, help="包含 requirement-source.md 的目录")
+    parser.add_argument("--artifact-id")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="QA 日常统一入口")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -117,6 +122,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_requirement_workflow_inputs(commands.add_parser("analyze", help="校验并发布需求分析"))
     diff = commands.add_parser("diff", help="校验并发布代码 Diff 分析")
     diff.add_argument("--repo", type=Path); diff.add_argument("--diff-file", type=Path); diff.add_argument("--base"); diff.add_argument("--head"); diff.add_argument("--output", required=True, type=Path); diff.add_argument("--draft-file", required=True, type=Path)
+    _add_lint_inputs(commands.add_parser("lint", help="只读检查正式 Build 前的内部草稿"))
     _add_build_inputs(commands.add_parser("build", help="从原始需求生成 Local 五文件"))
     _add_build_inputs(commands.add_parser("archive", help="生成并归档 Formal 产物"), archive=True)
     validate = commands.add_parser("validate", help="验证 Local 五文件")
@@ -281,6 +287,30 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "diff":
             result = run_diff_workflow(root, repo=args.repo, base=args.base, head=args.head, diff_file=args.diff_file, output_dir=args.output, draft_file=args.draft_file)
             print(json.dumps({"status": result.status, "output_dir": str(result.output_dir), "files": list(result.files)}, ensure_ascii=False, indent=2)); return 0
+        if args.command == "lint":
+            artifact_id = args.artifact_id or args.input.resolve().name
+            try:
+                result = lint_draft(
+                    root,
+                    input_dir=args.input,
+                    draft_file=resolve_build_draft(root, artifact_id),
+                    artifact_id=artifact_id,
+                )
+            except CoreBuildError as exc:
+                issues = getattr(exc, "issues", []) or [{"code": "LINT_REQUEST_FAILED", "message": str(exc)}]
+                result = {
+                    "status": "failed",
+                    "issues": [{**issue, "category": "technical"} for issue in issues],
+                    "warnings": [],
+                }
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                result = {
+                    "status": "failed",
+                    "issues": [{"code": "LINT_REQUEST_FAILED", "category": "technical", "message": str(exc)}],
+                    "warnings": [],
+                }
+            print(json.dumps(result, ensure_ascii=False, indent=2), file=sys.stdout if result["status"] == "passed" else sys.stderr)
+            return 0 if result["status"] == "passed" else 2 if result["status"] == "blocked" else 1
         if args.command == "build":
             artifact_id = args.artifact_id or args.input.resolve().name
             result = build_from_raw_input(root, input_dir=args.input, draft_file=resolve_build_draft(root, artifact_id), output_dir=args.output, artifact_id=artifact_id, generated_at=args.generated_at)

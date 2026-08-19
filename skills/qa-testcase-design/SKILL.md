@@ -26,17 +26,40 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 ## 正式工作流
 
 1. 先处理真实业务阻断；用户确认必须在草稿与 Preflight 前应用。
-2. 生成任何 TC 前先完成“入口结构规划”，再生成测试点、步骤和预期。
-3. 在 `.qa-work/<artifact-id>/build-draft.json` 只写一个内部草稿，内容只表达 `BuildDocument`；Build/Archive 自动定位该文件，普通用户不传草稿路径。不得生成 Requirement/Risk/Testcase/Outline 多模型 JSON。
+2. 从 Requirement Analysis 的最终 Inventory 建立 `requirement_facts`，再依次完成“Execution Scope Planning”“Dimension Scope Planning”“入口结构规划”和“Scenario/Data Planning”，最后生成测试点、步骤和预期。
+3. 在 `.qa-work/<artifact-id>/build-draft.json` 只写一个内部草稿，内容只表达 `BuildDocument`；新 Draft 必须提供 Requirement Coverage Contract 和覆盖固定八维的 `dimension_scope`。Build/Archive 自动定位该文件，普通用户不传草稿路径。不得生成 Requirement Facts/Coverage Map、Requirement/Risk/Testcase/Outline 等平行 JSON。
 4. 每个 TC 必须有可执行步骤、可观察预期与真实来源；仅按真实业务、数据源、权限、异常或诊断差异拆分。
    文本来源（含 Markdown、TXT、JSON、YAML、CSV、SQL、LOG）必须通过原文摘录校验；二进制附件只记录路径和哈希，不能单独满足 TC Evidence。
-5. 调用 `python ../../scripts/qa.py build --input <raw-input-dir> --output <empty-output-dir>`。不得传 `--engine`，不得调用平行 Builder。
-6. 调用 `python ../../scripts/qa.py validate --input <five-file-dir>`；首次失败立即停止，不自动修复重试。
-7. 无论成功或失败，都清理本次草稿和 `.qa-work`。
+   Evidence 中的 `...` 或 `……` 属于被测 UI 真实文本时，按 `testcase-quality-rules.md` 直接生成 `「」` UI 字面量并保留原值，不得改写成“三个英文句点”等描述性文字。
+5. 调用 `python ../../scripts/qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>` 只读检查同一个 Draft。退出码 1 的技术错误由 Agent 修正自己的结构、步骤、预期或 Evidence 引用后原地覆写唯一 `build-draft.json` 并再次 Lint，不询问用户；退出码 2 的业务 Blocking 必须集中确认并停止。Lint 不生成正式产物且不得自动修改 Draft。
+6. Lint PASS 只证明 Draft 结构、当前 Evidence、机器质量规则和内存 Markdown 可校验，不证明业务范围完整或符合用户全部真实意图。Lint PASS 后调用一次 `python ../../scripts/qa.py build --input <raw-input-dir> --output <empty-output-dir>`；不得传 `--engine`，不得调用平行 Builder。
+7. 调用 `python ../../scripts/qa.py validate --input <five-file-dir>`；即使 Lint 曾通过，首次正式 Build 或 Validate 失败仍立即停止，不自动修复重试。
+8. Lint 期间保留当前 Draft 供原地修正；正式 Build 成功或失败后继续按现有事务清理。业务 Blocking 或用户流程结束时由 Agent 清理本次草稿和 `.qa-work`。
+
+## Execution Scope Planning
+
+在入口规划之前，从当前 Evidence 和用户确认中提取正式/模拟、角色、平台、环境、新旧流程及其他明确执行范围；Profile 不能补充 Evidence 未出现的范围。
+
+1. 用户明确列出多个验收范围时，默认分别建立独立 TC，并用 `business_path` 或 `test_point` 让每个范围无需展开步骤即可识别、独立执行和诊断；不得仅在步骤中写“分别执行”或“结果一致”。
+2. 数据源、页面行为、状态、权限、动作、预期或失败诊断任一不同，必须拆分。
+3. 用户明确允许合并时优先服从；用户未要求独立验收且行为完全一致、合并不损失诊断价值时也可合并，但业务路径或测试点必须显示全部适用范围。
+4. 执行范围不是 UI 入口，不因正式/模拟拆分而创建 `entry_branches`；完成范围决策后再独立规划真实入口。
+5. 多执行范围与多入口组合按风险和诊断价值选择 TC；6+ 公共入口使用一次 `shared_entry_scope`，不得复制成范围乘入口的笛卡尔树。
+6. 已明确“正式和模拟都覆盖”时直接覆盖，不重复 Blocking；Evidence 无法判断是否存在或适用哪些环境且会改变 TC 范围时，才按 Confirmation Gate 集中确认。
+
+## Dimension Scope Planning
+
+Execution Scope Planning 完成后、入口规划和 TC 生成之前，按 `testcase-quality-rules.md` 对固定八维逐一标记 `included`、`excluded` 或 `not_applicable`。
+
+1. Requirement、用户确认、Diff/代码、历史缺陷或当前变化的直接边界风险才能支持 `included`；Profile 只提供候选风险，不能作为 Evidence 或直接修改规划。
+2. 用户明确排除使用 `excluded`，任何 Profile 都不得重新加入；无相关 Evidence 使用 `not_applicable`，不因此向用户逐维提问。
+3. 具体测试值用于验证 UI 展示边界时仍可归入功能测试；只有数据来源、格式、精度、单位、转换、聚合、一致性或数据边界本身是规则时，才纳入数据测试。
+4. 异常、兼容性和回归维度必须分别有明确错误路径、兼容差异或既有能力影响依据，不因 Web UI、Finance、API Profile 命中而自动生成。
+5. 只有 `included` 维度可以接收 `primary_dimension`；不得为满足规划机械复制相同动作和诊断结论的 TC，也不得生成 Dimension × Execution Scope × Entry 笛卡尔积。
 
 ## 入口结构规划
 
-生成任何 TC 前，先从当前 requirement-source、user-confirmation、Diff、代码证据或用户明确附件中提取真实入口；Profile 不能作为业务 Evidence。
+Dimension Scope Planning 完成后，从当前 requirement-source、user-confirmation、Diff、代码证据或用户明确附件中提取真实入口；Profile 不能作为业务 Evidence。
 
 1. 没有明确入口：不得从 Profile 或经验补入口。
 2. 1 个真实入口：使用单入口结构。
@@ -46,7 +69,27 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 6. 完成入口结构后才能生成步骤文本。
 7. 步骤文本不得再次拼接两个以上真实入口名称。
 
-Agent 不负责手工分配最终 TC 编号或按固定维度重排 Testcase；正式 Normalize 会按 `DIMENSIONS` 固定维度顺序进行稳定排序后统一分配 TC 编号。同一维度内的业务顺序，以及入口、`shared_entry_scope`、步骤、预期和 `business_path` 的顺序保持不变。
+## Scenario/Data Planning
+
+入口规划完成后、生成测试点文本之前，按 `testcase-quality-rules.md` 将有 Evidence 的关系、边界、算法分支和状态序列转换为最小 Concrete Scenario Matrix。
+
+1. 优先复用 Requirement/Confirmation 的具体示例；没有示例时，可为长短、大小、相等等已确认关系设计不改变业务口径的最小安全数据，不逐项询问用户。
+2. 决定费率、阈值、精度、枚举、权限、数据库值或成败标准的数据没有 Evidence 时不得编造，按 Confirmation Gate 判断是否 Blocking。
+3. 用户明确要求具体值或逐档结果时，在内部 `scenario_requirements` 中为每个必需场景记录稳定 `scenario_id`、业务 `title`、具体 `example` 和由 Testcase Evidence 支撑的 `source_refs`；对应 TC 使用 `scenario_refs` 建立 Coverage。
+4. 场景 title 进入现有 `test_point`/业务路径，example 进入步骤或预期；不得新增 XMind 固定节点或额外 scenario/test-data 文件。
+5. 逐档变化使用一个步骤下的多个有序预期；只组合具有独立执行或诊断价值的 Execution Scope、Dimension、Entry 和 Scenario，不生成机械笛卡尔积。
+
+## Requirement Fact Coverage Check
+
+Draft 写入、Lint 调用之前，对最终 required Facts 做多对多 Coverage 检查：
+
+1. execution scope、field 和 behavior Fact 由 TC 的 `requirement_fact_refs` 覆盖；一个 TC 可以同时覆盖多个字段/规则，一个 Fact 也可由多个 TC 覆盖。
+2. entry Fact 由对应 `entry_branches` 的 requirement_fact_refs 或 shared scope group 的内部 `entry_fact_refs` 映射承接，不靠名称全文搜索。
+3. scenario Fact 由现有 `scenario_requirements.requirement_fact_refs` 承接；exclusion Fact 由状态为 excluded 的 Dimension Scope requirement_fact_refs 承接。
+4. 明确枚举数量可写入 `requirement_fact_inventory` 供 Lint 比对，但必须同时保留每个具体 Fact；不得只记录 count。
+5. 不从 Testcase 反推 Facts，不用关键词扫描 Requirement，不为每个 Fact 复制 TC；Coverage Contract 只保证已识别事实不会在后续规划和 TC 中丢失。
+
+Agent 不负责手工分配最终 TC 编号或按固定维度重排 Testcase；正式 Normalize 会按 `DIMENSIONS` 固定维度顺序进行稳定排序后统一分配 TC 编号。Lint 会验证显式 Requirement Coverage、Dimension Scope 和 Scenario Contract；旧 Draft 没有 Requirement Facts 时不从 TC 或全文反推，缺少 Scenario Contract 时不猜测场景。同一维度内的业务顺序，以及入口、`shared_entry_scope`、步骤、预期和 `business_path` 的顺序保持不变。
 
 Local 成功目录严格包含：
 

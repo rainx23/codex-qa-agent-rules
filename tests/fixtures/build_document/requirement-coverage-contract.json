@@ -1,0 +1,120 @@
+{
+  "requirement": {
+    "title": "交易弹窗均衡收缩完整覆盖",
+    "summary": "Requirement Facts 覆盖双环境、九入口、五字段、两条规则和三种场景",
+    "confirmed_scope": ["正式交易", "模拟交易", "九个入口", "五个字段", "功能测试", "必要回归"],
+    "analysis_sections": [{"title": "范围", "content": "保留完整枚举，排除数据、异常和兼容性测试。"}],
+    "shared_entry_scope": [
+      {
+        "name": "交易入口",
+        "groups": [
+          {
+            "name": "完整入口清单",
+            "entries": [
+              "汇总卡片-变仓股弹窗", "主列表-预选中股票弹窗-历程", "主列表-成交股弹窗-历程",
+              "主列表-已买股票弹窗-历程", "主列表-已卖股票弹窗-历程", "汇总-T0底仓弹窗-历程",
+              "汇总-T0股弹窗-历程", "汇总-建加减清弹窗-历程", "报表-投资股票分析-盈利-底仓股-历程"
+            ],
+            "entry_fact_refs": {
+              "汇总卡片-变仓股弹窗": "RF-ENTRY-01",
+              "主列表-预选中股票弹窗-历程": "RF-ENTRY-02",
+              "主列表-成交股弹窗-历程": "RF-ENTRY-03",
+              "主列表-已买股票弹窗-历程": "RF-ENTRY-04",
+              "主列表-已卖股票弹窗-历程": "RF-ENTRY-05",
+              "汇总-T0底仓弹窗-历程": "RF-ENTRY-06",
+              "汇总-T0股弹窗-历程": "RF-ENTRY-07",
+              "汇总-建加减清弹窗-历程": "RF-ENTRY-08",
+              "报表-投资股票分析-盈利-底仓股-历程": "RF-ENTRY-09"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "requirement_fact_inventory": {"execution_scope": 2, "entry": 9, "field": 5, "behavior": 2, "scenario": 3, "exclusion": 3},
+  "requirement_facts": [
+    {"fact_id": "RF-EXEC-FORMAL", "type": "execution_scope", "title": "正式交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式和模拟交易。"}]},
+    {"fact_id": "RF-EXEC-SIM", "type": "execution_scope", "title": "模拟交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式和模拟交易。"}]},
+    {"fact_id": "RF-ENTRY-01", "type": "entry", "title": "汇总卡片-变仓股弹窗", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "1. 汇总卡片-变仓股弹窗"}]},
+    {"fact_id": "RF-ENTRY-02", "type": "entry", "title": "主列表-预选中股票弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "2. 主列表-预选中股票弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-03", "type": "entry", "title": "主列表-成交股弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "3. 主列表-成交股弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-04", "type": "entry", "title": "主列表-已买股票弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "4. 主列表-已买股票弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-05", "type": "entry", "title": "主列表-已卖股票弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "5. 主列表-已卖股票弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-06", "type": "entry", "title": "汇总-T0底仓弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "6. 汇总-T0底仓弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-07", "type": "entry", "title": "汇总-T0股弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "7. 汇总-T0股弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-08", "type": "entry", "title": "汇总-建加减清弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "8. 汇总-建加减清弹窗-历程"}]},
+    {"fact_id": "RF-ENTRY-09", "type": "entry", "title": "报表-投资股票分析-盈利-底仓股-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "9. 报表-投资股票分析-盈利-底仓股-历程"}]},
+    {"fact_id": "RF-FIELD-AMOUNT", "type": "field", "title": "买卖时额", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 买卖时额"}]},
+    {"fact_id": "RF-FIELD-PRICE", "type": "field", "title": "买卖时均价", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 买卖时均价"}]},
+    {"fact_id": "RF-FIELD-SHARES", "type": "field", "title": "买卖股数", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 买卖股数"}]},
+    {"fact_id": "RF-FIELD-CHANGE-AMOUNT", "type": "field", "title": "变仓额", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 变仓额"}]},
+    {"fact_id": "RF-FIELD-CHANGE-SHARES", "type": "field", "title": "变仓股数", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 变仓股数"}]},
+    {"fact_id": "RF-BEHAVIOR-LONGER-FIRST", "type": "behavior", "title": "长侧优先收缩", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "一边较长时优先收缩较长一侧。"}]},
+    {"fact_id": "RF-BEHAVIOR-BALANCED", "type": "behavior", "title": "共同截断后位数均衡", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "继续收缩后左右展示数值位数保持一致。"}]},
+    {"fact_id": "RF-SCENARIO-LSRL", "type": "scenario", "title": "左短右长", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
+    {"fact_id": "RF-SCENARIO-LLRS", "type": "scenario", "title": "左长右短", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
+    {"fact_id": "RF-SCENARIO-EQUAL", "type": "scenario", "title": "左右等长", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
+    {"fact_id": "RF-EXCLUDE-DATA", "type": "exclusion", "title": "排除数据测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]},
+    {"fact_id": "RF-EXCLUDE-EXCEPTION", "type": "exclusion", "title": "排除异常测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]},
+    {"fact_id": "RF-EXCLUDE-COMPAT", "type": "exclusion", "title": "排除兼容性测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]}
+  ],
+  "dimension_scope": [
+    {"dimension": "功能测试", "status": "included", "reason": "展示规则直接支持", "requirement_fact_refs": ["RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"]},
+    {"dimension": "数据测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-DATA"]},
+    {"dimension": "异常测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-EXCEPTION"]},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及"},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "入口包含导出预览但未修改导出规则"},
+    {"dimension": "兼容性测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-COMPAT"]},
+    {"dimension": "回归测试", "status": "included", "reason": "用户要求必要回归"},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及"}
+  ],
+  "scenario_requirements": [
+    {"scenario_id": "left-short-right-long", "title": "左短右长", "example": "1333,1300万999", "requirement_fact_refs": ["RF-SCENARIO-LSRL"], "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "左短右长示例逐档显示“1333,1300万999”、“1333,1300万9...”、“1333,1300万...”和“133...,130...”。"}]},
+    {"scenario_id": "left-long-right-short", "title": "左长右短", "example": "1300万999,1333", "requirement_fact_refs": ["RF-SCENARIO-LLRS"], "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "一边较长时优先收缩较长一侧。"}]},
+    {"scenario_id": "equal-length", "title": "左右等长", "example": "1300万999,1200万888", "requirement_fact_refs": ["RF-SCENARIO-EQUAL"], "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]}
+  ],
+  "testcases": [
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左短右长", "scenario_refs": ["left-short-right-long"],
+      "requirement_fact_refs": ["RF-EXEC-FORMAL", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1333,1300万999」检查买卖时额、买卖时均价、买卖股数、变仓额和变仓股数", "expected_results": ["较长右侧先截断", "最终显示「133...,130...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "左短右长示例逐档显示“1333,1300万999”、“1333,1300万9...”、“1333,1300万...”和“133...,130...”。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左长右短", "scenario_refs": ["left-long-right-short"],
+      "requirement_fact_refs": ["RF-EXEC-FORMAL", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1300万999,1333」检查五个目标字段", "expected_results": ["较长左侧先截断", "共同截断后左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "一边较长时优先收缩较长一侧。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左右等长", "scenario_refs": ["equal-length"],
+      "requirement_fact_refs": ["RF-EXEC-FORMAL", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1300万999,1200万888」检查五个目标字段", "expected_results": ["左右从同一档开始共同截断且无单侧过度截断"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左短右长", "scenario_refs": ["left-short-right-long"],
+      "requirement_fact_refs": ["RF-EXEC-SIM", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1333,1300万999」检查五个目标字段", "expected_results": ["较长右侧先截断", "最终显示「133...,130...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "左短右长示例逐档显示“1333,1300万999”、“1333,1300万9...”、“1333,1300万...”和“133...,130...”。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左长右短", "scenario_refs": ["left-long-right-short"],
+      "requirement_fact_refs": ["RF-EXEC-SIM", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1300万999,1333」检查五个目标字段", "expected_results": ["较长左侧先截断", "共同截断后左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "一边较长时优先收缩较长一侧。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左右等长", "scenario_refs": ["equal-length"],
+      "requirement_fact_refs": ["RF-EXEC-SIM", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES", "RF-BEHAVIOR-BALANCED"],
+      "steps": [{"action": "在当前共享入口使用「1300万999,1200万888」检查五个目标字段", "expected_results": ["左右从同一档开始共同截断且无单侧过度截断"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]
+    },
+    {
+      "primary_dimension": "回归测试", "business_path": ["正式交易 + 模拟交易"], "test_point": "必要回归",
+      "requirement_fact_refs": ["RF-EXEC-FORMAL", "RF-EXEC-SIM", "RF-FIELD-AMOUNT", "RF-FIELD-PRICE", "RF-FIELD-SHARES", "RF-FIELD-CHANGE-AMOUNT", "RF-FIELD-CHANGE-SHARES"],
+      "steps": [{"action": "在共享入口查看未修改字段", "expected_results": ["未修改字段与变更前基线逐项一致"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "只保留功能测试和必要回归测试"}]
+    }
+  ]
+}

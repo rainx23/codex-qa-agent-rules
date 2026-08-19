@@ -6,6 +6,115 @@
 
 ## [Unreleased]
 
+## [8.7.1] - 2026-08-19
+
+### Changed
+
+- 收敛最终 Contract 架构并在 Runtime Contract 明确 Authoritative/Reference/Derived 矩阵、Legacy 边界、三类 Validator 职责、完整 Issue Code taxonomy 和 12 条稳定 Invariants；未新增 Planning、Fact/Scenario 类型、CLI、XMind 层级或业务能力。
+- Lint 与 Build 统一复用同一个内存 Outline/Markdown 预检 helper，使确定性的 Markdown/Contract 错误在 artifact 阶段前返回相同 Issue Code；Build 仍保留文件解析、XMind、I/O、发布、归档和 Index 等独有 Runtime 失败边界。
+- Requirement Fact shape/source/inventory 根因错误停止派生 Coverage 校验，减少 UNKNOWN/NOT_PLANNED/NOT_COVERED 级联噪音；既有稳定 Issue Code 保留，NOT_PLANNED 与 NOT_COVERED 职责不合并。
+
+### Tests
+
+- 将 `requirement-coverage-contract` 指定为最终 Golden E2E，组合锁定 2 Execution、9 Entry、5 Field、2 Behavior、3 Scenario、3 Exclusion、UI Literal、Canonical Order、Evidence、Lint → 单次 Build → Validate、五文件和一个 XMind。
+- Golden mutation 覆盖漏入口、漏字段、漏模拟、漏最终均衡规则、丢失排除、漏 Scenario Example 和重新压缩入口；新增 Lint/Build 确定性错误同源 Invariant 与 Issue Inventory 完整性测试，保留所有局部回归。
+
+## [8.7.0] - 2026-08-19
+
+### Added
+
+- BuildDocument 新增可选 `requirement_facts` 与 `requirement_fact_inventory`，支持 execution_scope、entry、field、behavior、scenario、exclusion 六类原子 Fact、required/superseded 状态、严格 source_refs 以及 TC/Dimension/Scenario/Entry 的多对多内部引用；Fact ID 和 Coverage metadata 不进入 XMind。
+- Core Preflight 新增 Requirement Coverage 校验：Fact/来源/Inventory 有效性、未知引用、Execution/Field/Behavior TC Coverage、Entry Structure Planning、Scenario Planning 和 Exclusion Dimension Planning，使用 `REQUIREMENT_FACT_INVALID`、`REQUIREMENT_FACT_SOURCE_INVALID`、`REQUIREMENT_FACT_INVENTORY_MISMATCH`、`UNKNOWN_REQUIREMENT_FACT_REF`、`REQUIREMENT_FACT_NOT_PLANNED`、`REQUIREMENT_FACT_NOT_COVERED`。
+
+### Changed
+
+- Requirement Analysis 增加明确枚举 Fact Inventory：编号入口、字段清单、执行范围、核心规则、场景驱动和排除项不得压缩为“多个/相关”；Confirmation 更新最终 required Facts，旧事实可标记 superseded，Diff/Code Facts 必须保留真实来源且不得冒充用户原文。
+- testcase-design 在 Scope/Entry/Scenario Planning 前消费最终 Fact Inventory，并在 Draft Lint 前执行 Requirement Fact Coverage Check；Core 不从 TC 反推 Facts、不做自然语言关键词扫描，也不把 Fact 原子化变成一 Fact 一 TC。
+
+### Tests
+
+- 新增 2 执行范围、9 入口、5 字段、2 行为、3 场景、3 排除 Fact 的完整 Lint/Build/Validate 回归；24 个 required Facts 由 7 个 TC 和一份 9 入口 shared scope 覆盖，并锁定漏入口 Inventory/Planning、漏字段、漏模拟、漏核心规则和丢失排除的 Lint 失败。
+
+## [8.6.0] - 2026-08-19
+
+### Added
+
+- BuildDocument 新增可选内部 `scenario_requirements`，以稳定 scenario ID、业务 title、具体 example 和由 Testcase Evidence 支撑的 source_refs 表达必须具体化的关系/边界场景；Testcase 使用 `scenario_refs` 建立 Coverage，旧 Draft 缺失 Contract 时不从数字或关系词猜测。
+- Lint/Core Preflight 新增显式 Scenario Contract 校验：`REQUIRED_SCENARIO_NOT_COVERED`、`REQUIRED_SCENARIO_EXAMPLE_MISSING`、`REQUIRED_SCENARIO_TITLE_NOT_VISIBLE` 和 `SCENARIO_CONTRACT_INVALID` 分别约束覆盖、具体示例进入 TC、浅层业务可读性及 Evidence 关联。
+
+### Changed
+
+- 正式生成链增加 Scenario/Data Planning：对大小、长短、相等、阈值、边界、精度、排序、状态转换和逐档变化优先使用 Evidence 中的具体示例；仅表达已确认关系的安全数据可由 Agent 设计，决定业务阈值、枚举、精度或成败标准的数据不得编造。
+- Web UI 截断/宽度规则复用 Core Concrete Scenario Planning；Finance Profile 不再因页面示例包含金额或数量就推断精度、单位换算或数据一致性范围。具体数值用于 UI 算法时仍属于功能测试。
+
+### Tests
+
+- 新增正式/模拟双环境下左短右长、左长右短、左右等长的 7-TC 具体场景回归，保留四档有序 UI Literal 结果；新增 6 个 shared entries + 3 concrete scenarios 回归，最终仅一份共享入口树和 3 个 TC。
+
+## [8.5.0] - 2026-08-19
+
+### Added
+
+- BuildDocument 新增向后兼容的内部 `dimension_scope`，对固定八维记录 `included`、`excluded` 或 `not_applicable` 及 Evidence 原因；旧 Draft 缺失时仅将已有 `primary_dimension` 派生为 included，其余维度安全设为 not_applicable，不新增 XMind 层级。
+- Lint/Core Preflight 新增 Dimension Scope 机器校验，使用 `EXCLUDED_DIMENSION_HAS_TESTCASE`、`TESTCASE_OUTSIDE_DIMENSION_SCOPE`、`DIMENSION_SCOPE_INCOMPLETE` 和 `DIMENSION_SCOPE_INVALID` 阻止用例越过明确排除或无依据维度。
+
+### Changed
+
+- 正式设计链升级为 Confirmed Scope → Execution Scope Planning → Dimension Scope Planning → Entry Structure Planning → Draft → Lint；Profiles 统一定位为候选风险扫描，不能充当 TC Evidence、覆盖用户排除或把领域清单机械扩展为测试维度。
+- 明确数据、异常、兼容性与回归维度的 Evidence 边界：UI 展示数据不自动变成数据测试，有弹窗/接口不自动变成异常测试，普通列宽变化不自动变成兼容性测试，每个 Requirement 也不强制生成回归 TC。
+
+### Tests
+
+- 新增正式 + 模拟 + 多入口 + UI Literal 的显式 Dimension Scope 回归，最终只包含功能与回归维度并排除数据/异常/兼容；新增 2 执行范围 × 6 共享入口 × 2 included 维度的防笛卡尔积回归，最终仅 3 个 TC 和一份共享入口树。
+
+## [8.4.0] - 2026-08-19
+
+### Added
+
+- 新增通用 Execution Scope Planning：用户明确列出的独立验收范围即使业务规则相同，也必须在最终用例树中独立可见、可执行、可诊断；执行范围与 UI 入口分开规划，6+ 公共入口继续使用一次共享范围，避免机械笛卡尔积。
+
+### Changed
+
+- Finance Profile 的正式/模拟策略改为同时考虑业务差异与验收可见性：明确双范围默认拆为独立 TC，数据源、页面行为、状态、权限、动作、预期或诊断不同必须拆分；仅在用户允许或未要求独立验收且行为完全一致时合并，且合并后仍显示全部适用范围。
+- testcase-design 在入口规划前先提取环境、角色、平台和其他执行范围；不得从 Profile 补充 Evidence 未出现的正式/模拟环境，也不得仅在深层步骤中用“分别执行”隐藏用户明确的双范围验收。
+
+### Tests
+
+- 新增正式交易 + 模拟交易 + UI Literal 的 Lint/Build/Validate 回归，以及两个环境共享 6 个入口但只生成 2 个 TC 和一份共享入口树的防爆炸回归；显式允许合并的既有 Fixture 保持单 TC 并显示双环境范围。
+
+## [8.3.0] - 2026-08-19
+
+### Added
+
+- 新增正式只读命令 `qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>`，在唯一正式 Build 前复用原始输入读取、BuildDocument 加载、Normalize、Core Preflight、内存 Outline/Markdown Validator 和 Canonical TC 顺序检查；Lint 不生成 XMind/五文件、不发布产物、不修改或删除 Draft。
+- Lint 输出为问题保留稳定 code、`technical`/`business_blocking` category，并使用退出码 0/1/2；技术错误允许 Agent 原地修正同一 Draft 后再次 Lint，业务 Blocking 继续进入确认门禁，Lint PASS 后正式 Build 仍只允许一次且失败不重试。
+
+### Changed
+
+- Codex 与 CodeBuddy 共用的 testcase-design 工作流调整为 Draft → Lint → 技术修正或业务确认 → Lint PASS → 单次 Build → Validate，并明确 Lint 只能证明机器可检查的结构、Evidence 与 Markdown 质量。
+
+## [8.2.1] - 2026-08-19
+
+### Fixed
+
+- 修复单入口步骤因字段列表、自然语言逗号、导航路径或 UI 字面量数值而被误判为多入口压缩的问题；Validator 不再用标点数量直接阻断，仅在明确复数/并列入口语言与入口列表证据同时存在时拒绝，并对 `entry_branches`、direct 与 shared scope 中的步骤统一保留真实多入口压缩保护。
+
+## [8.2.0] - 2026-08-19
+
+### Added
+
+- 新增 `「」` UI 字面量协议：步骤和预期可原样表达被测页面真实显示的 `...` 或 `……`，测试用例 Skill、核心质量规则与 XMind 原样保留约束保持一致。
+
+### Fixed
+
+- Markdown Validator 仅在完整、非嵌套的 `「」` UI 字面量内部豁免省略号，同时继续拒绝普通测试语义截断、字面量外截断和未闭合字面量；新增完整 raw input 到 XMind/Evidence 回归。
+
+## [8.1.1] - 2026-08-19
+
+### Fixed
+
+- 修复同一测试维度内相同一级业务分组交错出现时，Normalize 顺序与 Ordered Outline 聚合顺序不一致的问题；现在会在分配 `TC###` 前，按固定维度、顶层节点首次出现顺序和组内原始顺序建立唯一 Canonical Order，并保持 grouped/direct 混排与多入口内部顺序稳定。
+
 ## [8.1.0] - 2026-08-10
 
 ### Added

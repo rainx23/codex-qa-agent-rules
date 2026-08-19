@@ -18,6 +18,10 @@ class BuildDocument:
     requirement: dict[str, Any]
     confirmations: list[dict[str, Any]] = field(default_factory=list)
     blocking_questions: list[dict[str, Any]] = field(default_factory=list)
+    dimension_scope: list[dict[str, Any]] = field(default_factory=list)
+    requirement_facts: list[dict[str, Any]] = field(default_factory=list)
+    requirement_fact_inventory: dict[str, int] = field(default_factory=dict)
+    scenario_requirements: list[dict[str, Any]] = field(default_factory=list)
     testcases: list[dict[str, Any]] = field(default_factory=list)
     ordered_outline: list[dict[str, Any]] = field(default_factory=list)
     evidence_sources: list[dict[str, Any]] = field(default_factory=list)
@@ -29,7 +33,8 @@ class BuildDocument:
         if not isinstance(value, dict):
             raise ValueError("build-draft.json root must be an object")
         allowed = {
-            "requirement", "confirmations", "blocking_questions", "testcases",
+            "requirement", "confirmations", "blocking_questions", "dimension_scope",
+            "requirement_facts", "requirement_fact_inventory", "scenario_requirements", "testcases",
             "ordered_outline", "evidence_sources", "warnings", "generation_metadata",
         }
         unknown = sorted(set(value) - allowed)
@@ -42,6 +47,10 @@ class BuildDocument:
             requirement=requirement,
             confirmations=_list_of_dicts(value, "confirmations"),
             blocking_questions=_list_of_dicts(value, "blocking_questions"),
+            dimension_scope=_list_of_dicts(value, "dimension_scope"),
+            requirement_facts=_list_of_dicts(value, "requirement_facts"),
+            requirement_fact_inventory=dict(value.get("requirement_fact_inventory") or {}),
+            scenario_requirements=_list_of_dicts(value, "scenario_requirements"),
             testcases=_list_of_dicts(value, "testcases"),
             ordered_outline=_list_of_dicts(value, "ordered_outline"),
             evidence_sources=_list_of_dicts(value, "evidence_sources"),

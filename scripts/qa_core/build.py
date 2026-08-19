@@ -10,7 +10,7 @@ from typing import Any
 
 from file_hash_utils import stable_file_content_hash
 from md_to_xmind import convert_outline
-from qa_validation import validate_markdown_file
+from qa_validation import ValidationError, validate_markdown_file, validate_markdown_text
 
 from .document import BuildDocument
 from .rendering import render_analysis, render_generation_report, render_outline, render_traceability
@@ -21,6 +21,9 @@ class CoreBuildError(ValueError):
     def __init__(self, message: str, issues: list[dict[str, str]] | None = None):
         super().__init__(message)
         self.issues = issues or []
+
+
+BUSINESS_BLOCKING_CODES = frozenset({"UNRESOLVED_BLOCKING"})
 
 
 def _discover_sources(input_dir: Path) -> tuple[Path, Path | None, list[Path]]:
@@ -43,6 +46,84 @@ def _load_document_once(draft_file: Path) -> BuildDocument:
     return BuildDocument.from_dict(json.loads(draft_file.read_text(encoding="utf-8-sig")))
 
 
+def _prepare_document(
+    *, input_dir: Path, draft_file: Path, artifact_id: str,
+    generated_at: str | None = None,
+) -> tuple[BuildDocument, set[Path], dict[Path, str | None]]:
+    requirement, confirmation, attachments = _discover_sources(input_dir)
+    sources = [requirement, *([confirmation] if confirmation else []), *attachments]
+    source_paths = {path.resolve() for path in sources}
+    try:
+        source_texts = {path.resolve(): read_text_source(path) for path in sources}
+    except ValueError as exc:
+        raise CoreBuildError(
+            str(exc), [{"code": "SOURCE_TEXT_DECODE_FAILED", "message": str(exc)}]
+        ) from exc
+    document = _load_document_once(draft_file)
+    document.requirement["source_files"] = [str(path) for path in sources]
+    document.requirement["source_text"] = source_texts[requirement.resolve()]
+    if confirmation:
+        document.requirement["confirmation_text"] = source_texts[confirmation.resolve()]
+    document.evidence_sources = [
+        {"path": str(path), "sha256": stable_file_content_hash(path)} for path in sources
+    ]
+    document.generation_metadata.update({"artifact_id": artifact_id, "generated_at": generated_at})
+    normalize_once(document)
+    return document, source_paths, source_texts
+
+
+def _categorize_lint_issues(issues: list[dict[str, str]]) -> list[dict[str, str]]:
+    return [
+        {
+            **issue,
+            "category": (
+                "business_blocking"
+                if issue.get("code") in BUSINESS_BLOCKING_CODES
+                else "technical"
+            ),
+        }
+        for issue in issues
+    ]
+
+
+def _validate_rendered_outline(document: BuildDocument) -> tuple[str, list[dict[str, str]], list[str]]:
+    markdown = render_outline(document.ordered_outline)
+    try:
+        outline = validate_markdown_text(markdown)
+        return markdown, [], outline.warnings
+    except ValidationError as exc:
+        return markdown, [{"code": "MARKDOWN_VALIDATION_FAILED", "message": str(exc)}], []
+
+
+def lint_draft(
+    root: Path, *, input_dir: Path, draft_file: Path, artifact_id: str,
+) -> dict[str, Any]:
+    """Run the deterministic pre-build checks without writing artifacts or deleting the draft."""
+
+    document, source_paths, source_texts = _prepare_document(
+        input_dir=input_dir.resolve(),
+        draft_file=draft_file.resolve(),
+        artifact_id=artifact_id,
+    )
+    issues = preflight_once(document, source_paths, source_texts)
+    warnings: list[str] = []
+    if not issues:
+        _, markdown_issues, warnings = _validate_rendered_outline(document)
+        issues.extend(markdown_issues)
+    categorized = _categorize_lint_issues(issues)
+    status = (
+        "blocked"
+        if any(issue["category"] == "business_blocking" for issue in categorized)
+        else "failed" if categorized else "passed"
+    )
+    return {
+        "status": status,
+        "issues": categorized,
+        "warnings": warnings,
+        "testcase_count": len(document.testcases),
+    }
+
+
 def build_from_raw_input(
     root: Path, *, input_dir: Path, draft_file: Path, output_dir: Path,
     artifact_id: str, generated_at: str | None = None,
@@ -56,28 +137,21 @@ def build_from_raw_input(
     work_dir = Path(tempfile.mkdtemp(prefix="qa-build-", dir=work_root))
     counters = {"input_read": 0, "draft_load": 0, "normalization": 0, "preflight": 0, "markdown_render": 0, "xmind": 0, "final_validation": 0, "publish": 0}
     try:
-        requirement, confirmation, attachments = _discover_sources(input_dir)
-        sources = [requirement, *([confirmation] if confirmation else []), *attachments]
-        source_paths = {path.resolve() for path in sources}
-        try:
-            source_texts = {path.resolve(): read_text_source(path) for path in sources}
-        except ValueError as exc:
-            raise CoreBuildError(str(exc), [{"code": "SOURCE_TEXT_DECODE_FAILED", "message": str(exc)}]) from exc
+        document, source_paths, source_texts = _prepare_document(
+            input_dir=input_dir,
+            draft_file=draft_file,
+            artifact_id=artifact_id,
+            generated_at=generated_at,
+        )
         counters["input_read"] = 1
-        document = _load_document_once(draft_file)
         counters["draft_load"] = 1
-        document.requirement["source_files"] = [str(path) for path in sources]
-        document.requirement["source_text"] = source_texts[requirement.resolve()]
-        if confirmation:
-            document.requirement["confirmation_text"] = source_texts[confirmation.resolve()]
-        document.evidence_sources = [
-            {"path": str(path), "sha256": stable_file_content_hash(path)} for path in sources
-        ]
-        document.generation_metadata.update({"artifact_id": artifact_id, "generated_at": generated_at})
-        normalize_once(document)
         counters["normalization"] = 1
         issues = preflight_once(document, source_paths, source_texts)
         counters["preflight"] = 1
+        markdown_text = ""
+        if not issues:
+            markdown_text, markdown_issues, _ = _validate_rendered_outline(document)
+            issues.extend(markdown_issues)
         if issues:
             raise CoreBuildError("core preflight failed", issues)
 
@@ -85,7 +159,7 @@ def build_from_raw_input(
         stage.mkdir()
         (stage / "requirement-analysis-report.md").write_text(render_analysis(document), encoding="utf-8", newline="\n")
         markdown_path = stage / "testcase.xmind.md"
-        markdown_path.write_text(render_outline(document.ordered_outline), encoding="utf-8", newline="\n")
+        markdown_path.write_text(markdown_text, encoding="utf-8", newline="\n")
         (stage / "evidence-traceability.md").write_text(render_traceability(document), encoding="utf-8", newline="\n")
         counters["markdown_render"] = 1
         outline = validate_markdown_file(markdown_path)

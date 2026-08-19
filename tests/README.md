@@ -6,8 +6,10 @@
 
 - 四个正式 Skill 与五个 CodeBuddy 包装一致性。
 - review/analyze/diff 只读工作流。
-- 12 个成功、4 个阻断的原始输入回归。
+- 22 个成功、4 个阻断的原始输入回归。
 - Local 五文件与最小 Formal。
+- 正式 Build 前只读 Draft Lint、技术错误/业务 Blocking 分类、Draft 保留及 Lint→Build 单次交付。
+- Golden E2E `requirement-coverage-contract` 组合锁定 Requirement Facts、Scope、9 入口、5 字段、2 行为、3 Scenario、UI Literal、Canonical Order、Evidence、一次 Build、五文件和一个 XMind；局部单测继续保留。
 - Evidence 哈希。
 - XMind 冻结结构、转换与完整树一致性。
 - 仓库文档、CI、版本与临时目录治理。

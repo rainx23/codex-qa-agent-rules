@@ -7,20 +7,59 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from contextlib import redirect_stderr
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"scripts"))
 from qa import build_parser, load_confirmation_records, main, resolve_build_draft, validate_regression_expectations
-from qa_core import BuildDocument, CoreBuildError, build_from_raw_input
+from qa_core import BuildDocument, CoreBuildError, build_from_raw_input, lint_draft
 from qa_core.validation import classify_source, final_validate_once, normalize_once, preflight_once, read_text_source, validate_output_directory
 from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive
 from analysis_contract import ANALYSIS_SECTION_TITLES
 
 RAW=ROOT/"tests/fixtures/raw_input_regression"
 DRAFTS=ROOT/"tests/fixtures/build_document"
+GOLDEN_E2E="requirement-coverage-contract"
+
+def outline_testcase_ids(nodes):
+    ids=[]
+    def visit(node):
+        if re.fullmatch(r"TC\d{3}",str(node.get("title"))): ids.append(node["title"])
+        for child in node.get("children",[]): visit(child)
+    for node in nodes: visit(node)
+    return ids
+
+def artifact_testcase_ids(output):
+    markdown_ids=re.findall(r"(?m)^\s*- (TC\d{3})$",(output/"testcase.xmind.md").read_text(encoding="utf-8"))
+    evidence_ids=re.findall(r"(?m)^## (TC\d{3})",(output/"evidence-traceability.md").read_text(encoding="utf-8"))
+    with zipfile.ZipFile(output/"testcase.xmind") as archive:
+        content=json.loads(archive.read("content.json").decode("utf-8"))
+    def titles(node):
+        return [node.get("title"),*(title for child in node.get("children",{}).get("attached",[]) for title in titles(child))]
+    xmind_ids=[title for title in titles(content[0]["rootTopic"]) if re.fullmatch(r"TC\d{3}",str(title))]
+    return markdown_ids,xmind_ids,evidence_ids
+
+def order_testcase(point,group,dimension="功能测试",**values):
+    testcase={
+        "primary_dimension":dimension,
+        "business_path":[group],
+        "test_point":point,
+        "steps":[{"action":f"执行{point}","expected_results":[f"页面显示{point}对应结果"]}],
+    }
+    testcase.update(values)
+    return testcase
+
+def planned_dimensions(*,included=("功能测试",),excluded=()):
+    return [
+        {
+            "dimension":dimension,
+            "status":"included" if dimension in included else "excluded" if dimension in excluded else "not_applicable",
+            "reason":f"测试规划依据：{dimension}",
+        }
+        for dimension in ("功能测试","数据测试","异常测试","权限测试","导出测试","兼容性测试","回归测试","SQL验证")
+    ]
 
 class Phase5DefaultCoreTests(unittest.TestCase):
     def handoff(self,name):
@@ -28,6 +67,25 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         path.parent.mkdir(parents=True,exist_ok=True)
         shutil.copy2(DRAFTS/f"{name}.json",path)
         return path
+
+    def lint_handoff(self,artifact,data):
+        path=ROOT/".qa-work"/"lint-tests"/artifact/"build-draft.json"
+        path.parent.mkdir(parents=True,exist_ok=True)
+        path.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+        return path
+
+    def run_lint(self,input_dir,artifact):
+        output,error=io.StringIO(),io.StringIO()
+        with redirect_stdout(output),redirect_stderr(error):
+            code=main(["lint","--input",str(input_dir),"--artifact-id",artifact])
+        payload=json.loads((output if code==0 else error).getvalue())
+        return code,payload
+
+    def cleanup_lint_handoff(self,draft):
+        shutil.rmtree(draft.parent,ignore_errors=True)
+        for parent in (draft.parent.parent,ROOT/".qa-work"):
+            try: parent.rmdir()
+            except OSError: pass
 
     def formal_bundle(self,base):
         input_dir=base/"input"; input_dir.mkdir()
@@ -55,8 +113,213 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         args=build_parser().parse_args(["build","--input","in","--output","out"])
         self.assertEqual("build",args.command)
         self.assertFalse(hasattr(args,"draft_file"))
+        lint_args=build_parser().parse_args(["lint","--input","in","--artifact-id","draft-one"])
+        self.assertEqual("lint",lint_args.command)
+        self.assertFalse(hasattr(lint_args,"draft_file"))
+        self.assertFalse(hasattr(lint_args,"output"))
         with self.assertRaises(SystemExit):
             build_parser().parse_args(["build","--engine","legacy","--input","in","--output","out"])
+
+    def test_lint_valid_draft_is_read_only_and_preserves_handoff(self):
+        artifact="lint-read-only"
+        data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        before=draft.read_bytes()
+        try:
+            code,payload=self.run_lint(RAW/"simple-field",artifact)
+            self.assertEqual(0,code)
+            self.assertEqual("passed",payload["status"])
+            self.assertEqual([],payload["issues"])
+            self.assertTrue(draft.is_file())
+            self.assertEqual(before,draft.read_bytes())
+            self.assertEqual(["build-draft.json"],[path.name for path in draft.parent.iterdir()])
+            self.assertEqual([],list(draft.parent.rglob("*.xmind")))
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_lint_detects_deterministic_technical_errors_before_build(self):
+        base=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        cases=(
+            ("ui-literal",lambda d:d["testcases"][0]["steps"][0].update(action="页面显示「1333,130..."),"MARKDOWN_VALIDATION_FAILED"),
+            ("truncation",lambda d:d["testcases"][0]["steps"][0].update(action="检查其他场景..."),"MARKDOWN_VALIDATION_FAILED"),
+            ("compressed",lambda d:d["testcases"][0]["steps"][0].update(action="分别打开A弹窗、B弹窗检查"),"MARKDOWN_VALIDATION_FAILED"),
+            ("fuzzy",lambda d:d["testcases"][0]["steps"][0].update(expected_results=["页面无异常"]),"MARKDOWN_VALIDATION_FAILED"),
+            ("source-refs",lambda d:d["testcases"][0].update(source_refs=[]),"TC_SOURCE_REF_MISSING"),
+            ("excerpt",lambda d:d["testcases"][0]["source_refs"][0].update(excerpt="源文件中不存在的摘录"),"TC_EXCERPT_NOT_FOUND"),
+            ("dimension",lambda d:d["testcases"][0].update(primary_dimension="不存在维度"),"INVALID_PRIMARY_DIMENSION"),
+            ("expected",lambda d:d["testcases"][0]["steps"][0].update(expected_results=[]),"UNOBSERVABLE_EXPECTED"),
+            ("entry-branch",lambda d:d["testcases"][0].update(steps=[],entry_branches=[{"name":"","steps":[{"action":"执行入口一操作","expected_results":["页面显示入口一结果"]}]},{"name":"入口二","steps":[{"action":"执行入口二操作","expected_results":["页面显示入口二结果"]}]}]),"ENTRY_BRANCH_NOT_EXECUTABLE"),
+        )
+        for name,mutate,expected_code in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                artifact=f"lint-invalid-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/"simple-field",artifact)
+                    self.assertEqual(1,code)
+                    self.assertEqual("failed",payload["status"])
+                    self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
+                    self.assertTrue(all(item["category"]=="technical" for item in payload["issues"]))
+                    self.assertTrue(draft.is_file())
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_lint_business_blocking_uses_exit_two(self):
+        artifact="lint-business-blocking"
+        data=json.loads((DRAFTS/"unresolved-blocking.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        try:
+            code,payload=self.run_lint(RAW/"unresolved-blocking",artifact)
+            self.assertEqual(2,code)
+            self.assertEqual("blocked",payload["status"])
+            blocking=next(item for item in payload["issues"] if item["code"]=="UNRESOLVED_BLOCKING")
+            self.assertEqual("business_blocking",blocking["category"])
+            self.assertTrue(draft.is_file())
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_lint_invalid_document_root_is_technical_and_keeps_draft(self):
+        artifact="lint-invalid-root"
+        draft=ROOT/".qa-work"/"lint-tests"/artifact/"build-draft.json"
+        draft.parent.mkdir(parents=True,exist_ok=True)
+        draft.write_text("[]",encoding="utf-8")
+        try:
+            code,payload=self.run_lint(RAW/"simple-field",artifact)
+            self.assertEqual(1,code)
+            self.assertEqual("failed",payload["status"])
+            self.assertEqual("LINT_REQUEST_FAILED",payload["issues"][0]["code"])
+            self.assertEqual("technical",payload["issues"][0]["category"])
+            self.assertTrue(draft.is_file())
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_dimension_scope_lint_enforces_excluded_and_not_applicable(self):
+        base=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        cases=(
+            ("included",planned_dimensions(),0,None),
+            ("excluded",planned_dimensions(included=(),excluded=("功能测试",)),1,"EXCLUDED_DIMENSION_HAS_TESTCASE"),
+            ("not-applicable",planned_dimensions(included=()),1,"TESTCASE_OUTSIDE_DIMENSION_SCOPE"),
+            ("included-without-own-tc",planned_dimensions(included=("功能测试","回归测试")),0,None),
+            ("incomplete",planned_dimensions()[:-1],1,"DIMENSION_SCOPE_INCOMPLETE"),
+            ("invalid-status",[{**item,"status":"maybe"} if item["dimension"]=="功能测试" else item for item in planned_dimensions()],1,"DIMENSION_SCOPE_INVALID"),
+            ("missing-reason",[{**item,"reason":""} if item["dimension"]=="功能测试" else item for item in planned_dimensions()],1,"DIMENSION_SCOPE_INVALID"),
+        )
+        for name,scope,expected_exit,expected_code in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); data["dimension_scope"]=scope
+                artifact=f"lint-dimension-scope-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/"simple-field",artifact)
+                    self.assertEqual(expected_exit,code)
+                    if expected_code:
+                        self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
+                        self.assertTrue(all(item["category"]=="technical" for item in payload["issues"]))
+                    else:
+                        self.assertEqual("passed",payload["status"])
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_legacy_draft_derives_only_used_dimensions_as_included(self):
+        data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        self.assertNotIn("dimension_scope",data)
+        document=BuildDocument.from_dict(data); normalize_once(document)
+        statuses={item["dimension"]:item["status"] for item in document.dimension_scope}
+        self.assertEqual("included",statuses["功能测试"])
+        self.assertTrue(all(statuses[dimension]=="not_applicable" for dimension in statuses if dimension!="功能测试"))
+        self.assertEqual("legacy_derived",document.generation_metadata["dimension_scope_mode"])
+
+    def test_profile_file_cannot_be_testcase_business_evidence(self):
+        data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        data["dimension_scope"]=planned_dimensions()
+        data["testcases"][0]["source_refs"]=[{
+            "path":str(ROOT/"rules/profiles/web-ui.md"),
+            "excerpt":"只扫描需求、Diff、代码或历史缺陷命中的能力",
+        }]
+        artifact="lint-profile-is-not-evidence"; draft=self.lint_handoff(artifact,data)
+        try:
+            code,payload=self.run_lint(RAW/"simple-field",artifact)
+            self.assertEqual(1,code)
+            self.assertIn("EVIDENCE_SOURCE_MISSING",{item["code"] for item in payload["issues"]})
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_direct_evidence_can_include_data_exception_and_compatibility_dimensions(self):
+        cases=(
+            ("数据测试","金额精度按四舍五入保留四位小数。","输入金额1.23456元并提交","金额显示为1.2346元"),
+            ("异常测试","接口返回500时页面展示服务暂不可用提示。","模拟接口返回500","页面显示服务暂不可用提示"),
+            ("兼容性测试","本次修改1280px viewport下的responsive布局。","在1280px viewport打开页面","目标区域按新responsive布局排列"),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            for index,(dimension,evidence,action,expected) in enumerate(cases):
+                with self.subTest(dimension=dimension):
+                    input_dir=Path(temp)/f"input-{index}"; input_dir.mkdir()
+                    source=input_dir/"requirement-source.md"; source.write_text(evidence,encoding="utf-8")
+                    data={
+                        "requirement":{"title":f"{dimension}证据"},
+                        "dimension_scope":planned_dimensions(included=(dimension,)),
+                        "testcases":[order_testcase(dimension,dimension,dimension,source_refs=[{"path":str(source),"excerpt":evidence}],steps=[{"action":action,"expected_results":[expected]}])],
+                    }
+                    artifact=f"lint-risk-supported-{index}"; draft=self.lint_handoff(artifact,data)
+                    try:
+                        code,payload=self.run_lint(input_dir,artifact)
+                        self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                    finally:
+                        self.cleanup_lint_handoff(draft)
+
+    def test_scenario_contract_lint_checks_coverage_example_and_evidence_without_digit_heuristics(self):
+        base=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        base["dimension_scope"]=planned_dimensions()
+        source_ref=json.loads(json.dumps(base["testcases"][0]["source_refs"][0],ensure_ascii=False))
+        contract={"scenario_id":"field-label","title":"字段文案展示","example":"客户名称","source_refs":[source_ref]}
+        cases=[]
+        valid=json.loads(json.dumps(base,ensure_ascii=False)); valid["scenario_requirements"]=[contract]; valid["testcases"][0]["scenario_refs"]=["field-label"]
+        cases.append(("valid",valid,0,None))
+        uncovered=json.loads(json.dumps(valid,ensure_ascii=False)); uncovered["testcases"][0]["scenario_refs"]=[]
+        cases.append(("uncovered",uncovered,1,"REQUIRED_SCENARIO_NOT_COVERED"))
+        missing_example=json.loads(json.dumps(valid,ensure_ascii=False)); missing_example["scenario_requirements"][0]["example"]="客户全称"
+        cases.append(("missing-example",missing_example,1,"REQUIRED_SCENARIO_EXAMPLE_MISSING"))
+        invalid_evidence=json.loads(json.dumps(valid,ensure_ascii=False)); invalid_evidence["scenario_requirements"][0]["source_refs"][0]["excerpt"]="未由TC Evidence支持"
+        cases.append(("invalid-evidence",invalid_evidence,1,"SCENARIO_CONTRACT_INVALID"))
+        hidden_title=json.loads(json.dumps(valid,ensure_ascii=False)); hidden_title["scenario_requirements"][0]["title"]="具体客户名称场景"
+        cases.append(("hidden-title",hidden_title,1,"REQUIRED_SCENARIO_TITLE_NOT_VISIBLE"))
+        no_contract=json.loads(json.dumps(base,ensure_ascii=False)); no_contract["testcases"][0]["scenario_refs"]=["field-label"]
+        cases.append(("refs-without-contract",no_contract,1,"SCENARIO_CONTRACT_INVALID"))
+        for name,data,expected_exit,expected_code in cases:
+            with self.subTest(name=name):
+                artifact=f"lint-scenario-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/"simple-field",artifact)
+                    self.assertEqual(expected_exit,code)
+                    if expected_code:
+                        self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
+                    else:
+                        self.assertEqual("passed",payload["status"])
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_lint_fail_fix_lint_pass_then_single_build_and_validate(self):
+        artifact="lint-fix-build"
+        data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        data["testcases"][0]["steps"][0]["action"]="页面显示「1333,1300万9...」，其他情况..."
+        draft=self.lint_handoff(artifact,data)
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                first,payload=self.run_lint(RAW/"simple-field",artifact)
+                self.assertEqual(1,first); self.assertEqual("failed",payload["status"])
+                data["testcases"][0]["steps"][0]["action"]="页面显示「1333,1300万9...」，左右数值可见位数保持一致。"
+                draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+                second,payload=self.run_lint(RAW/"simple-field",artifact)
+                self.assertEqual(0,second); self.assertEqual("passed",payload["status"])
+                self.assertTrue(draft.is_file())
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/"simple-field"),"--output",str(output),"--artifact-id",artifact]))
+                    self.assertEqual(0,main(["validate","--input",str(output)]))
+                self.assertFalse(draft.exists())
+                self.assertEqual(5,len([path for path in output.iterdir() if path.is_file()]))
+                self.assertEqual(1,len(list(output.glob("*.xmind"))))
+            finally:
+                self.cleanup_lint_handoff(draft)
 
     def test_cli_build_and_archive_resolve_internal_draft(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -94,9 +357,9 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 code=main(["build","--input",str(RAW/"simple-field"),"--output",str(Path(temp)/"invalid"),"--artifact-id",artifact])
             self.assertEqual(1,code); self.assertIn("build-draft.json root must be an object",error.getvalue())
 
-    def test_catalog_has_thirteen_success_and_four_blockers(self):
+    def test_catalog_has_twenty_two_success_and_four_blockers(self):
         expected=[json.loads(path.read_text(encoding="utf-8")) for path in RAW.glob("*/expected.json")]
-        self.assertEqual(13,sum(item["expected_status"]=="passed" for item in expected))
+        self.assertEqual(22,sum(item["expected_status"]=="passed" for item in expected))
         self.assertEqual(4,sum(item["expected_status"]=="blocked" for item in expected))
         allowed={"requirement-source.md","user-confirmation.md","expected.json"}
         for directory in RAW.iterdir(): self.assertTrue({p.name for p in directory.iterdir()}<=allowed)
@@ -138,6 +401,328 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 return [node.get("title"), *(title for child in node.get("children", {}).get("attached", []) for title in titles(child))]
 
             self.assertTrue(any(sql in str(title) for title in titles(content[0]["rootTopic"])))
+
+    def test_ui_literal_ellipsis_build_preserves_real_text_in_all_artifacts(self):
+        expected_values=(
+            "初始列宽下买卖时额显示为「1333,1300万999」",
+            "第一次收缩后买卖时额显示为「1333,1300万9...」",
+            "第二次收缩后买卖时额显示为「1333,1300万...」",
+            "继续收缩后买卖时额显示为「133...,130...」",
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"ui-literal-output"
+            result=build_from_raw_input(
+                ROOT,
+                input_dir=RAW/"ui-literal-ellipsis",
+                draft_file=self.handoff("ui-literal-ellipsis"),
+                output_dir=output,
+                artifact_id="ui-literal-ellipsis",
+            )
+            self.assertEqual("passed",result["status"])
+            self.assertEqual("passed",validate_output_directory(output,repository_root=ROOT)["status"])
+            markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+            evidence=(output/"evidence-traceability.md").read_text(encoding="utf-8")
+            with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                content=json.loads(archive.read("content.json").decode("utf-8"))
+            def titles(node):
+                return [node.get("title"),*(title for child in node.get("children",{}).get("attached",[]) for title in titles(child))]
+            xmind_titles=titles(content[0]["rootTopic"])
+            for value in expected_values:
+                self.assertIn(value,markdown)
+                self.assertIn(value,xmind_titles)
+            self.assertIn("1333,1300万9...",evidence)
+            self.assertNotIn("三个英文句点组成的省略标记",markdown)
+            self.assertNotIn("<ellipsis>",markdown)
+
+    def test_single_entry_rich_step_build_is_not_misclassified_as_multiple_entries(self):
+        action="打开历程弹窗，将列宽逐步缩小，确认页面展示为「1333,1300万9...」，左右数值保持均衡截断。"
+        expected="历程弹窗中的买卖时额显示为「1333,1300万9...」"
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"single-entry-rich-step"
+            result=build_from_raw_input(
+                ROOT,
+                input_dir=RAW/"single-entry-rich-step",
+                draft_file=self.handoff("single-entry-rich-step"),
+                output_dir=output,
+                artifact_id="single-entry-rich-step",
+            )
+            self.assertEqual("passed",result["status"])
+            self.assertEqual("passed",validate_output_directory(output,repository_root=ROOT)["status"])
+            markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+            with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                content=json.loads(archive.read("content.json").decode("utf-8"))
+            def titles(node):
+                return [node.get("title"),*(title for child in node.get("children",{}).get("attached",[]) for title in titles(child))]
+            xmind_titles=titles(content[0]["rootTopic"])
+            for value in (action,expected):
+                self.assertIn(value,markdown)
+                self.assertIn(value,xmind_titles)
+
+    def test_shared_scope_single_entry_step_with_field_commas_stays_valid(self):
+        with tempfile.TemporaryDirectory() as temp:
+            data=json.loads((DRAFTS/"shared-global.json").read_text(encoding="utf-8"))
+            data["testcases"][0]["steps"][0]["action"]="打开历程弹窗，检查字段A、字段B"
+            draft=Path(temp)/"build-draft.json"
+            draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            output=Path(temp)/"shared-scope"
+            result=build_from_raw_input(
+                ROOT,
+                input_dir=RAW/"shared-global",
+                draft_file=draft,
+                output_dir=output,
+                artifact_id="shared-scope-single-entry-step",
+            )
+            self.assertEqual("passed",result["status"])
+            self.assertIn("打开历程弹窗，检查字段A、字段B",(output/"testcase.xmind.md").read_text(encoding="utf-8"))
+
+    def test_explicit_formal_and_simulation_scopes_are_visible_linted_and_independent(self):
+        name="trading-environment-visibility"; artifact="lint-trading-environment-visibility"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                    self.assertEqual(0,main(["validate","--input",str(output)]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                self.assertEqual(["正式交易","模拟交易"],re.findall(r"(?m)^        - (正式交易|模拟交易)$",markdown))
+                self.assertEqual(["TC001","TC002"],artifact_testcase_ids(output)[0])
+                self.assertIn("「1333,1300万9...」",markdown)
+                with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                    content=json.loads(archive.read("content.json").decode("utf-8"))
+                def titles(node):
+                    return [node.get("title"),*(title for child in node.get("children",{}).get("attached",[]) for title in titles(child))]
+                xmind_titles=titles(content[0]["rootTopic"])
+                for value in ("正式交易","模拟交易","「1333,1300万9...」"):
+                    self.assertTrue(any(value in str(title) for title in xmind_titles))
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_formal_simulation_shared_entries_do_not_create_cartesian_tree(self):
+        name="trading-environment-shared-entries"; artifact="lint-trading-shared-entries"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        entries=("持仓列表","持仓详情","股票卡片","历程弹窗","汇总弹窗","导出预览")
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                self.assertEqual(1,markdown.count("适用入口（以下全部TC均需逐项执行）"))
+                for entry in entries:
+                    self.assertEqual(1,len(re.findall(rf"(?m)^\s*- {re.escape(entry)}$",markdown)))
+                self.assertEqual(["TC001","TC002"],artifact_testcase_ids(output)[0])
+                self.assertEqual(["正式交易","模拟交易"],re.findall(r"(?m)^        - (正式交易|模拟交易)$",markdown))
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_dimension_scope_real_trading_ui_regression_honors_explicit_exclusions(self):
+        name="dimension-scope-trading-ui"; artifact="lint-dimension-scope-trading-ui"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                    self.assertEqual(0,main(["validate","--input",str(output)]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown)
+                self.assertEqual(["功能测试","回归测试"],dimensions)
+                self.assertNotIn("dimension_scope",markdown); self.assertNotIn("维度规划",markdown)
+                self.assertIn("正式交易",markdown); self.assertIn("模拟交易",markdown)
+                self.assertIn("「1333,1300万9...」",markdown)
+                self.assertEqual(["TC001","TC002","TC003"],artifact_testcase_ids(output)[0])
+                for entry in ("主列表历程弹窗","持仓详情历程弹窗"):
+                    self.assertGreaterEqual(markdown.count(entry),2)
+                self.assertEqual("passed",validate_output_directory(output,repository_root=ROOT)["status"])
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_dimension_execution_entry_matrix_uses_three_tcs_and_one_shared_tree(self):
+        name="dimension-scope-shared-matrix"; artifact="lint-dimension-scope-shared-matrix"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        entries=("持仓列表","持仓详情","股票卡片","历程弹窗","汇总弹窗","导出预览")
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                self.assertEqual(["TC001","TC002","TC003"],artifact_testcase_ids(output)[0])
+                self.assertEqual(1,markdown.count("适用入口（以下全部TC均需逐项执行）"))
+                for entry in entries:
+                    self.assertEqual(1,len(re.findall(rf"(?m)^\s*- {re.escape(entry)}$",markdown)))
+                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown)
+                self.assertEqual(["功能测试","回归测试"],dimensions)
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_concrete_scenario_trading_regression_is_directly_executable(self):
+        name="concrete-scenario-trading"; artifact="lint-concrete-scenario-trading"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        examples=("1333,1300万999","1300万999,1333","1300万999,1200万888")
+        stages=("1333,1300万999","1333,1300万9...","1333,1300万...","133...,130...")
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                    self.assertEqual(0,main(["validate","--input",str(output)]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                self.assertEqual(7,len(artifact_testcase_ids(output)[0]))
+                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown))
+                for value in examples:
+                    self.assertIn(f"「{value}」",markdown)
+                positions=[markdown.index(f"「{value}」") for value in stages]
+                self.assertEqual(sorted(positions),positions)
+                for title in ("左短右长时优先收缩右侧","左长右短时优先收缩左侧","左右等长时均衡共同收缩"):
+                    self.assertGreaterEqual(markdown.count(title),2)
+                with zipfile.ZipFile(output/"testcase.xmind") as archive:
+                    content=json.loads(archive.read("content.json").decode("utf-8"))
+                def titles(node):
+                    return [str(node.get("title")),*(title for child in node.get("children",{}).get("attached",[]) for title in titles(child))]
+                xmind_text="\n".join(titles(content[0]["rootTopic"]))
+                for value in examples:
+                    self.assertIn(f"「{value}」",xmind_text)
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_concrete_scenarios_share_six_entries_without_matrix_duplication(self):
+        name="concrete-scenario-shared-entries"; artifact="lint-concrete-scenario-shared"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        draft=self.lint_handoff(artifact,data)
+        entries=("持仓列表","持仓详情","股票卡片","历程弹窗","汇总弹窗","导出预览")
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                self.assertEqual(3,len(artifact_testcase_ids(output)[0]))
+                self.assertEqual(1,markdown.count("适用入口（以下全部TC均需逐项执行）"))
+                for entry in entries:
+                    self.assertEqual(1,len(re.findall(rf"(?m)^\s*- {re.escape(entry)}$",markdown)))
+                for value in ("1333,1300万999","1300万999,1333","1300万999,1200万888"):
+                    self.assertIn(f"「{value}」",markdown)
+                self.assertEqual(1,len(re.findall(r"(?m)^        - 正式交易 \+ 模拟交易$",markdown)))
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_requirement_coverage_contract_detects_upstream_omissions(self):
+        base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+        mutations=[]
+        mutations.append(("duplicate-fact",lambda d:d["requirement_facts"].append(json.loads(json.dumps(d["requirement_facts"][0],ensure_ascii=False))),"REQUIREMENT_FACT_INVALID"))
+        mutations.append(("invalid-type",lambda d:d["requirement_facts"][0].update(type="unknown"),"REQUIREMENT_FACT_INVALID"))
+        mutations.append(("invalid-source",lambda d:d["requirement_facts"][0]["source_refs"][0].update(excerpt="不存在的事实摘录"),"REQUIREMENT_FACT_SOURCE_INVALID"))
+        mutations.append(("unknown-ref",lambda d:d["testcases"][0]["requirement_fact_refs"].append("RF-UNKNOWN"),"UNKNOWN_REQUIREMENT_FACT_REF"))
+        mutations.append(("missing-field",lambda d:[tc["requirement_fact_refs"].remove("RF-FIELD-PRICE") for tc in d["testcases"] if "RF-FIELD-PRICE" in tc.get("requirement_fact_refs",[])],"REQUIREMENT_FACT_NOT_COVERED"))
+        mutations.append(("missing-behavior",lambda d:[tc["requirement_fact_refs"].remove("RF-BEHAVIOR-BALANCED") for tc in d["testcases"] if "RF-BEHAVIOR-BALANCED" in tc.get("requirement_fact_refs",[])],"REQUIREMENT_FACT_NOT_COVERED"))
+        mutations.append(("missing-simulation",lambda d:[tc["requirement_fact_refs"].remove("RF-EXEC-SIM") for tc in d["testcases"] if "RF-EXEC-SIM" in tc.get("requirement_fact_refs",[])],"REQUIREMENT_FACT_NOT_COVERED"))
+        mutations.append(("missing-entry-plan",lambda d:d["requirement"]["shared_entry_scope"][0]["groups"][0]["entry_fact_refs"].pop("汇总-T0股弹窗-历程"),"REQUIREMENT_FACT_NOT_PLANNED"))
+        mutations.append(("missing-entry-inventory",lambda d:d.update(requirement_facts=[fact for fact in d["requirement_facts"] if fact["fact_id"]!="RF-ENTRY-07"]),"REQUIREMENT_FACT_INVENTORY_MISMATCH"))
+        mutations.append(("lost-exclusion",lambda d:next(item for item in d["dimension_scope"] if item["dimension"]=="兼容性测试").update(status="included"),"REQUIREMENT_FACT_NOT_PLANNED"))
+        mutations.append(("missing-scenario-example",lambda d:next(item for item in d["scenario_requirements"] if item["scenario_id"]=="left-short-right-long").update(example="未进入TC的具体示例"),"REQUIRED_SCENARIO_EXAMPLE_MISSING"))
+        mutations.append(("compressed-entry",lambda d:d["testcases"][-1]["steps"][0].update(action="分别打开A弹窗、B弹窗检查字段"),"MARKDOWN_VALIDATION_FAILED"))
+        for name,mutate,expected_code in mutations:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                artifact=f"lint-requirement-fact-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+                    self.assertEqual(1,code)
+                    self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
+                    self.assertTrue(all(item["category"]=="technical" for item in payload["issues"]))
+                    if name in {"duplicate-fact","invalid-type","invalid-source","missing-entry-inventory"}:
+                        self.assertNotIn("REQUIREMENT_FACT_NOT_COVERED",{item["code"] for item in payload["issues"]})
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_superseded_requirement_fact_does_not_force_obsolete_coverage(self):
+        data=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+        old_fact=json.loads(json.dumps(data["requirement_facts"][0],ensure_ascii=False))
+        old_fact.update(fact_id="RF-EXEC-OLD",title="旧正式交易范围",status="superseded")
+        data["requirement_facts"].append(old_fact)
+        artifact="lint-superseded-requirement-fact"; draft=self.lint_handoff(artifact,data)
+        try:
+            code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+            self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_golden_e2e_requirement_coverage_preserves_all_phase_invariants(self):
+        name=GOLDEN_E2E; artifact="lint-requirement-coverage-contract"
+        data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
+        document=BuildDocument.from_dict(json.loads(json.dumps(data,ensure_ascii=False))); normalize_once(document)
+        document_ids=[item["testcase_id"] for item in document.testcases]
+        draft=self.lint_handoff(artifact,data)
+        entries=tuple(data["requirement"]["shared_entry_scope"][0]["groups"][0]["entries"])
+        fields=("买卖时额","买卖时均价","买卖股数","变仓额","变仓股数")
+        with tempfile.TemporaryDirectory() as temp:
+            output=Path(temp)/"output"
+            try:
+                code,payload=self.run_lint(RAW/name,artifact)
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                with redirect_stdout(io.StringIO()),redirect_stderr(io.StringIO()):
+                    self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
+                    self.assertEqual(0,main(["validate","--input",str(output)]))
+                markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
+                markdown_ids,xmind_ids,evidence_ids=artifact_testcase_ids(output)
+                self.assertEqual(document_ids,markdown_ids)
+                self.assertEqual(document_ids,xmind_ids)
+                self.assertEqual(document_ids,evidence_ids)
+                self.assertEqual(1,markdown.count("适用入口（以下全部TC均需逐项执行）"))
+                for entry in entries:
+                    self.assertEqual(1,len(re.findall(rf"(?m)^\s*- {re.escape(entry)}$",markdown)))
+                for field in fields:
+                    self.assertIn(field,markdown)
+                for value in ("1333,1300万999","1300万999,1333","1300万999,1200万888"):
+                    self.assertIn(f"「{value}」",markdown)
+                self.assertIn("正式交易",markdown); self.assertIn("模拟交易",markdown)
+                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown))
+                self.assertEqual({"execution_scope":2,"entry":9,"field":5,"behavior":2,"scenario":3,"exclusion":3},data["requirement_fact_inventory"])
+                statuses={item["dimension"]:item["status"] for item in data["dimension_scope"]}
+                self.assertEqual("excluded",statuses["数据测试"]); self.assertEqual("excluded",statuses["异常测试"]); self.assertEqual("excluded",statuses["兼容性测试"])
+                self.assertNotIn("RF-",markdown); self.assertNotIn("requirement_facts",markdown)
+                self.assertEqual(5,len([path for path in output.iterdir() if path.is_file()]))
+                self.assertEqual(1,len(list(output.glob("*.xmind"))))
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_lint_and_build_share_deterministic_contract_and_markdown_preflight(self):
+        base=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
+        base["dimension_scope"]=planned_dimensions()
+        cases=(
+            ("dimension",lambda d:next(item for item in d["dimension_scope"] if item["dimension"]=="功能测试").update(status="excluded")),
+            ("markdown",lambda d:d["testcases"][0]["steps"][0].update(action="分别打开A弹窗、B弹窗检查")),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            for name,mutate in cases:
+                with self.subTest(name=name):
+                    data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                    draft=Path(temp)/name/"build-draft.json"; draft.parent.mkdir(); draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+                    lint_result=lint_draft(ROOT,input_dir=RAW/"simple-field",draft_file=draft,artifact_id=f"same-source-{name}")
+                    self.assertEqual("failed",lint_result["status"])
+                    lint_codes={item["code"] for item in lint_result["issues"]}
+                    with self.assertRaises(CoreBuildError) as build_error:
+                        build_from_raw_input(ROOT,input_dir=RAW/"simple-field",draft_file=draft,output_dir=Path(temp)/f"out-{name}",artifact_id=f"same-source-{name}")
+                    self.assertEqual(lint_codes,{item["code"] for item in build_error.exception.issues})
 
     def test_regression_command_enforces_all_cases_and_cleans_work(self):
         self.assertEqual(0,main(["regression"]))
@@ -231,6 +816,98 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             self.assertEqual(expected_ids, markdown_ids)
             self.assertEqual(expected_ids, xmind_ids)
             self.assertEqual(expected_ids, evidence_ids)
+
+    def test_interleaved_business_group_order_is_shared_by_all_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); input_dir=base/"input"; input_dir.mkdir()
+            source=input_dir/"requirement-source.md"
+            source.write_text("验证同一维度交错业务分组。",encoding="utf-8")
+            testcases=[order_testcase(point,group) for point,group in (("A1","A"),("B1","B"),("A2","A"))]
+            for testcase in testcases:
+                testcase["source_refs"]=[{"path":str(source),"excerpt":"验证同一维度交错业务分组。"}]
+            data={"requirement":{"title":"交错分组回归","summary":"验证顺序","confirmed_scope":["交错分组"],"analysis_sections":[]},"testcases":testcases}
+            document=BuildDocument.from_dict(json.loads(json.dumps(data,ensure_ascii=False)))
+            normalize_once(document)
+            expected_points=["A1","A2","B1"]
+            expected_ids=["TC001","TC002","TC003"]
+            self.assertEqual(expected_points,[item["test_point"] for item in document.testcases])
+            self.assertEqual(expected_ids,[item["testcase_id"] for item in document.testcases])
+            self.assertEqual(expected_ids,outline_testcase_ids(document.ordered_outline))
+
+            draft=base/"build-draft.json"; draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            output=base/"output"
+            build_from_raw_input(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,artifact_id="interleaved-groups")
+            markdown_ids,xmind_ids,evidence_ids=artifact_testcase_ids(output)
+            self.assertEqual(expected_ids,markdown_ids)
+            self.assertEqual(expected_ids,xmind_ids)
+            self.assertEqual(expected_ids,evidence_ids)
+
+    def test_complex_interleaving_uses_first_seen_groups_and_stable_members(self):
+        cases=(
+            (
+                (("A1","A"),("B1","B"),("A2","A"),("C1","C"),("B2","B"),("A3","A")),
+                ["A1","A2","A3","B1","B2","C1"],
+            ),
+            ((("A3","A"),("A1","A"),("A2","A")),["A3","A1","A2"]),
+        )
+        for raw,expected in cases:
+            with self.subTest(raw=raw):
+                document=BuildDocument.from_dict({"requirement":{"title":"顺序"},"testcases":[order_testcase(point,group) for point,group in raw]})
+                normalize_once(document)
+                self.assertEqual(expected,[item["test_point"] for item in document.testcases])
+                self.assertEqual([f"TC{index:03d}" for index in range(1,len(expected)+1)],outline_testcase_ids(document.ordered_outline))
+
+    def test_dimension_order_precedes_first_seen_business_group_order(self):
+        raw=(
+            order_testcase("P-A1","A","权限测试"),
+            order_testcase("F-B1","B","功能测试"),
+            order_testcase("P-B1","B","权限测试"),
+            order_testcase("F-A1","A","功能测试"),
+            order_testcase("P-A2","A","权限测试"),
+            order_testcase("F-B2","B","功能测试"),
+        )
+        document=BuildDocument.from_dict({"requirement":{"title":"跨维度顺序"},"testcases":list(raw)})
+        normalize_once(document)
+        self.assertEqual(
+            ["F-B1","F-B2","F-A1","P-A1","P-A2","P-B1"],
+            [item["test_point"] for item in document.testcases],
+        )
+        self.assertEqual(
+            ["功能测试"]*3+["权限测试"]*3,
+            [item["primary_dimension"] for item in document.testcases],
+        )
+        self.assertEqual([f"TC{index:03d}" for index in range(1,7)],outline_testcase_ids(document.ordered_outline))
+
+    def test_group_reordering_preserves_entry_branch_step_and_expected_order(self):
+        branch_template=[
+            {"name":"入口3","steps":[{"action":"步骤3","expected_results":["预期3-2","预期3-1"]}]},
+            {"name":"入口1","steps":[{"action":"步骤1","expected_results":["预期1"]}]},
+            {"name":"入口2","steps":[{"action":"步骤2","expected_results":["预期2"]}]},
+        ]
+        testcases=[]
+        for point,group in (("A1","A"),("B1","B"),("A2","A")):
+            branches=json.loads(json.dumps(branch_template,ensure_ascii=False))
+            testcases.append(order_testcase(point,group,entry_branches=branches,steps=[]))
+        originals={item["test_point"]:json.loads(json.dumps(item["entry_branches"],ensure_ascii=False)) for item in testcases}
+        document=BuildDocument.from_dict({"requirement":{"title":"多入口顺序"},"testcases":testcases})
+        normalize_once(document)
+        self.assertEqual(["A1","A2","B1"],[item["test_point"] for item in document.testcases])
+        for testcase in document.testcases:
+            self.assertEqual(originals[testcase["test_point"]],testcase["entry_branches"])
+
+    def test_direct_layout_keeps_outline_top_level_first_seen_order(self):
+        testcases=[
+            order_testcase("A1","A"),
+            order_testcase("D1","直接入口1",layout="direct"),
+            order_testcase("A2","A"),
+            order_testcase("B1","B"),
+            order_testcase("D2","直接入口2",layout="direct"),
+            order_testcase("B2","B"),
+        ]
+        document=BuildDocument.from_dict({"requirement":{"title":"Direct 顺序"},"testcases":testcases})
+        normalize_once(document)
+        self.assertEqual(["A1","A2","D1","B1","B2","D2"],[item["test_point"] for item in document.testcases])
+        self.assertEqual([f"TC{index:03d}" for index in range(1,7)],outline_testcase_ids(document.ordered_outline))
 
     def test_normalize_is_stable_within_dimension_and_preserves_branch_order(self):
         source = RAW/"multi-entry"/"requirement-source.md"

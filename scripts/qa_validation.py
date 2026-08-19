@@ -42,6 +42,8 @@ LIST_RE = re.compile(r"^(?P<indent> *)-\s+(?P<title>.*?)\s*$")
 ENTRY_MARKERS = ("页面", "弹窗", "页签", "下钻", "入口")
 ENTRY_PLACEHOLDER_RE = re.compile(r"^(?:入口|页面|弹窗)[A-Z一二三四五六七八九十0-9]+$")
 TRUNCATION_MARKERS = ("...", "……")
+UI_LITERAL_OPEN = "「"
+UI_LITERAL_CLOSE = "」"
 AMBIGUOUS_BOOLEAN_RE = re.compile(r"(?<![A-Za-z0-9_])AND(?![A-Za-z0-9_]).*(?<![A-Za-z0-9_])OR(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])OR(?![A-Za-z0-9_]).*(?<![A-Za-z0-9_])AND(?![A-Za-z0-9_])", re.IGNORECASE)
 SHARED_ENTRY_SCOPE_TITLE = "适用入口（以下全部TC均需逐项执行）"
 SHARED_SCOPE_GROUP_RE = re.compile(
@@ -142,18 +144,68 @@ def _fuzzy_tokens(title: str) -> list[str]:
     return matched
 
 
+def _test_semantics_outside_ui_literals(title: str) -> str:
+    """Remove only complete, non-nested 「」 UI literals from a validation copy."""
+
+    semantic: list[str] = []
+    index = 0
+    while index < len(title):
+        character = title[index]
+        if character == UI_LITERAL_CLOSE:
+            return title
+        if character != UI_LITERAL_OPEN:
+            semantic.append(character)
+            index += 1
+            continue
+        close = title.find(UI_LITERAL_CLOSE, index + 1)
+        if close < 0 or UI_LITERAL_OPEN in title[index + 1:close]:
+            return title
+        index = close + 1
+    return "".join(semantic)
+
+
+def _contains_test_semantic_truncation(title: str) -> bool:
+    semantic = _test_semantics_outside_ui_literals(title)
+    return any(marker in semantic for marker in TRUNCATION_MARKERS)
+
+
+def _has_parallel_entry_evidence(title: str) -> bool:
+    """Require explicit parallel language and an entry list, not punctuation alone."""
+
+    semantic = _test_semantics_outside_ui_literals(title)
+    marker_pattern = "|".join(map(re.escape, ENTRY_MARKERS))
+    if re.search(rf"(?:多个|三个|各个|所有相关).{{0,12}}(?:{marker_pattern})", semantic):
+        return True
+
+    explicit = re.search(
+        r"分别(?:打开|进入|检查|执行|验证|操作)|"
+        r"依次(?:打开|进入)|(?:分别|依次)(?:检查|执行|验证|操作)",
+        semantic,
+    )
+    if explicit is None:
+        return False
+    markers = list(re.finditer(marker_pattern, semantic))
+    if not markers:
+        return False
+    relation = re.compile(r"[/、，,]|以及|和|与")
+    if any(
+        relation.search(semantic[first.end():second.start()])
+        for first, second in zip(markers, markers[1:])
+    ):
+        return True
+    marker = markers[0]
+    if explicit.end() <= marker.start():
+        return relation.search(semantic[explicit.end():marker.start()]) is not None
+    if marker.end() <= explicit.start():
+        return relation.search(semantic[:marker.start()]) is not None
+    return False
+
+
 def _compressed_entry_error(tc: Node) -> Node | None:
-    """Return the step that packs multiple UI entrances into one action text."""
+    """Return a step with clear evidence of parallel UI entrances."""
 
     steps = {id(path[-2]): path[-2] for path in descendant_paths(tc) if len(path) >= 2}
-    for node in steps.values():
-        marker_count = sum(node.title.count(marker) for marker in ENTRY_MARKERS)
-        has_split_language = bool(re.search(r"[/、，,]|分别|以及|多个|三个|各个", node.title))
-        explicit_multi = bool(re.search(r"分别(?:打开|进入)|依次(?:打开|进入)|在多个|所有相关", node.title))
-        separator_count = sum(node.title.count(token) for token in ("、", "/", ",", "，"))
-        if marker_count >= 2 and has_split_language or (marker_count >= 1 and explicit_multi and separator_count >= 1) or (marker_count >= 1 and separator_count >= 2):
-            return node
-    return None
+    return next((node for node in steps.values() if _has_parallel_entry_evidence(node.title)), None)
 
 
 def _parse_markdown(markdown: str, source: Path) -> tuple[list[Node], list[Node]]:
@@ -215,7 +267,7 @@ def _parse_markdown(markdown: str, source: Path) -> tuple[list[Node], list[Node]
             errors.append(f"{source}:{line_no}: 禁止标签式节点 '{title}'")
         if PLACEHOLDER_RE.search(title):
             errors.append(f"{source}:{line_no}: 禁止虚构 SQL、字段、接口或页面占位名称")
-        if any(marker in title for marker in TRUNCATION_MARKERS):
+        if _contains_test_semantic_truncation(title):
             errors.append(f"{source}:{line_no}: 节点包含截断或省略标记，必须保留完整测试语义")
 
     if len(roots) != 1:
@@ -351,17 +403,16 @@ def validate_markdown_text(markdown: str, source: Path | str = "<memory>") -> Ou
                     schema = "TC-测试点-步骤-预期" if grouped else "TC-一级业务模块-二级功能点-步骤-预期"
                     errors.append(f"{source}:{tc.line}: {tc.title} 层级必须严格为 {schema}")
             expected_nodes.extend(path[-1] for path in paths)
-            if not multi_entry and grouped and shared_scope is None:
-                compressed = _compressed_entry_error(tc)
-                if compressed is not None:
-                    message = (
-                        f"{source}:{compressed.line}: {tc.title} 将多个测试入口拼接在同一步骤；"
-                        "必须拆为 TC 下独立平级入口分支"
-                    )
-                    if "legacy" in {part.casefold() for part in source.parts}:
-                        warnings.append(message + "；历史迁移样例仅提示，不阻断原样兼容校验")
-                    else:
-                        errors.append(message)
+            compressed = _compressed_entry_error(tc)
+            if compressed is not None:
+                message = (
+                    f"{source}:{compressed.line}: {tc.title} 将多个测试入口拼接在同一步骤；"
+                    "必须拆为 TC 下独立平级入口分支"
+                )
+                if "legacy" in {part.casefold() for part in source.parts}:
+                    warnings.append(message + "；历史迁移样例仅提示，不阻断原样兼容校验")
+                else:
+                    errors.append(message)
 
             subtree_titles = [item.title for item in walk_nodes(tc)]
             if any(marker in title for marker in UNKNOWN_MARKERS for title in subtree_titles):

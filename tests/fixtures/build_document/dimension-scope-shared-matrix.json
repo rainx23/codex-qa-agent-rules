@@ -1,0 +1,49 @@
+{
+  "requirement": {
+    "title": "双环境共享入口维度规划",
+    "summary": "两个执行范围、六个共享入口和两个有效维度不形成笛卡尔积",
+    "confirmed_scope": ["正式交易", "模拟交易", "功能测试", "回归测试", "六个共享入口"],
+    "analysis_sections": [{"title": "范围", "content": "功能和回归有直接依据，其余维度当前不适用。"}],
+    "shared_entry_scope": [
+      {
+        "name": "交易页面",
+        "groups": [
+          {"name": "共享入口", "entries": ["持仓列表", "持仓详情", "股票卡片", "历程弹窗", "汇总弹窗", "导出预览"]}
+        ]
+      }
+    ]
+  },
+  "dimension_scope": [
+    {"dimension": "功能测试", "status": "included", "reason": "Requirement 直接要求两个环境覆盖持仓展示功能"},
+    {"dimension": "数据测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据规则变化"},
+    {"dimension": "异常测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及异常路径"},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限"},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "导出预览仅作为共享入口，未修改导出规则"},
+    {"dimension": "兼容性测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及兼容差异"},
+    {"dimension": "回归测试", "status": "included", "reason": "Requirement 明确要求既有字段必要回归"},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库验证"}
+  ],
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": ["正式交易"],
+      "test_point": "正式交易持仓功能",
+      "steps": [{"action": "在正式交易中逐项打开共享范围内的当前入口并查看持仓字段", "expected_results": ["当前入口显示正式交易持仓数量与成本字段"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/dimension-scope-shared-matrix/requirement-source.md", "excerpt": "正式交易和模拟交易分别覆盖持仓展示功能，并对既有字段进行必要回归。规则适用于持仓列表、持仓详情、股票卡片、历程弹窗、汇总弹窗和导出预览六个共享入口。"}]
+    },
+    {
+      "primary_dimension": "功能测试",
+      "business_path": ["模拟交易"],
+      "test_point": "模拟交易持仓功能",
+      "steps": [{"action": "在模拟交易中逐项打开共享范围内的当前入口并查看持仓字段", "expected_results": ["当前入口显示模拟交易持仓数量与成本字段"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/dimension-scope-shared-matrix/requirement-source.md", "excerpt": "正式交易和模拟交易分别覆盖持仓展示功能，并对既有字段进行必要回归。规则适用于持仓列表、持仓详情、股票卡片、历程弹窗、汇总弹窗和导出预览六个共享入口。"}]
+    },
+    {
+      "primary_dimension": "回归测试",
+      "business_path": ["正式交易 + 模拟交易"],
+      "test_point": "双环境既有字段回归",
+      "steps": [{"action": "在当前共享入口查看未修改的持仓字段", "expected_results": ["未修改字段的名称、顺序和数值与变更前基线逐项一致"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/dimension-scope-shared-matrix/requirement-source.md", "excerpt": "正式交易和模拟交易分别覆盖持仓展示功能，并对既有字段进行必要回归。规则适用于持仓列表、持仓详情、股票卡片、历程弹窗、汇总弹窗和导出预览六个共享入口。"}]
+    }
+  ]
+}

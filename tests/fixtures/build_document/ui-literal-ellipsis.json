@@ -1,0 +1,38 @@
+{
+  "requirement": {
+    "title": "买卖时额列宽省略展示",
+    "summary": "验证买卖时额随列宽收缩显示真实英文省略号",
+    "confirmed_scope": ["买卖时额列宽展示"],
+    "analysis_sections": [
+      {
+        "title": "范围",
+        "content": "覆盖四种已确认列宽状态下的页面真实显示值。"
+      }
+    ]
+  },
+  "testcases": [
+    {
+      "primary_dimension": "功能测试",
+      "business_path": ["买卖时额列"],
+      "test_point": "列宽收缩时保留真实省略展示",
+      "steps": [
+        {
+          "action": "逐步缩小买卖时额列宽并观察每次变化后的页面文本",
+          "expected_results": [
+            "初始列宽下买卖时额显示为「1333,1300万999」",
+            "第一次收缩后买卖时额显示为「1333,1300万9...」",
+            "第二次收缩后买卖时额显示为「1333,1300万...」",
+            "继续收缩后买卖时额显示为「133...,130...」"
+          ]
+        }
+      ],
+      "source_refs": [
+        {
+          "path": "tests/fixtures/raw_input_regression/ui-literal-ellipsis/requirement-source.md",
+          "section": "需求",
+          "excerpt": "随着买卖时额列宽逐渐缩小，页面依次显示“1333,1300万999”、“1333,1300万9...”、“1333,1300万...”和“133...,130...”。三个英文句点是页面真实可见文本。"
+        }
+      ]
+    }
+  ]
+}

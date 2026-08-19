@@ -1,1 +1,1 @@
-{"expected_status":"passed","minimum_testcase_count":1,"required_dimensions":["数据测试"],"required_entries":["模拟入口1","模拟入口2","模拟入口3","正式入口1","正式入口2","正式入口3"],"covers_simulation":true,"covers_formal":true,"expected_xmind_count":1,"expected_file_count":5}
+{"expected_status":"passed","expected_testcase_count":1,"required_dimensions":["数据测试"],"required_entries":["模拟入口1","模拟入口2","模拟入口3","正式入口1","正式入口2","正式入口3"],"required_topics":["正式与模拟交易共用的零值、负值、万级和亿级单位换算"],"covers_simulation":true,"covers_formal":true,"expected_xmind_count":1,"expected_file_count":5}

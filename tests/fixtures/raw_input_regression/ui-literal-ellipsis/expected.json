@@ -1,0 +1,13 @@
+{
+  "expected_status": "passed",
+  "expected_testcase_count": 1,
+  "required_dimensions": ["功能测试"],
+  "required_topics": [
+    "初始列宽下买卖时额显示为「1333,1300万999」",
+    "第一次收缩后买卖时额显示为「1333,1300万9...」",
+    "第二次收缩后买卖时额显示为「1333,1300万...」",
+    "继续收缩后买卖时额显示为「133...,130...」"
+  ],
+  "expected_file_count": 5,
+  "expected_xmind_count": 1
+}

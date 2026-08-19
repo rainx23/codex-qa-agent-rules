@@ -1,0 +1,75 @@
+{
+  "requirement": {
+    "title": "正式与模拟交易均衡收缩具体场景",
+    "summary": "使用具体左右长度关系和逐档结果验证均衡收缩",
+    "confirmed_scope": ["正式交易", "模拟交易", "功能测试", "必要回归", "三个具体关系场景"],
+    "analysis_sections": [{"title": "范围", "content": "覆盖左短右长、左长右短、左右等长；排除数据、异常和兼容性扩维。"}]
+  },
+  "dimension_scope": [
+    {"dimension": "功能测试", "status": "included", "reason": "Requirement 直接定义 UI 均衡收缩算法"},
+    {"dimension": "数据测试", "status": "excluded", "reason": "具体数值只表达 UI 关系，用户只保留功能和回归"},
+    {"dimension": "异常测试", "status": "excluded", "reason": "用户只保留功能和回归"},
+    {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限"},
+    {"dimension": "导出测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及导出"},
+    {"dimension": "兼容性测试", "status": "excluded", "reason": "用户只保留功能和回归"},
+    {"dimension": "回归测试", "status": "included", "reason": "用户确认保留必要回归"},
+    {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库"}
+  ],
+  "scenario_requirements": [
+    {
+      "scenario_id": "left-short-right-long",
+      "title": "左短右长",
+      "example": "1333,1300万999",
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "左短右长示例为“1333,1300万999”。列宽满足时显示“1333,1300万999”，轻度收缩显示“1333,1300万9...”，继续收缩显示“1333,1300万...”，进一步收缩显示“133...,130...”。"}]
+    },
+    {
+      "scenario_id": "left-long-right-short",
+      "title": "左长右短",
+      "example": "1300万999,1333",
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "一边长一边短时先收缩较长侧，最终两边展示数值位数相同"}]
+    },
+    {
+      "scenario_id": "equal-length",
+      "title": "左右等长",
+      "example": "1300万999,1200万888",
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体测试数值。"}]
+    }
+  ],
+  "testcases": [
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左短右长时优先收缩右侧", "scenario_refs": ["left-short-right-long"],
+      "steps": [{"action": "打开正式交易历程弹窗，使用「1333,1300万999」逐档缩小列宽", "expected_results": ["列宽满足时显示「1333,1300万999」", "轻度收缩显示「1333,1300万9...」且右侧先截断", "继续收缩显示「1333,1300万...」", "进一步收缩显示「133...,130...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "左短右长示例为“1333,1300万999”。列宽满足时显示“1333,1300万999”，轻度收缩显示“1333,1300万9...”，继续收缩显示“1333,1300万...”，进一步收缩显示“133...,130...”。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左长右短时优先收缩左侧", "scenario_refs": ["left-long-right-short"],
+      "steps": [{"action": "打开正式交易历程弹窗，使用「1300万999,1333」逐档缩小列宽", "expected_results": ["列宽满足时显示「1300万999,1333」", "轻度收缩显示「1300万9...,1333」且左侧先截断", "继续收缩显示「1300万...,1333」", "进一步收缩显示「130...,133...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "一边长一边短时先收缩较长侧，最终两边展示数值位数相同"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["正式交易"], "test_point": "正式交易左右等长时均衡共同收缩", "scenario_refs": ["equal-length"],
+      "steps": [{"action": "打开正式交易历程弹窗，使用「1300万999,1200万888」逐档缩小列宽", "expected_results": ["列宽满足时显示「1300万999,1200万888」", "轻度收缩显示「1300万9...,1200万8...」且两侧共同截断", "继续收缩显示「1300万...,1200万...」", "进一步收缩显示「130...,120...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体测试数值。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左短右长时优先收缩右侧", "scenario_refs": ["left-short-right-long"],
+      "steps": [{"action": "打开模拟交易历程弹窗，使用「1333,1300万999」逐档缩小列宽", "expected_results": ["列宽满足时显示「1333,1300万999」", "轻度收缩显示「1333,1300万9...」且右侧先截断", "继续收缩显示「1333,1300万...」", "进一步收缩显示「133...,130...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "左短右长示例为“1333,1300万999”。列宽满足时显示“1333,1300万999”，轻度收缩显示“1333,1300万9...”，继续收缩显示“1333,1300万...”，进一步收缩显示“133...,130...”。"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左长右短时优先收缩左侧", "scenario_refs": ["left-long-right-short"],
+      "steps": [{"action": "打开模拟交易历程弹窗，使用「1300万999,1333」逐档缩小列宽", "expected_results": ["列宽满足时显示「1300万999,1333」", "轻度收缩显示「1300万9...,1333」且左侧先截断", "继续收缩显示「1300万...,1333」", "进一步收缩显示「130...,133...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/requirement-source.md", "excerpt": "一边长一边短时先收缩较长侧，最终两边展示数值位数相同"}]
+    },
+    {
+      "primary_dimension": "功能测试", "business_path": ["模拟交易"], "test_point": "模拟交易左右等长时均衡共同收缩", "scenario_refs": ["equal-length"],
+      "steps": [{"action": "打开模拟交易历程弹窗，使用「1300万999,1200万888」逐档缩小列宽", "expected_results": ["列宽满足时显示「1300万999,1200万888」", "轻度收缩显示「1300万9...,1200万8...」且两侧共同截断", "继续收缩显示「1300万...,1200万...」", "进一步收缩显示「130...,120...」且左右可见数值位数相同"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体测试数值。"}]
+    },
+    {
+      "primary_dimension": "回归测试", "business_path": ["正式交易 + 模拟交易"], "test_point": "双环境均衡收缩既有展示回归",
+      "steps": [{"action": "查看列宽调整前后未参与均衡收缩的既有字段", "expected_results": ["既有字段名称、顺序和完整值与变更前基线逐项一致"]}],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/concrete-scenario-trading/user-confirmation.md", "excerpt": "只保留功能测试和必要回归测试。"}]
+    }
+  ]
+}

@@ -232,11 +232,134 @@ class RepositoryDocumentationTests(unittest.TestCase):
         for marker in ("命中“SQL验证”维度时，再读取", "非 SQL 任务不加载", "不生成 SQL 用例", "集中 Blocking"):
             self.assertIn(marker, skill)
 
+    def test_execution_scope_rules_preserve_visibility_without_environment_inference(self):
+        quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        for marker in (
+            "用户明确列出的独立执行范围", "独立可识别、可执行、可诊断",
+            "用户明确允许合并", "独立执行范围与 UI 入口分别规划", "不生成机械笛卡尔积",
+        ):
+            self.assertIn(marker, quality)
+        finance = (ROOT / "rules/profiles/finance-trading.md").read_text(encoding="utf-8")
+        for marker in (
+            "业务差异和验收可见性", "默认使用独立 TC", "不得再次询问是否都要覆盖",
+            "用户明确允许合并", "不得只在步骤中写", "不自动充当 UI 入口",
+            "不得由本 Profile 补出正式或模拟",
+        ):
+            self.assertIn(marker, finance)
+        skill = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(skill.index("## Execution Scope Planning"), skill.index("## 入口结构规划"))
+        for marker in (
+            "正式/模拟、角色、平台、环境、新旧流程", "无需展开步骤即可识别",
+            "执行范围不是 UI 入口", "不得复制成范围乘入口的笛卡尔树",
+            "Profile 不能补充 Evidence 未出现的范围",
+        ):
+            self.assertIn(marker, skill)
+
+    def test_dimension_scope_rules_gate_profile_candidates_and_define_boundaries(self):
+        quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        for marker in (
+            "## Dimension Scope Planning", "`included`", "`excluded`", "`not_applicable`",
+            "Profile 只提出候选风险", "具体值验证 UI 展示边界", "明确错误路径",
+            "普通列宽收缩不自动构成兼容性测试", "不要求每个需求机械生成回归 TC",
+            "不得变成八维用户问卷",
+        ):
+            self.assertIn(marker, quality)
+        profiles = (ROOT / "rules/profiles/README.md").read_text(encoding="utf-8")
+        for marker in (
+            "Profile 仅扫描候选风险", "Profile 文件本身不是 TC Evidence",
+            "用户明确排除的维度不得被任何 Profile 重新加入",
+        ):
+            self.assertIn(marker, profiles)
+        for name in ("web-ui.md","finance-trading.md","api.md","nonfunctional.md"):
+            self.assertNotIn("Profile 仅扫描候选风险",(ROOT/"rules/profiles"/name).read_text(encoding="utf-8"))
+        skill = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(skill.index("## Execution Scope Planning"),skill.index("## Dimension Scope Planning"))
+        self.assertLess(skill.index("## Dimension Scope Planning"),skill.index("## 入口结构规划"))
+        for marker in ("覆盖固定八维的 `dimension_scope`","只有 `included` 维度可以接收","Lint 会验证显式 Requirement Coverage、Dimension Scope"):
+            self.assertIn(marker,skill)
+        analysis = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("现有业务范围、排除项、风险和测试策略",analysis)
+        self.assertIn("不新增固定报告章节",analysis)
+
+    def test_concrete_scenario_rules_require_examples_only_for_explicit_contracts(self):
+        quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        for marker in (
+            "## Concrete Scenario Planning", "具体数据或状态", "优先原样复用",
+            "最小安全示例可由 Agent 设计", "没有 Evidence 时不得自行写死",
+            "最小 Scenario Matrix", "多个有序 `expected_results`",
+            "禁止新增“测试数据”", "不因出现数字自动改为数据测试",
+            "不得通过“是否包含数字”",
+        ):
+            self.assertIn(marker,quality)
+        web = (ROOT / "rules/profiles/web-ui.md").read_text(encoding="utf-8")
+        self.assertIn("按 Core Concrete Scenario Planning",web)
+        finance = (ROOT / "rules/profiles/finance-trading.md").read_text(encoding="utf-8")
+        self.assertIn("不得据此推断精度、单位换算或数据一致性规则",finance)
+        skill = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(skill.index("## 入口结构规划"),skill.index("## Scenario/Data Planning"))
+        for marker in (
+            "`scenario_requirements`", "稳定 `scenario_id`", "对应 TC 使用 `scenario_refs`",
+            "不得新增 XMind 固定节点", "不生成机械笛卡尔积", "缺少 Scenario Contract 时不猜测场景",
+        ):
+            self.assertIn(marker,skill)
+        runtime = (ROOT / "rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        for marker in ("需要强制具体场景时，`scenario_requirements`", "不得创建独立 Requirement Facts、Coverage Map、Scenario 或 Test Data 文件", "Scenario Contract"):
+            self.assertIn(marker,runtime)
+        analysis = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        self.assertIn("关系场景/关键状态",analysis)
+        self.assertIn("风险推导场景写成用户确认事实",analysis)
+
+    def test_requirement_coverage_contract_keeps_fact_inventory_atomic_and_internal(self):
+        quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        for marker in (
+            "## Requirement Coverage Contract", "`execution_scope`", "`entry`", "`field`",
+            "`behavior`", "`scenario`", "`exclusion`", "required|superseded",
+            "不能压缩成“多个入口”", "requirement_fact_inventory", "不意味着一 Fact 一 TC",
+            "不得从最终 TC 反推 Facts",
+        ):
+            self.assertIn(marker,quality)
+        evidence = (ROOT / "rules/core/evidence-traceability.md").read_text(encoding="utf-8")
+        for marker in ("Source → Requirement Fact → Planning/TC", "TC → Source → Hash", "不得互相替代"):
+            self.assertIn(marker,evidence)
+        confirmation = (ROOT / "rules/core/confirmation-gate.md").read_text(encoding="utf-8")
+        self.assertIn("更新最终 Requirement Fact Inventory",confirmation)
+        self.assertIn("`superseded`",confirmation)
+        analysis = (ROOT / "skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        for marker in ("## Requirement Fact Inventory", "逐项建 Fact", "数量不能替代名称", "Profile、Skill 和 Core Rule 不能生成 Fact"):
+            self.assertIn(marker,analysis)
+        design = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        self.assertLess(design.index("Requirement Analysis 的最终 Inventory"),design.index("## Execution Scope Planning"))
+        self.assertLess(design.index("## Scenario/Data Planning"),design.index("## Requirement Fact Coverage Check"))
+        for marker in ("requirement_fact_refs", "entry_fact_refs", "不从 Testcase 反推 Facts", "不得只记录 count"):
+            self.assertIn(marker,design)
+        runtime = (ROOT / "rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        for marker in ("`requirement_facts`", "不自动抽取、补全或从 TC 反推 Facts", "不得创建独立 Requirement Facts"):
+            self.assertIn(marker,runtime)
+
+    def test_runtime_contract_maps_authority_validators_invariants_and_issue_inventory(self):
+        runtime = (ROOT / "rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        for marker in (
+            "## 内部 Contract Map", "Authoritative", "Reference", "Derived",
+            "## Validator 与 Issue Taxonomy", "qa_core.validation", "qa_validation",
+            "repository validation", "Business Blocking 仅为 `UNRESOLVED_BLOCKING`",
+            "NOT_PLANNED 表示", "NOT_COVERED 表示", "## Architecture Invariants",
+            "Requirement Facts 不从 TC 反推", "document.testcases` 是 Canonical Order",
+            "Lint 与 Build 共用", "一个 XMind和五个 Local 文件",
+        ):
+            self.assertIn(marker,runtime)
+        sources = "\n".join(
+            path.read_text(encoding="utf-8")
+            for path in (ROOT/"scripts/qa.py",ROOT/"scripts/qa_core/build.py",ROOT/"scripts/qa_core/validation.py")
+        )
+        actual_codes=set(re.findall(r'["\']code["\']\s*:\s*["\']([A-Z][A-Z0-9_]+)',sources))
+        documented_codes=set(re.findall(r"`([A-Z][A-Z0-9_]+)`",runtime))
+        self.assertEqual(set(),actual_codes-documented_codes)
+
     def test_active_version_profile_and_conversation_contracts(self):
         active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
         text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
         self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
-        self.assertEqual("8.1.0", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("8.7.1", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## 对话返回原则", agents)
         for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):

@@ -211,6 +211,7 @@ class XMindValidatorTests(unittest.TestCase):
             ("multi_entry_mixed_invalid_xmind.md", "层级必须严格|入口必须是独立"),
             ("multi_entry_single_branch_invalid_xmind.md", "至少需要两个入口"),
             ("multi_entry_joined_line_invalid_xmind.md", "拼接在同一步骤"),
+            ("multi_entry_branch_recompressed_invalid_xmind.md", "拼接在同一步骤"),
         ):
             self.assert_invalid(
                 (ROOT / "tests/fixtures" / name).read_text(encoding="utf-8"),
@@ -220,6 +221,32 @@ class XMindValidatorTests(unittest.TestCase):
     def test_regular_combination_operation_is_not_multi_entry_error(self):
         text = VALID.replace("输入已确认的客户编号并查询", "输入股票代码和交易日期后查询")
         self.assertEqual(2, len(validate_markdown_text(text).tc_nodes))
+
+    def test_single_entry_punctuation_fields_and_navigation_are_not_compressed(self):
+        step = "输入已确认的客户编号并查询"
+        valid_steps = (
+            "打开历程弹窗，检查买卖时额、买卖时均价、买卖股数。",
+            "打开历程弹窗，将列宽缩小，页面展示为「1333,1300万9...」。",
+            "打开历程弹窗，缩小列宽，观察左右数值，继续缩小列宽。",
+            "进入投资股票分析页面，打开底仓股历程弹窗，检查买卖时额。",
+            "进入主列表页面，切换已卖股票页签，打开历程弹窗。",
+            "打开变仓股弹窗，检查变仓额、变仓股数。",
+        )
+        for action in valid_steps:
+            with self.subTest(action=action):
+                self.assertEqual(2, len(validate_markdown_text(VALID.replace(step, action)).tc_nodes))
+
+    def test_explicit_parallel_entry_lists_are_compressed(self):
+        step = "输入已确认的客户编号并查询"
+        invalid_steps = (
+            "分别打开预选中股票弹窗、成交股弹窗，检查历程字段。",
+            "依次进入页面A、页面B执行相同操作。",
+            "在弹窗A、弹窗B、弹窗C分别检查字段。",
+            "打开多个相关弹窗检查结果。",
+        )
+        for action in invalid_steps:
+            with self.subTest(action=action):
+                self.assert_invalid(VALID.replace(step, action), "拼接在同一步骤")
 
     def test_semantic_compaction_symbols_are_valid_without_length_gate(self):
         step = "输入已确认的客户编号并查询"
@@ -237,8 +264,46 @@ class XMindValidatorTests(unittest.TestCase):
 
     def test_truncation_markers_are_rejected(self):
         step = "输入已确认的客户编号并查询"
-        self.assert_invalid(VALID.replace(step, "输入客户编号..."), "截断或省略")
-        self.assert_invalid(VALID.replace(step, "输入客户编号……"), "截断或省略")
+        for truncated in ("检查其他页面...", "验证其他字段……", "其余逻辑...", "剩余场景……"):
+            with self.subTest(truncated=truncated):
+                self.assert_invalid(VALID.replace(step, truncated), "截断或省略")
+
+    def test_ui_literals_allow_real_ellipsis_without_hiding_semantic_truncation(self):
+        step = "输入已确认的客户编号并查询"
+        expected = "返回集合仅包含该客户编号对应记录"
+        valid_steps = (
+            "页面展示文本为「1333,1300万9...」",
+            "页面展示文本为「133...,130...」",
+            "页面展示文本为「1300万……」",
+            "第一次显示「1333,1300万9...」，第二次显示「133...,130...」",
+            "将列宽缩小，直到页面展示为「133...,130...」",
+        )
+        for literal in valid_steps:
+            with self.subTest(literal=literal):
+                self.assertEqual(2, len(validate_markdown_text(VALID.replace(step, literal)).tc_nodes))
+        self.assertEqual(
+            2,
+            len(validate_markdown_text(VALID.replace(expected, "买卖时额显示为「1333,1300万9...」")).tc_nodes),
+        )
+        direct = """- 列宽展示
+    - 功能测试
+        - TC001
+            - 买卖时额模块
+                - 列宽收缩
+                    - 将列宽缩小，直到页面展示为「133...,130...」
+                        - 买卖时额文本与已确认 UI 字面量逐字符一致
+"""
+        self.assertEqual(["TC001"], [node.title for node in validate_markdown_text(direct).tc_nodes])
+
+        invalid_steps = (
+            "页面显示「1333,1300万9...」，其他情况...",
+            "页面显示「1333,1300万9...",
+            "页面显示「前缀「1333,1300万9...」",
+            "验证“其他情况...”",
+        )
+        for truncated in invalid_steps:
+            with self.subTest(truncated=truncated):
+                self.assert_invalid(VALID.replace(step, truncated), "截断或省略")
 
     def test_ambiguous_and_or_warns_but_parenthesized_expression_passes(self):
         step = "输入已确认的客户编号并查询"
