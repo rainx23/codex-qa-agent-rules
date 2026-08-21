@@ -1,0 +1,18 @@
+name: qa-code-diff-analysis
+description: Analyze code changes for QA impact, test points, and regression scope.
+purpose: Convert Git Diff, Commit, PR, or environment code differences into evidence-based test impact analysis.
+capability: impact_analysis
+input:
+  - DiffInput
+output:
+  - diff-impact-report.md
+  - diff-test-points.md
+  - diff-confirmation-points.md
+usage:
+  - 分析代码变更影响和风险
+  - 输出测试点、待确认逻辑和回归范围
+dependencies: []
+related_skills:
+  - qa-testcase-design
+priority: high
+domain: all

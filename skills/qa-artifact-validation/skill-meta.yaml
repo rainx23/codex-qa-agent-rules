@@ -1,0 +1,18 @@
+name: qa-artifact-validation
+description: Validate QA Local artifacts and Formal archives for structure, evidence, and generation integrity.
+purpose: Check existing QA delivery artifacts without redesigning or regenerating testcases.
+capability: testcase_validation
+input:
+  - Local QA artifact directory
+  - Formal QA archive
+output:
+  - Validation status
+  - Validation issues
+usage:
+  - 校验已有 Markdown 和 XMind 产物
+  - 校验 Formal 归档完整性
+dependencies: []
+related_skills:
+  - qa-testcase-design
+priority: medium
+domain: all

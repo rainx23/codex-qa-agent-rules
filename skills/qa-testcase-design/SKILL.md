@@ -23,10 +23,41 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 当需求、Diff 或用户明确要求命中“SQL验证”维度时，再读取 `../../rules/core/sql-validation-rules.md`；非 SQL 任务不加载该规则，也不生成 SQL 用例。SQL验证属于核心范围但可执行 SQL 所需的表、字段、Join 关系、过滤字段、枚举值、计算口径、数据范围或数据库方言无法由 Evidence 唯一确定时，按 Confirmation Gate 集中 Blocking；确认前不生成 SQL 用例或正式 XMind。
 
+## Optional Risk Focus Pass
+
+上游或用户明确提供 RiskModel 时，在 Requirement Fact Inventory 完成后、Execution Scope Planning 前执行一次内存中的 Risk Focus Pass。未提供 RiskModel 时完全跳过，本 Skill 的规划、生成、构建、校验和输出行为保持不变；不得因缺少 RiskModel 提问、Blocking 或自动调用风险分析 Skill。
+
+### Requirement > RiskModel
+
+Requirement、当前有效用户确认和明确 Diff/代码事实始终高于 RiskModel。RiskModel 是派生的增强输入，不是 Requirement Fact 或 Evidence，不能独立支持新的执行范围、测试维度、入口、业务规则、具体阈值、权限角色、状态值、步骤或预期。
+
+- RiskModel 与 Requirement 冲突时，以 Requirement 和用户确认为准，忽略冲突风险项。
+- RiskModel 指向当前 Requirement 未出现的区域、角色、入口、状态或数据关系时，不扩展测试范围。
+- RiskModel 命中用户明确排除的维度时，保持 `excluded`，不得重新加入。
+- RiskModel 中的具体数值、成功标准或业务口径没有 Requirement 支持时不得使用，也不得因此生成 TC。
+
+### Risk Focus Pass
+
+1. 只在内存中读取风险项的 `risk_level`、`risk_type`、`affected_area`、`risk_description`、`test_focus` 和 `priority`。
+2. 将与当前 Requirement Facts 相容的风险转换为候选 Test Focus。
+3. 候选只用于增强已有范围内的 Scenario Planning、Data Planning 和 Test Focus，不修改 Requirement Fact Inventory。
+4. `data_consistency`、`state_transition`、`permission`、`boundary` 和 `exception_recovery` 只提示重新检查 Requirement 已支持的一致性、状态、权限、边界和恢复路径。
+5. `performance` 只有在 Requirement 已提供性能范围、基线或验收标准时才能形成测试关注；不得自动生成性能测试全集。
+6. `high` 或 `P0` 只提高规划检查优先级，不改变固定维度顺序、TC 编号或 XMind 顺序。
+
+### 风险去重与非机械生成
+
+- 不执行“一项风险生成一个 TC”，也不执行 Risk × Dimension × Execution Scope × Entry × Scenario 笛卡尔积。
+- 多个风险可由同一可执行 TC 覆盖；已有测试点已覆盖相同风险原因、影响区域和诊断目标时不得复制。
+- `test_focus` 只作为候选验证方向，必须结合 Requirement Facts、真实入口和可观察预期后才能进入 TC。
+- 风险类型不能直接把对应维度标记为 `included`；Dimension Scope 仍只由现有 Requirement、确认、Diff/代码、历史缺陷或当前变化的直接边界风险支持。
+
+RiskModel 不写入 `BuildDocument`、Evidence、Artifact、XMind、Local Five Files 或 Formal Archive，不新增文件、节点、Schema、Manifest 字段或 Validation 规则。
+
 ## 正式工作流
 
 1. 先处理真实业务阻断；用户确认必须在草稿与 Preflight 前应用。
-2. 从 Requirement Analysis 的最终 Inventory 建立 `requirement_facts`，再依次完成“Execution Scope Planning”“Dimension Scope Planning”“入口结构规划”和“Scenario/Data Planning”，最后生成测试点、步骤和预期。
+2. 从 Requirement Analysis 的最终 Inventory 建立 `requirement_facts`；若明确提供 RiskModel，先执行一次 Optional Risk Focus Pass，再依次完成“Execution Scope Planning”“Dimension Scope Planning”“入口结构规划”和“Scenario/Data Planning”，最后生成测试点、步骤和预期。
 3. 在 `.qa-work/<artifact-id>/build-draft.json` 只写一个内部草稿，内容只表达 `BuildDocument`；新 Draft 必须提供 Requirement Coverage Contract 和覆盖固定八维的 `dimension_scope`。Build/Archive 自动定位该文件，普通用户不传草稿路径。不得生成 Requirement Facts/Coverage Map、Requirement/Risk/Testcase/Outline 等平行 JSON。
 4. 每个 TC 必须有可执行步骤、可观察预期与真实来源；仅按真实业务、数据源、权限、异常或诊断差异拆分。
    文本来源（含 Markdown、TXT、JSON、YAML、CSV、SQL、LOG）必须通过原文摘录校验；二进制附件只记录路径和哈希，不能单独满足 TC Evidence。

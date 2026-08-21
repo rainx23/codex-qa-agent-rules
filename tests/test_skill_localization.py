@@ -4,10 +4,10 @@ import unittest
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-EXPECTED={"qa-requirement-review","qa-requirement-analysis","qa-code-diff-analysis","qa-testcase-design","qa-artifact-validation"}
+EXPECTED={"qa-requirement-review","qa-requirement-analysis","qa-code-diff-analysis","qa-testcase-design","qa-artifact-validation","qa-orchestrator","qa-risk-analysis"}
 
 class SkillLocalizationTests(unittest.TestCase):
-    def test_exact_five_skills_are_localized_and_agent_enabled(self):
+    def test_exact_seven_skills_are_localized_and_agent_enabled(self):
         skills={path.name for path in (ROOT/"skills").iterdir() if path.is_dir()}
         self.assertEqual(EXPECTED,skills)
         for name in skills:

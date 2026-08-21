@@ -4,7 +4,10 @@
 
 保留测试只覆盖长期正式范围：
 
-- 四个正式 Skill 与五个 CodeBuddy 包装一致性。
+- 四个正式 Skill、一个内部校验支撑、一个只读规划入口、一个通用质量风险分析能力与七个 CodeBuddy 包装一致性。
+- qa-orchestrator 的 Metadata 发现、匹配优先级和 WorkflowPlan 输出契约。
+- qa-risk-analysis 的六字段 RiskModel、七类通用风险和只读分析边界。
+- qa-testcase-design 对可选 RiskModel 的 Risk Focus Pass、Requirement 权威、去重、非机械生成和产物不变契约。
 - review/analyze/diff 只读工作流。
 - 22 个成功、4 个阻断的原始输入回归。
 - Local 五文件与最小 Formal。

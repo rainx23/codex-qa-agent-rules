@@ -1,0 +1,18 @@
+name: qa-requirement-review
+description: Review QA requirements for facts, ambiguity, blocking questions, and readiness.
+purpose: Identify requirement gaps and confirmation needs before analysis or testcase generation.
+capability: quality_analysis
+input:
+  - RequirementInput
+output:
+  - requirement-review.md
+  - user-confirmation-template.md
+usage:
+  - 预审需求事实、冲突和遗漏
+  - 集中识别真正需要用户确认的问题
+dependencies: []
+related_skills:
+  - qa-requirement-analysis
+  - qa-testcase-design
+priority: high
+domain: all

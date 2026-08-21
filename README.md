@@ -16,6 +16,8 @@
 | --- | --- | --- |
 | 需求预审 | 找出冲突、遗漏和真正待确认问题 | 预审结果、确认模板 |
 | 需求分析 | 保留明确需求事实，分析业务范围、影响、风险和回归 | 需求分析报告 |
+| Workflow 规划 | 基于 Skill Metadata 理解 QA 任务并规划后续能力，不执行 Skill | WorkflowPlan |
+| 质量风险分析 | 从 RequirementModel 识别通用软件质量风险，不生成或执行测试 | RiskModel |
 | 测试设计与需求覆盖 | 规划执行范围、测试维度、真实入口和具体场景，并检查已识别事实是否落入测试 | 内部测试 Draft |
 | 测试用例与 XMind | Draft Lint 通过后只执行一次正式 Build，再 Validate | Local 五文件与一个 XMind |
 | 代码 Diff 分析 | 根据代码变化输出影响和测试点 | Diff 分析报告 |
@@ -239,7 +241,7 @@ CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core
 - CodeBuddy 包装只负责 Skill 发现和路径适配。
 - 两者的自然语言表述可以不同，但核心测试范围、结构和质量门禁必须一致。
 
-## 5 个 QA Skills
+## 7 个 QA Skills
 
 | Skill | 类型 | 职责 |
 | --- | --- | --- |
@@ -248,6 +250,12 @@ CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core
 | [qa-testcase-design](skills/qa-testcase-design/SKILL.md) | 正式入口 | 用例设计和正式 XMind |
 | [qa-code-diff-analysis](skills/qa-code-diff-analysis/SKILL.md) | 正式入口 | 代码 Diff 测试分析 |
 | [qa-artifact-validation](skills/qa-artifact-validation/SKILL.md) | 内部支撑 | Markdown、XMind 和产物校验 |
+| [qa-orchestrator](skills/qa-orchestrator/SKILL.md) | 内部规划 | 基于 Metadata 生成 WorkflowPlan，不执行 Skill |
+| [qa-risk-analysis](skills/qa-risk-analysis/SKILL.md) | 质量分析 | 从 RequirementModel 输出通用六字段 RiskModel |
+
+每个根 Skill 目录同时包含一个 `skill-meta.yaml`，统一描述能力分类、输入输出、硬依赖和弱关联。Metadata 只服务能力发现，不改变上述工作流或 Skill 正文。
+
+`qa-testcase-design` 可选消费已有 RiskModel 进行内存 Risk Focus Pass。RiskModel 只增强 Requirement 已支持范围内的 Scenario Planning、Data Planning 和 Test Focus，不进入 BuildDocument、XMind、Local Five Files、Formal Archive 或 Validation。
 
 ## 仓库结构
 
@@ -255,7 +263,7 @@ CodeBuddy：.codebuddy/skills 薄包装 → 根正式 Skill → rules/core
 codex-qa-agent-rules/
 ├── AGENTS.md
 ├── CODEBUDDY.md
-├── skills/
+├── skills/                        # SKILL.md + skill-meta.yaml
 ├── .codebuddy/skills/
 ├── rules/core/
 ├── scripts/
@@ -268,7 +276,7 @@ codex-qa-agent-rules/
 
 - `AGENTS.md`：Codex 的工作流路由和核心门禁。
 - `CODEBUDDY.md`：CodeBuddy 的统一导入入口。
-- `skills/`：四个正式工作流和一个内部校验支撑的唯一正文。
+- `skills/`：四个正式工作流、一个内部校验支撑、一个只读规划入口和一个通用质量风险分析能力的唯一正文，以及同目录机器可读 Metadata。
 - `.codebuddy/skills/`：与根 Skill 同名的 CodeBuddy 薄包装。
 - `rules/core/`：确认、证据、质量、结构、追踪和治理规则。
 - `scripts/`：维护者 CLI、核心构建和校验实现。

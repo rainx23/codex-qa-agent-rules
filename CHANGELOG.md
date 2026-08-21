@@ -6,6 +6,13 @@
 
 ## [Unreleased]
 
+### Added
+
+- 为现有 5 个 QA Skills 增加同目录 `skill-meta.yaml`，统一描述名称、能力分类、输入输出、使用场景、硬依赖和弱关联；Metadata 仅接入仓库结构校验，不改变现有 Skill 路由、测试流程、生成逻辑或产物协议。
+- 新增内部规划 Skill `qa-orchestrator`，按 capability、usage、description、priority 读取 Metadata 并生成抽象模型级 WorkflowPlan；规划结果不执行 Skill，`related_skills` 不自动进入计划。
+- 新增通用质量风险分析 Skill `qa-risk-analysis`，执行 `RequirementModel → RiskModel` 的只读分析并覆盖七类软件质量风险；RiskModel 固定为六字段，不生成或执行测试，不修改 Artifact。
+- `qa-testcase-design` 增加可选 RiskModel 输入，只通过内存 Risk Focus Pass 增强已有范围内的 Scenario Planning、Data Planning 和 Test Focus；无 RiskModel 时保持原行为，RiskModel 不进入 BuildDocument、产物、XMind、归档或校验流程。
+
 ## [8.7.1] - 2026-08-19
 
 ### Changed

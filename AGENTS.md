@@ -15,6 +15,16 @@
 
 组合请求按顺序执行：分析需求并生成用例 = requirement-analysis → testcase-design；分析 Diff 并生成 XMind = code-diff-analysis → testcase-design；只看待确认点 = requirement-review。`qa-artifact-validation` 是 testcase-design 的唯一内部支撑。
 
+## Skill Metadata
+
+`skills/*/skill-meta.yaml` 是统一的机器可读能力描述入口，仅用于识别 Skill 名称、能力分类、输入输出、使用场景、硬依赖和弱关联。Metadata 不替代本文件的现有路由，不改变 Skill 执行顺序，也不定义测试流程或业务规则；实际行为仍以对应 `SKILL.md` 和 `rules/core/**` 为准。
+
+用户只要求理解 QA 任务或规划后续步骤时，使用 `skills/qa-orchestrator/SKILL.md` 基于 Metadata 生成 WorkflowPlan。该 Skill 是内部规划入口，不是第五个正式执行工作流；它不得执行计划、调用其他 Skill 或生成测试资产。
+
+用户明确要求从 RequirementModel 分析通用软件质量风险时，使用 `skills/qa-risk-analysis/SKILL.md` 输出 RiskModel。该 Skill 只分析风险，不生成测试用例、不执行测试，也不修改 Artifact。
+
+`qa-testcase-design` 可以可选消费已提供的 RiskModel，但它只执行内存 Risk Focus Pass 并增强已有需求范围内的 Scenario Planning、Data Planning 和 Test Focus；Requirement 始终高于 RiskModel，且 RiskModel 不进入正式产物或校验协议。
+
 ## 共享规则与核心禁止事项
 
 正式 Skill 引用 `rules/core/**` 的唯一正文，不复制规则。XMind/Markdown 结构唯一来源是 `rules/core/xmind-structure.md`；固定八维、TC###、节点层级、单/多/共享入口和步骤—多预期映射均不得改变，也不得新增“前置条件”“操作步骤”“预期结果”“优先级”等固定标题节点。

@@ -106,7 +106,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
         required = (
             "## 核心能力", "## 快速开始", "## Codex / CodeBuddy 提示词用法", "## 需求输入", "## 完整工作流程",
             "## 待确认机制", "## 正式输出", "## XMind 结构保证",
-            "## Codex 与 CodeBuddy", "## 5 个 QA Skills", "## 维护者与调试",
+            "## Codex 与 CodeBuddy", "## 7 个 QA Skills", "## 维护者与调试",
             "需求预审", "需求分析", "测试用例与 XMind", "代码 Diff 分析",
             "requirement-source.md", "user-confirmation.md",
             "requirement-analysis-report.md", "testcase.xmind.md", "testcase.xmind",

@@ -1,0 +1,15 @@
+name: qa-orchestrator
+description: Generate metadata-driven QA WorkflowPlan outputs without executing any Skill.
+purpose: Understand QA tasks and plan ordered Skill capabilities from skill-meta.yaml.
+capability: workflow_planning
+input:
+  - UserTaskModel
+output:
+  - WorkflowPlan
+usage:
+  - 理解 QA 任务并生成 WorkflowPlan
+  - 规划需求分析、影响分析、用例生成或产物校验步骤
+dependencies: []
+related_skills: []
+priority: high
+domain: all

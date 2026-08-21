@@ -13,6 +13,95 @@ from console_utils import configure_utf8_console
 from validate_repository_docs import validate_repository
 
 ROOT = Path(__file__).resolve().parents[1]
+
+SKILL_METADATA_REQUIRED = {"name", "description", "capability", "priority", "domain"}
+SKILL_METADATA_OPTIONAL = {"purpose", "input", "output", "usage", "dependencies", "related_skills"}
+SKILL_METADATA_LIST_FIELDS = {"input", "output", "usage", "dependencies", "related_skills"}
+SKILL_METADATA_CAPABILITIES = {
+    "requirement_analysis", "impact_analysis", "testcase_generation",
+    "testcase_validation", "artifact_management", "quality_analysis",
+    "workflow_planning", "risk_analysis",
+}
+SKILL_METADATA_PRIORITIES = {"high", "medium", "low"}
+
+
+def _read_skill_metadata(path: Path) -> tuple[dict[str, object], list[str]]:
+    """Read the repository's deliberately small skill-meta.yaml subset."""
+    if not path.is_file():
+        return {}, ["缺少 skill-meta.yaml"]
+    values: dict[str, object] = {}
+    current_list: str | None = None
+    errors: list[str] = []
+    for line_no, raw_line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not raw_line.strip() or raw_line.lstrip().startswith("#"):
+            continue
+        if raw_line.startswith("  - "):
+            if current_list is None:
+                errors.append(f"skill-meta.yaml 第 {line_no} 行列表项没有所属字段")
+                continue
+            item = raw_line[4:].strip()
+            if not item:
+                errors.append(f"skill-meta.yaml 第 {line_no} 行列表项为空")
+            else:
+                assert isinstance(values[current_list], list)
+                values[current_list].append(item)
+            continue
+        if raw_line[0].isspace() or ":" not in raw_line:
+            errors.append(f"skill-meta.yaml 第 {line_no} 行格式错误")
+            current_list = None
+            continue
+        key, raw_value = raw_line.split(":", 1)
+        key, value = key.strip(), raw_value.strip()
+        if key in values:
+            errors.append(f"skill-meta.yaml 字段重复: {key}")
+            current_list = None
+            continue
+        if key in SKILL_METADATA_LIST_FIELDS:
+            if value == "[]":
+                values[key] = []
+                current_list = None
+            elif value:
+                errors.append(f"skill-meta.yaml 字段 {key} 必须是列表")
+                values[key] = value
+                current_list = None
+            else:
+                values[key] = []
+                current_list = key
+        else:
+            values[key] = value.strip("'\"")
+            current_list = None
+    return values, errors
+
+
+def validate_skill_metadata(skill_dir: Path) -> list[str]:
+    values, errors = _read_skill_metadata(skill_dir / "skill-meta.yaml")
+    allowed = SKILL_METADATA_REQUIRED | SKILL_METADATA_OPTIONAL
+    missing = sorted(SKILL_METADATA_REQUIRED - set(values))
+    unknown = sorted(set(values) - allowed)
+    if missing:
+        errors.append(f"skill-meta.yaml 缺少必填字段: {', '.join(missing)}")
+    if unknown:
+        errors.append(f"skill-meta.yaml 包含未知字段: {', '.join(unknown)}")
+    for key in SKILL_METADATA_REQUIRED | {"purpose"}:
+        if key in values and (not isinstance(values[key], str) or not values[key]):
+            errors.append(f"skill-meta.yaml 字段 {key} 必须是非空字符串")
+    for key in SKILL_METADATA_LIST_FIELDS:
+        if key in values and (
+            not isinstance(values[key], list)
+            or any(not isinstance(item, str) or not item for item in values[key])
+        ):
+            errors.append(f"skill-meta.yaml 字段 {key} 必须是字符串列表")
+    if values.get("name") != skill_dir.name:
+        errors.append("skill-meta.yaml name 必须与目录一致")
+    if values.get("capability") not in SKILL_METADATA_CAPABILITIES:
+        errors.append("skill-meta.yaml capability 不在允许枚举中")
+    if values.get("priority") not in SKILL_METADATA_PRIORITIES:
+        errors.append("skill-meta.yaml priority 不在允许枚举中")
+    if values.get("domain") != "all":
+        errors.append("skill-meta.yaml domain 当前必须为 all")
+    return errors
+
+
 def validate_skill(skill_dir: Path) -> list[str]:
     errors: list[str] = []
     path = skill_dir / "SKILL.md"
@@ -34,6 +123,7 @@ def validate_skill(skill_dir: Path) -> list[str]:
     agent = skill_dir / "agents" / "openai.yaml"
     if not agent.is_file():
         errors.append("缺少 agents/openai.yaml")
+    errors.extend(validate_skill_metadata(skill_dir))
     return errors
 
 def validate_workflow(path: Path) -> list[str]:

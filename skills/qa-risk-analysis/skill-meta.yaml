@@ -1,0 +1,16 @@
+name: qa-risk-analysis
+description: Analyze general software quality risks from RequirementModel without generating or executing tests.
+purpose: Convert requirement understanding into a structured six-field RiskModel for quality risk assessment.
+capability: risk_analysis
+input:
+  - RequirementModel
+output:
+  - RiskModel
+usage:
+  - 分析需求中的通用软件质量风险
+  - 识别功能、数据、状态、权限、边界、恢复和性能风险
+dependencies: []
+related_skills:
+  - qa-requirement-analysis
+priority: high
+domain: all

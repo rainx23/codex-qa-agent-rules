@@ -1,0 +1,4 @@
+interface:
+  display_name: "QA Workflow Orchestrator"
+  short_description: "基于 Skill Metadata 生成只读 QA WorkflowPlan"
+  default_prompt: "使用 $qa-orchestrator 理解当前 QA 任务并生成 WorkflowPlan，不执行计划中的任何 Skill。"

@@ -1,11 +1,18 @@
 from __future__ import annotations
 
 import re
+import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+from qa_repo import validate_skill_metadata
+
+
 FORMAL = (
     "qa-requirement-review",
     "qa-requirement-analysis",
@@ -13,6 +20,8 @@ FORMAL = (
     "qa-code-diff-analysis",
 )
 INTERNAL = ("qa-artifact-validation",)
+PLANNING = ("qa-orchestrator",)
+ANALYSIS = ("qa-risk-analysis",)
 OPTIONAL = ()
 DIMENSIONS = (
     "功能测试",
@@ -34,6 +43,42 @@ def metadata(path: Path) -> tuple[str, str]:
 
 
 class PhaseTwoSkillRoutingTests(unittest.TestCase):
+    def test_every_skill_has_valid_structural_metadata(self) -> None:
+        for skill_dir in sorted(path for path in (ROOT / "skills").iterdir() if path.is_dir()):
+            self.assertEqual([], validate_skill_metadata(skill_dir), skill_dir.name)
+
+    def test_metadata_validation_does_not_resolve_business_relationships(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skill_dir = Path(directory) / "qa-example"
+            skill_dir.mkdir()
+            (skill_dir / "skill-meta.yaml").write_text(
+                "name: qa-example\n"
+                "description: Structural metadata example.\n"
+                "capability: quality_analysis\n"
+                "dependencies:\n"
+                "  - qa-not-installed\n"
+                "related_skills:\n"
+                "  - qa-future-skill\n"
+                "priority: low\n"
+                "domain: all\n",
+                encoding="utf-8",
+            )
+            self.assertEqual([], validate_skill_metadata(skill_dir))
+
+    def test_metadata_requires_only_the_core_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            skill_dir = Path(directory) / "qa-example"
+            skill_dir.mkdir()
+            (skill_dir / "skill-meta.yaml").write_text(
+                "name: qa-example\n"
+                "description: Minimal structural metadata.\n"
+                "capability: quality_analysis\n"
+                "priority: low\n"
+                "domain: all\n",
+                encoding="utf-8",
+            )
+            self.assertEqual([], validate_skill_metadata(skill_dir))
+
     def test_four_formal_workflows_exist_and_share_xmind_authority(self) -> None:
         for name in FORMAL:
             path = ROOT / "skills" / name / "SKILL.md"
@@ -43,7 +88,7 @@ class PhaseTwoSkillRoutingTests(unittest.TestCase):
             self.assertIn("正式用户工作流之一", text, name)
 
     def test_support_optional_and_compatibility_are_not_formal_workflows(self) -> None:
-        for name in (*INTERNAL, *OPTIONAL):
+        for name in (*INTERNAL, *PLANNING, *ANALYSIS, *OPTIONAL):
             text = (ROOT / "skills" / name / "SKILL.md").read_text(encoding="utf-8")
             self.assertNotIn("正式用户工作流之一", text, name)
 
