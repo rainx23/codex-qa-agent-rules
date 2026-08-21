@@ -13,6 +13,10 @@
 - 新增通用质量风险分析 Skill `qa-risk-analysis`，执行 `RequirementModel → RiskModel` 的只读分析并覆盖七类软件质量风险；RiskModel 固定为六字段，不生成或执行测试，不修改 Artifact。
 - `qa-testcase-design` 增加可选 RiskModel 输入，只通过内存 Risk Focus Pass 增强已有范围内的 Scenario Planning、Data Planning 和 Test Focus；无 RiskModel 时保持原行为，RiskModel 不进入 BuildDocument、产物、XMind、归档或校验流程。
 
+### Fixed
+
+- 正式 Build 准备阶段统一规范化 testcase、Requirement Fact 和 Scenario 的 Evidence `source_refs`，兼容 input-relative、仓库相对和绝对路径；来源不存在或存在多个精确候选时在 Artifact 生成前明确失败。
+
 ## [8.7.1] - 2026-08-19
 
 ### Changed

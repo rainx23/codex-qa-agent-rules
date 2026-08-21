@@ -46,10 +46,87 @@ def _load_document_once(draft_file: Path) -> BuildDocument:
     return BuildDocument.from_dict(json.loads(draft_file.read_text(encoding="utf-8-sig")))
 
 
+def _evidence_path_failure(code: str, message: str) -> CoreBuildError:
+    return CoreBuildError(message, [{"code": code, "message": message}])
+
+
+def _resolve_evidence_source(
+    raw_path: str, *, input_dir: Path, repository_root: Path, source_paths: set[Path],
+) -> Path:
+    """Resolve one source ref only against exact paths discovered for this build."""
+
+    raw = Path(raw_path)
+    if raw.is_absolute():
+        resolved = raw.resolve()
+        if resolved in source_paths and resolved.is_file():
+            return resolved
+        raise _evidence_path_failure(
+            "EVIDENCE_SOURCE_MISSING", f"Evidence source not found: {raw_path}"
+        )
+
+    candidates: set[Path] = set()
+
+    def add_exact(candidate: Path) -> None:
+        resolved = candidate.resolve()
+        if resolved in source_paths and resolved.is_file():
+            candidates.add(resolved)
+
+    # Compare exact candidates only; never use string suffix matching.
+    add_exact(input_dir / raw)
+    add_exact(repository_root / raw)
+    for source in source_paths:
+        for base in (input_dir, *input_dir.parents):
+            try:
+                alias = source.relative_to(base)
+            except ValueError:
+                continue
+            if alias == raw:
+                candidates.add(source)
+
+    if len(candidates) == 1:
+        return next(iter(candidates))
+    if len(candidates) > 1:
+        raise _evidence_path_failure(
+            "EVIDENCE_SOURCE_AMBIGUOUS", f"Evidence source is ambiguous: {raw_path}"
+        )
+    raise _evidence_path_failure(
+        "EVIDENCE_SOURCE_MISSING", f"Evidence source not found: {raw_path}"
+    )
+
+
+def _normalize_document_evidence_paths(
+    document: BuildDocument, *, input_dir: Path, repository_root: Path,
+    source_paths: set[Path],
+) -> None:
+    """Canonicalize existing source_refs in memory without changing the schema."""
+
+    for collection in (
+        document.testcases, document.requirement_facts, document.scenario_requirements,
+    ):
+        for item in collection:
+            refs = item.get("source_refs")
+            if not isinstance(refs, list):
+                continue
+            for ref in refs:
+                if not isinstance(ref, dict):
+                    continue
+                raw_path = str(ref.get("path", "")).strip()
+                if not raw_path:
+                    continue
+                ref["path"] = str(_resolve_evidence_source(
+                    raw_path,
+                    input_dir=input_dir,
+                    repository_root=repository_root,
+                    source_paths=source_paths,
+                ))
+
+
 def _prepare_document(
-    *, input_dir: Path, draft_file: Path, artifact_id: str,
+    *, repository_root: Path, input_dir: Path, draft_file: Path, artifact_id: str,
     generated_at: str | None = None,
 ) -> tuple[BuildDocument, set[Path], dict[Path, str | None]]:
+    repository_root = repository_root.resolve()
+    input_dir = input_dir.resolve()
     requirement, confirmation, attachments = _discover_sources(input_dir)
     sources = [requirement, *([confirmation] if confirmation else []), *attachments]
     source_paths = {path.resolve() for path in sources}
@@ -60,6 +137,12 @@ def _prepare_document(
             str(exc), [{"code": "SOURCE_TEXT_DECODE_FAILED", "message": str(exc)}]
         ) from exc
     document = _load_document_once(draft_file)
+    _normalize_document_evidence_paths(
+        document,
+        input_dir=input_dir,
+        repository_root=repository_root,
+        source_paths=source_paths,
+    )
     document.requirement["source_files"] = [str(path) for path in sources]
     document.requirement["source_text"] = source_texts[requirement.resolve()]
     if confirmation:
@@ -101,6 +184,7 @@ def lint_draft(
     """Run the deterministic pre-build checks without writing artifacts or deleting the draft."""
 
     document, source_paths, source_texts = _prepare_document(
+        repository_root=root,
         input_dir=input_dir.resolve(),
         draft_file=draft_file.resolve(),
         artifact_id=artifact_id,
@@ -138,6 +222,7 @@ def build_from_raw_input(
     counters = {"input_read": 0, "draft_load": 0, "normalization": 0, "preflight": 0, "markdown_render": 0, "xmind": 0, "final_validation": 0, "publish": 0}
     try:
         document, source_paths, source_texts = _prepare_document(
+            repository_root=root,
             input_dir=input_dir,
             draft_file=draft_file,
             artifact_id=artifact_id,
