@@ -131,15 +131,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _build_draft_candidates(root: Path, artifact_id: str | None = None) -> list[Path]:
+    work_root = root.resolve() / ".qa-work"
+    return sorted({
+        path.resolve() for path in work_root.rglob("build-draft.json")
+        if path.is_file() and (artifact_id is None or path.parent.name == artifact_id)
+    }) if work_root.is_dir() else []
+
+
 def resolve_build_draft(root: Path, artifact_id: str) -> Path:
-    """Locate the one internal BuildDocument for a build/archive artifact."""
+    """Strictly locate the one internal BuildDocument for an explicit identity."""
 
     work_root = root.resolve() / ".qa-work"
     expected = work_root / artifact_id / "build-draft.json"
-    candidates = sorted({
-        path.resolve() for path in work_root.rglob("build-draft.json")
-        if path.is_file() and path.parent.name == artifact_id
-    }) if work_root.is_dir() else []
+    candidates = _build_draft_candidates(root, artifact_id)
     if not candidates:
         raise ValueError(
             f"BuildDocument not found for artifact: {artifact_id}. "
@@ -151,6 +156,37 @@ def resolve_build_draft(root: Path, artifact_id: str) -> Path:
             "Refusing to select one automatically."
         )
     return candidates[0]
+
+
+def resolve_artifact_context(
+    root: Path, input_dir: Path, requested_artifact_id: str | None,
+) -> tuple[str, Path]:
+    """Resolve Artifact Identity once for Lint, Build or Archive."""
+
+    if requested_artifact_id is not None:
+        return requested_artifact_id, resolve_build_draft(root, requested_artifact_id)
+
+    default_id = input_dir.resolve().name
+    default_candidates = _build_draft_candidates(root, default_id)
+    if len(default_candidates) == 1:
+        return default_id, default_candidates[0]
+    if len(default_candidates) > 1:
+        raise ValueError(
+            f"Multiple BuildDocument candidates found for artifact: {default_id}. "
+            "Pass --artifact-id explicitly."
+        )
+
+    candidates = _build_draft_candidates(root)
+    if not candidates:
+        return default_id, resolve_build_draft(root, default_id)
+    if len(candidates) > 1:
+        available = ", ".join(sorted({path.parent.name for path in candidates}))
+        raise ValueError(
+            "Multiple BuildDocument candidates found while --artifact-id was omitted. "
+            f"Available artifact IDs: {available}. Pass --artifact-id explicitly."
+        )
+    draft_file = candidates[0]
+    return draft_file.parent.name, draft_file
 
 
 def validate_regression_expectations(
@@ -288,12 +324,14 @@ def main(argv: list[str] | None = None) -> int:
             result = run_diff_workflow(root, repo=args.repo, base=args.base, head=args.head, diff_file=args.diff_file, output_dir=args.output, draft_file=args.draft_file)
             print(json.dumps({"status": result.status, "output_dir": str(result.output_dir), "files": list(result.files)}, ensure_ascii=False, indent=2)); return 0
         if args.command == "lint":
-            artifact_id = args.artifact_id or args.input.resolve().name
             try:
+                artifact_id, draft_file = resolve_artifact_context(
+                    root, args.input, args.artifact_id
+                )
                 result = lint_draft(
                     root,
                     input_dir=args.input,
-                    draft_file=resolve_build_draft(root, artifact_id),
+                    draft_file=draft_file,
                     artifact_id=artifact_id,
                 )
             except CoreBuildError as exc:
@@ -312,12 +350,12 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result, ensure_ascii=False, indent=2), file=sys.stdout if result["status"] == "passed" else sys.stderr)
             return 0 if result["status"] == "passed" else 2 if result["status"] == "blocked" else 1
         if args.command == "build":
-            artifact_id = args.artifact_id or args.input.resolve().name
-            result = build_from_raw_input(root, input_dir=args.input, draft_file=resolve_build_draft(root, artifact_id), output_dir=args.output, artifact_id=artifact_id, generated_at=args.generated_at)
+            artifact_id, draft_file = resolve_artifact_context(root, args.input, args.artifact_id)
+            result = build_from_raw_input(root, input_dir=args.input, draft_file=draft_file, output_dir=args.output, artifact_id=artifact_id, generated_at=args.generated_at)
             print(json.dumps(result, ensure_ascii=False, indent=2)); return 0
         if args.command == "archive":
-            artifact_id = args.artifact_id or args.input.resolve().name
-            result = archive_artifacts(root, input_dir=args.input, draft_file=resolve_build_draft(root, artifact_id), output_dir=args.output, artifact_id=artifact_id, index_path=args.index, generated_at=args.generated_at)
+            artifact_id, draft_file = resolve_artifact_context(root, args.input, args.artifact_id)
+            result = archive_artifacts(root, input_dir=args.input, draft_file=draft_file, output_dir=args.output, artifact_id=artifact_id, index_path=args.index, generated_at=args.generated_at)
             print(json.dumps(result, ensure_ascii=False, indent=2)); return 0
         if args.command == "validate":
             print(json.dumps(validate_output_directory(args.input, repository_root=root), ensure_ascii=False, indent=2)); return 0

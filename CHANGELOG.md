@@ -16,6 +16,7 @@
 ### Fixed
 
 - 正式 Build 准备阶段统一规范化 testcase、Requirement Fact 和 Scenario 的 Evidence `source_refs`，兼容 input-relative、仓库相对和绝对路径；来源不存在或存在多个精确候选时在 Artifact 生成前明确失败。
+- Lint、Build 和 Archive 在 CLI 层统一解析并复用 Artifact Identity；未显式传 ID 且 input basename 无匹配时可恢复唯一 Draft，多候选或显式 ID 缺失时拒绝回退和猜测。
 
 ## [8.7.1] - 2026-08-19
 

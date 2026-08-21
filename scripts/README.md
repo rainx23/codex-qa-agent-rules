@@ -15,6 +15,8 @@
 
 BuildDocument 的 testcase、requirement fact 和 scenario `source_refs` 在 Build 准备阶段统一解析为本次输入已发现来源的绝对路径。相对路径依次按 input directory、仓库根和已发现来源的精确相对别名解析；不存在或多候选时在 Artifact 生成前失败，不使用宽泛后缀匹配。
 
+Lint、Build 和 Archive 在 CLI 层只解析一次 Artifact Identity。显式 `--artifact-id` 始终严格匹配；省略时先兼容 input directory 名称，找不到时仅可恢复 `.qa-work` 中唯一 Draft 的目录名和路径。多个 Draft 并存时拒绝猜测并要求显式指定 ID。
+
 内部 Contract 的 Authoritative/Reference/Derived 边界、Legacy 策略、Validator 职责、Issue Code Inventory 和 Architecture Invariants 统一维护在 `rules/templates/qa-generation-runtime-contract.md`，本 README 不复制 Schema。
 
 ## 维护约束
