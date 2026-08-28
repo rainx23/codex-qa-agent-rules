@@ -18,6 +18,166 @@
 - 正式 Build 准备阶段统一规范化 testcase、Requirement Fact 和 Scenario 的 Evidence `source_refs`，兼容 input-relative、仓库相对和绝对路径；来源不存在或存在多个精确候选时在 Artifact 生成前明确失败。
 - Lint、Build 和 Archive 在 CLI 层统一解析并复用 Artifact Identity；未显式传 ID 且 input basename 无匹配时可恢复唯一 Draft，多候选或显式 ID 缺失时拒绝回退和猜测。
 
+## [9.1.11] - 2026-08-28
+
+### Changed
+
+- 将Runtime Contract确立为模型无关Normal Generation唯一运行协议，固定8阶段、Action Budget、质量裁决边界和Cross-Model Baseline；模型只生成Draft，Core统一裁决质量。
+- AGENTS和testcase-design删除重复计数/生命周期说明，只保留路由、职责与阶段边界；CodeBuddy适配明确为可选增强，不是Core正确性的前提。
+
+### Tests
+
+- 增加模型无关静态契约测试，锁定无模型专用QA分支、固定阶段、统一Action Budget、PASS即END、薄Wrapper和Adapter非Core依赖。
+
+## [9.1.10] - 2026-08-28
+
+### Fixed
+
+- CodeBuddy组合请求固定为 requirement-analysis → Blocking Gate → testcase-design，禁止任务开始时同时激活两个正式Skill；Profile仅在Generation阶段加载，SQL规则仅在`SQL验证 = included`后加载。
+- Runtime Contract补齐`analysis_sections`、`confirmed_scope`、`shared_entry_scope`和`entry_fact_refs`的精确类型、层级、映射方向及最小示例。
+- Core Preflight对上述嵌套Shape返回结构化`REQUIREMENT_FACT_INVALID`，避免错误Shape静默通过或在shared entry规范化时抛出原生TypeError。
+- Evidence excerpt mismatch的Normal路径固定为对照当前Evidence与Draft source_refs修Draft，禁止字符编码调试和临时Python。
+
+### Tests
+
+- 增加8个嵌套Shape正反向Lint案例，并锁定分阶段Skill、SQL/Profile加载时点、Debug边界和Runtime嵌套Contract。
+
+## [9.1.9] - 2026-08-27
+
+### Fixed
+
+- 将正常生成收敛为需求预审与正式生成两阶段读取；Blocking 清零前不加载用例/XMind/Artifact/Runtime 或实现级材料，Debug 行为只由用户明确触发。
+- 固定新独立任务与历史 continuation 边界、repo 根 canonical Draft 路径和一次 Confirm/Build/Validate；禁止 workspace 根枚举、历史 output 格式学习、CLI help、Draft Copy/Search 及 Post-Validate 二次审查。
+- Runtime Contract 提供正常生成唯一命令模板和 Confirm record-file 生命周期；Build/Validate 返回足够时不重读产物，确有不足最多读取一次 generation report。
+
+### Tests
+
+- 锁定 staged reads、current/history 隔离、canonical Draft path、no CLI help、Confirm/Build/Validate 次数和 PASS 即 END。
+
+## [9.1.8] - 2026-08-27
+
+### Fixed
+
+- 明确多个有限 execution scopes 必须在 Evidence Freeze 前整理为独立 Evidence 项、Source Inventory items 和 Requirement Facts；合并规划只消费原子 scope Facts。
+- Core 使用既有 `REQUIREMENT_FACT_INVALID` 拒绝含顿号的复合 execution scope Fact，不修改通用清单解析器，也不自动拆分或创建 Fact。
+
+### Tests
+
+- 覆盖真实复合 Fact 拒绝、三个原子 Fact 的独立 TC、明确合法合并和明确禁止合并，并保持现有 Scope merge 行为。
+
+## [9.1.7] - 2026-08-27
+
+### Fixed
+
+- 收紧 execution scope 合并确认判定：“不允许合并”“不可合并”“不能合并”或“禁止合并”的明确否定优先于肯定子串，避免用户要求分别验证时被错误放行。
+
+### Tests
+
+- 锁定四种否定表达、默认无合并声明、独立 TC 和明确允许合并的正反向行为。
+
+## [9.1.6] - 2026-08-27
+
+### Fixed
+
+- Requirement Coverage Preflight 现在要求 required execution scope 在最终 grouped 业务路径中可独立识别；多个 scope 只有在既有 `requirement.confirmed_scope` 明确允许合并且路径完整显示全部 scope 时才可由同一 TC 覆盖，避免仅在测试点文本中拼接后误通过。
+- 明确正式生成开始后冻结需求来源、用户确认和附件副本；技术 Lint 失败只修 Draft，Evidence 变化必须来自用户新输入、Blocking 回答或明确纠正后重新开始。
+- 明确 Build 返回后 Draft 被事务清理是正常生命周期，成功只依据 CLI exit status、Build 返回结果和五文件输出判断，禁止据此搜索、重写或再次 Build。
+
+### Tests
+
+- 覆盖 scope 单 TC 文本拼接拒绝、独立 scope TC 通过、明确合并通过，以及 Evidence Freeze 和 Draft 生命周期文档契约。
+
+## [9.1.5] - 2026-08-27
+
+### Fixed
+
+- 为正常测试用例生成增加最小读取模式，禁止通过 tests/fixtures、生产 Python、历史 testcases 或其他任务产物学习 BuildDocument；规则开发和排障任务保留显式例外。
+- 在 Runtime Contract 增加自包含的 BuildDocument 最小标准骨架，并确立其为正常生成唯一格式说明来源，避免反向读取 Fixture 或实现代码。
+- 单次正常生成限制为最多 3 次 Lint、1 次 Build、1 次 Validate；校验不收敛时提前停止，Validate 成功后立即结束且不执行仓库级 regression/release 检查。
+
+### Tests
+
+- 锁定正常生成读取白名单/黑名单、开发模式例外、Contract 唯一来源、最小骨架、次数上限、成功停止和 CodeBuddy 薄包装。
+
+## [9.1.4] - 2026-08-27
+
+### Fixed
+
+- 为 qa-rules-validation 的 push 与 pull_request 同步补充 `CODEBUDDY.md`、`.codebuddy/**`、`docs/**` 和 `testcases/**` 触发路径，不改变 job、matrix 或执行命令。
+- 修正 `.codebuddy/README.md` 的旧五 Skill 文案，改为 wrapper 与根 `skills/` 一一对应；移除 templates README 对不存在 `qa-source-models.md` 的引用。
+- 将 `rules/templates` 纳入现有 README governance，并以真实 Markdown link 和定向测试保护 active Contract。
+
+### Tests
+
+- 锁定 push/PR paths 一致、CodeBuddy README 无历史数量、wrapper 一致性及 templates README 真实文件清单。
+
+## [9.1.3] - 2026-08-27
+
+### Fixed
+
+- 将 Formal Index 唯一 Schema 固定为 `Artifact | Archive | Manifest`，并一次性把无历史数据的真实 `testcases/index.md` 从旧 11 列表头迁移为当前三列表头。
+- `_prepare_index()` 对既有文件先校验表头、分隔行和数据行列数，非法 Schema 在 Archive 发布前失败；repository formal-scan 复用同一校验与 Header 事实来源。
+
+### Tests
+
+- 覆盖标准三列、旧 11 列、顺序错误、缺列、错误分隔行、四列数据行、缺失文件自动创建及真实仓库 Index。
+
+## [9.1.2] - 2026-08-27
+
+### Fixed
+
+- 收紧 Source Inventory Contract：字段可完全不存在；一旦存在，每个声明类型必须使用非空 `items` 与有效非空 `source_refs` 对象，旧字符串数组以 `REQUIREMENT_FACT_INVALID` 拒绝。
+- 删除数组格式绕过 Evidence → Inventory 校验的兼容分支；Core 不扫描来源、自动迁移数组或补 Inventory/Fact。当前仓库没有正式归档、testcases 或持久化 Fixture 依赖旧数组。
+
+### Tests
+
+- 增加旧数组、缺 items、缺 source_refs、空 source_refs rejection，并锁定完整新结构与无 source_inventory Draft 继续通过。
+
+## [9.1.1] - 2026-08-27
+
+### Fixed
+
+- 补齐 Evidence 显式列表到 Source Inventory 的完整性门禁：新 Source Inventory 类型项使用既有 `source_refs` 定位完整 excerpt，Core 仅机械解析 `1. xxx` 和 `- xxx`，缺项返回 `SOURCE_INVENTORY_MISSING`。
+- 保持旧字符串数组兼容；未声明为 Source Inventory 的普通说明列表不扫描，不支持 `1、xxx` 或其他列表语法，也不自动补 Inventory/Fact。
+
+### Tests
+
+- Golden E2E 增加编号列表、项目符号列表的 Evidence 定位，覆盖 Evidence 3/Inventory 2、完整清单、同数量错项、普通说明列表不误判和 Draft 不被自动修改。
+
+## [9.1.0] - 2026-08-26
+
+### Added
+
+- BuildDocument 增加可选轻量 `source_inventory`，仅记录原始文本 Evidence 中可直接枚举的 entry、field、scenario 和 execution_scope 字符串清单；不承载业务解释、测试设计或风险信息。
+- Core Preflight 在 Fact Inventory 与 Coverage 前执行 Source → Fact 名称级完整性核对，使用单一 `REQUIREMENT_FACT_MISSING` 报告明确清单漏项，并继续禁止 Core、Profile 或 RiskModel 自动补 Fact。
+
+### Tests
+
+- Golden E2E 增加 Source Inventory，并覆盖 Entry 完整/漏项、Field 漏项、Scenario 漏项、Execution Scope 漏项及同数量不同内容；保留现有 Inventory、Coverage、七分类和 Formal 边界。
+
+## [9.0.1] - 2026-08-26
+
+### Fixed
+
+- 将缺少上下界、包含关系和超界结果的 `numeric-boundaries` 错误 Passed 基线改为业务 Blocking，并使用现有 `UNRESOLVED_BLOCKING` 门禁给出可直接回答的中文确认问题。
+- 为 `metric-without-sql` 补充完成率公式、精度和示例结果，使其继续证明“明确指标不自动触发 SQL验证”；同时明确模糊指标口径与模糊边界结果不得生成正式用例。
+
+### Tests
+
+- 增加模糊/明确边界和模糊/明确指标四种回归覆盖，保持七分类、Requirement Fact、RiskModel、Scenario Contract 与 Formal Archive 边界不变。
+
+## [9.0.0] - 2026-08-26
+
+### Changed
+
+- 固定测试分类由八类调整为七类并保持严格顺序：功能测试、数据测试、异常测试、权限测试、非功能测试、回归测试、SQL验证；删除独立“导出测试”，将导出能力归入功能测试，并将原兼容性分类升级为非功能测试。
+- 非功能测试按明确 Requirement、Confirmation、Diff、代码或历史缺陷证据承载性能、并发、稳定性、兼容性、超时、大数据量和恢复能力风险；Profile 命中不自动生成分类或测试用例。
+- Markdown/XMind、BuildDocument Dimension Scope、Fixture 与 Validator 同步使用七分类；保留现有 `dimension` 字段和唯一常量来源，不新增 Model、Pipeline 或兼容别名分支。
+
+### Tests
+
+- 更新分类顺序、Dimension Scope、Markdown/XMind exact-tree 与 Regression Fixtures，并增加旧“导出测试”“兼容性测试”一级分类拒绝校验及导出归入功能测试的回归覆盖。
+
 ## [8.7.1] - 2026-08-19
 
 ### Changed

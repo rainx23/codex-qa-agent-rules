@@ -12,6 +12,11 @@
       }
     ]
   },
+  "blocking_questions": [
+    {
+      "question": "请补充字段的最小值、最大值、边界是否包含，以及超出范围后的处理方式。"
+    }
+  ],
   "testcases": [
     {
       "primary_dimension": "功能测试",

@@ -1,29 +1,29 @@
 {
   "requirement": {
     "title": "指标非 SQL 校验",
-    "summary": "验证指标非 SQL 校验",
+    "summary": "验证明确完成率口径且不生成 SQL 校验",
     "confirmed_scope": [
       "指标非 SQL 校验"
     ],
     "analysis_sections": [
       {
         "title": "范围",
-        "content": "覆盖指标非 SQL 校验的正常行为与结果。"
+        "content": "完成率按已完成数量除以总数量计算并保留两位小数，不要求数据库 SQL 校验。"
       }
     ]
   },
   "testcases": [
     {
-      "primary_dimension": "功能测试",
+      "primary_dimension": "数据测试",
       "business_path": [
         "指标非 SQL 校验"
       ],
-      "test_point": "指标非 SQL 校验",
+      "test_point": "完成率计算与展示",
       "steps": [
         {
-          "action": "查看统计指标",
+          "action": "准备已完成数量为 3、总数量为 4 的统计数据并查看完成率",
           "expected_results": [
-            "指标值与需求口径一致"
+            "页面完成率显示为 75.00%"
           ]
         }
       ],
@@ -31,7 +31,7 @@
         {
           "path": "tests/fixtures/raw_input_regression/metric-without-sql/requirement-source.md",
           "section": "需求",
-          "excerpt": "查看统计指标"
+          "excerpt": "完成率 = 已完成数量 / 总数量 × 100%，保留两位小数。已完成数量为 3、总数量为 4 时，页面显示 75.00%。"
         }
       ],
       "internal_tags": [

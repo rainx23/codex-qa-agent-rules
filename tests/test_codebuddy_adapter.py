@@ -92,6 +92,11 @@ class CodeBuddyAdapterValidationTests(unittest.TestCase):
     def test_current_repository_adapter_is_valid(self) -> None:
         self.assertEqual(validate_codebuddy_adapter(ROOT), [])
 
+    def test_codebuddy_readme_uses_wrapper_sync_instead_of_stale_count(self) -> None:
+        text=(ROOT/".codebuddy/README.md").read_text(encoding="utf-8")
+        self.assertIn("与根目录正式 `skills/` 保持一一对应",text)
+        self.assertNotIn("仓库五个 Skill",text)
+
     def test_valid_adapter_passes(self) -> None:
         self.assertEqual(validate_codebuddy_adapter(self.root), [])
 

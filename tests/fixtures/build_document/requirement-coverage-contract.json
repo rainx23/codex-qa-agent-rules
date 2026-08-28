@@ -3,7 +3,7 @@
     "title": "交易弹窗均衡收缩完整覆盖",
     "summary": "Requirement Facts 覆盖双环境、九入口、五字段、两条规则和三种场景",
     "confirmed_scope": ["正式交易", "模拟交易", "九个入口", "五个字段", "功能测试", "必要回归"],
-    "analysis_sections": [{"title": "范围", "content": "保留完整枚举，排除数据、异常和兼容性测试。"}],
+    "analysis_sections": [{"title": "范围", "content": "保留完整枚举，排除数据、异常和非功能测试。"}],
     "shared_entry_scope": [
       {
         "name": "交易入口",
@@ -31,10 +31,32 @@
       }
     ]
   },
+  "source_inventory": {
+    "execution_scope": {
+      "items": ["正式交易", "模拟交易"],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 正式交易\n- 模拟交易"}]
+    },
+    "entry": {
+      "items": [
+        "汇总卡片-变仓股弹窗", "主列表-预选中股票弹窗-历程", "主列表-成交股弹窗-历程",
+        "主列表-已买股票弹窗-历程", "主列表-已卖股票弹窗-历程", "汇总-T0底仓弹窗-历程",
+        "汇总-T0股弹窗-历程", "汇总-建加减清弹窗-历程", "报表-投资股票分析-盈利-底仓股-历程"
+      ],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "1. 汇总卡片-变仓股弹窗\n2. 主列表-预选中股票弹窗-历程\n3. 主列表-成交股弹窗-历程\n4. 主列表-已买股票弹窗-历程\n5. 主列表-已卖股票弹窗-历程\n6. 汇总-T0底仓弹窗-历程\n7. 汇总-T0股弹窗-历程\n8. 汇总-建加减清弹窗-历程\n9. 报表-投资股票分析-盈利-底仓股-历程"}]
+    },
+    "field": {
+      "items": ["买卖时额", "买卖时均价", "买卖股数", "变仓额", "变仓股数"],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "- 买卖时额\n- 买卖时均价\n- 买卖股数\n- 变仓额\n- 变仓股数"}]
+    },
+    "scenario": {
+      "items": ["左短右长", "左长右短", "左右等长"],
+      "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "- 左短右长\n- 左长右短\n- 左右等长"}]
+    }
+  },
   "requirement_fact_inventory": {"execution_scope": 2, "entry": 9, "field": 5, "behavior": 2, "scenario": 3, "exclusion": 3},
   "requirement_facts": [
-    {"fact_id": "RF-EXEC-FORMAL", "type": "execution_scope", "title": "正式交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式和模拟交易。"}]},
-    {"fact_id": "RF-EXEC-SIM", "type": "execution_scope", "title": "模拟交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式和模拟交易。"}]},
+    {"fact_id": "RF-EXEC-FORMAL", "type": "execution_scope", "title": "正式交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式交易和模拟交易。"}]},
+    {"fact_id": "RF-EXEC-SIM", "type": "execution_scope", "title": "模拟交易", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "涉及正式交易和模拟交易。"}]},
     {"fact_id": "RF-ENTRY-01", "type": "entry", "title": "汇总卡片-变仓股弹窗", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "1. 汇总卡片-变仓股弹窗"}]},
     {"fact_id": "RF-ENTRY-02", "type": "entry", "title": "主列表-预选中股票弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "2. 主列表-预选中股票弹窗-历程"}]},
     {"fact_id": "RF-ENTRY-03", "type": "entry", "title": "主列表-成交股弹窗-历程", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md", "excerpt": "3. 主列表-成交股弹窗-历程"}]},
@@ -54,17 +76,16 @@
     {"fact_id": "RF-SCENARIO-LSRL", "type": "scenario", "title": "左短右长", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
     {"fact_id": "RF-SCENARIO-LLRS", "type": "scenario", "title": "左长右短", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
     {"fact_id": "RF-SCENARIO-EQUAL", "type": "scenario", "title": "左右等长", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "左短右长、左长右短、左右等长都必须提供具体数值。"}]},
-    {"fact_id": "RF-EXCLUDE-DATA", "type": "exclusion", "title": "排除数据测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]},
-    {"fact_id": "RF-EXCLUDE-EXCEPTION", "type": "exclusion", "title": "排除异常测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]},
-    {"fact_id": "RF-EXCLUDE-COMPAT", "type": "exclusion", "title": "排除兼容性测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和兼容性测试。"}]}
+    {"fact_id": "RF-EXCLUDE-DATA", "type": "exclusion", "title": "排除数据测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和非功能测试。"}]},
+    {"fact_id": "RF-EXCLUDE-EXCEPTION", "type": "exclusion", "title": "排除异常测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和非功能测试。"}]},
+    {"fact_id": "RF-EXCLUDE-NONFUNCTIONAL", "type": "exclusion", "title": "排除非功能测试", "source_refs": [{"path": "tests/fixtures/raw_input_regression/requirement-coverage-contract/user-confirmation.md", "excerpt": "不涉及数据测试、异常测试和非功能测试。"}]}
   ],
   "dimension_scope": [
     {"dimension": "功能测试", "status": "included", "reason": "展示规则直接支持", "requirement_fact_refs": ["RF-BEHAVIOR-LONGER-FIRST", "RF-BEHAVIOR-BALANCED"]},
     {"dimension": "数据测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-DATA"]},
     {"dimension": "异常测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-EXCEPTION"]},
     {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及"},
-    {"dimension": "导出测试", "status": "not_applicable", "reason": "入口包含导出预览但未修改导出规则"},
-    {"dimension": "兼容性测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-COMPAT"]},
+    {"dimension": "非功能测试", "status": "excluded", "reason": "用户明确排除", "requirement_fact_refs": ["RF-EXCLUDE-NONFUNCTIONAL"]},
     {"dimension": "回归测试", "status": "included", "reason": "用户要求必要回归"},
     {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及"}
   ],

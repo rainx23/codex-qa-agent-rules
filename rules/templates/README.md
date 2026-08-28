@@ -1,8 +1,18 @@
-# QA 源模型模板
+# QA 运行契约模板
 
-本目录提供 CodeBuddy 与 Codex 生成正式源模型前必须读取的精简语义契约。模板只描述语义字段职责；版本、Hash、Evidence 行号、计数、稳定编号和表现层产物由正式构建器生成。
+## 目录定位
 
-- `qa-source-models.md`：Requirement、Risk、Testcase 三类源模型的当前字段清单和最小示例。
-- `qa-generation-runtime-contract.md`：CodeBuddy/Codex 正式生成时唯一需要追加加载的低冗余运行清单。
-- 模板不得复制生成后的 JSON Schema，也不得包含已废弃字段示例。
-- 模板更新后必须执行 Skill 契约扫描、内存 Schema 检查和完整单元测试。
+本目录只保存 CodeBuddy 与 Codex 正式生成时使用的精简运行契约，不保存源模型副本或生成后的 JSON Schema。
+
+## 主要内容
+
+- [qa-generation-runtime-contract.md](qa-generation-runtime-contract.md)：正式生成、校验和归档共享的低冗余运行 Contract。
+
+## 使用入口
+
+正式 Skill 按需引用上述运行契约；普通用户无需直接维护。
+
+## 维护约束
+
+- README 只列出当前真实存在的 active Contract。
+- Contract 更新后必须执行 `python scripts/qa_repo.py release`。

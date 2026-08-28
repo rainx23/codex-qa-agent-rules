@@ -6,7 +6,7 @@
     "analysis_sections": [
       {
         "title": "范围",
-        "content": "包含功能和必要回归；明确排除数据、异常和兼容性测试。"
+        "content": "包含功能和必要回归；明确排除数据、异常和非功能测试。"
       }
     ]
   },
@@ -15,8 +15,7 @@
     {"dimension": "数据测试", "status": "excluded", "reason": "用户确认本次不涉及数据测试，具体数值只用于验证 UI 展示"},
     {"dimension": "异常测试", "status": "excluded", "reason": "用户确认本次不涉及异常测试"},
     {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限变化"},
-    {"dimension": "导出测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及导出"},
-    {"dimension": "兼容性测试", "status": "excluded", "reason": "用户确认本次不涉及兼容性测试"},
+    {"dimension": "非功能测试", "status": "excluded", "reason": "用户确认本次不涉及非功能测试"},
     {"dimension": "回归测试", "status": "included", "reason": "用户确认需要必要回归且同一规则影响两个既有入口"},
     {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库验证"}
   ],
@@ -96,7 +95,7 @@
       "source_refs": [
         {
           "path": "tests/fixtures/raw_input_regression/dimension-scope-trading-ui/user-confirmation.md",
-          "excerpt": "本次只需要功能测试和必要回归测试。不涉及数据测试、异常测试和兼容性测试。正式交易和模拟交易需要分别形成可见用例。"
+          "excerpt": "本次只需要功能测试和必要回归测试。不涉及数据测试、异常测试和非功能测试。正式交易和模拟交易需要分别形成可见用例。"
         }
       ]
     }

@@ -29,10 +29,10 @@ class RiskModelTestcaseIntegrationTests(unittest.TestCase):
         self.assertEqual([], metadata["dependencies"])
 
     def test_risk_focus_pass_is_optional_and_requirement_authoritative(self) -> None:
-        self.assertIn("## Optional Risk Focus Pass", self.skill_text)
+        self.assertIn("## 可选风险关注补充（Optional Risk Focus Pass）", self.skill_text)
         self.assertIn("未提供 RiskModel 时完全跳过", self.skill_text)
-        self.assertIn("### Requirement > RiskModel", self.skill_text)
-        self.assertIn("Requirement、当前有效用户确认和明确 Diff/代码事实始终高于 RiskModel", self.skill_text)
+        self.assertIn("### 原始需求优先于风险分析结果（Requirement > RiskModel）", self.skill_text)
+        self.assertIn("原始需求、当前有效用户确认和明确 Diff/代码事实始终高于风险分析结果", self.skill_text)
         self.assertIn("不得因缺少 RiskModel 提问、Blocking 或自动调用风险分析 Skill", self.skill_text)
 
     def test_risk_focus_is_limited_to_existing_planning_surfaces(self) -> None:
@@ -49,7 +49,7 @@ class RiskModelTestcaseIntegrationTests(unittest.TestCase):
 
     def test_risk_model_does_not_enter_runtime_or_artifact_contracts(self) -> None:
         self.assertIn(
-            "RiskModel 不写入 `BuildDocument`、Evidence、Artifact、XMind、Local Five Files 或 Formal Archive",
+            "风险分析结果不写入用例生成草稿数据（BuildDocument）、需求依据、生成产物（Artifact）、XMind、Local 五文件或正式归档（Formal Archive）",
             self.skill_text,
         )
         document = (ROOT / "scripts/qa_core/document.py").read_text(encoding="utf-8")

@@ -29,6 +29,7 @@ CORE_NAMES = (
     "evidence-traceability.md", "generation-report.md",
 )
 FORMAL_NAMES = ("manifest.json", "delivery-summary.md", "archive-audit.json")
+TESTCASE_INDEX_HEADER = ("Artifact", "Archive", "Manifest")
 
 
 def _hash(path: Path) -> str:
@@ -117,9 +118,38 @@ def validate_formal_archive(archive: Path) -> dict[str, Any]:
     return manifest
 
 
+def validate_testcase_index(index: Path) -> list[str]:
+    if not index.is_file():
+        return [f"{index}: index missing"]
+    rows: list[tuple[int, list[str]]] = []
+    started = False
+    for line_no, line in enumerate(index.read_text(encoding="utf-8-sig").splitlines(), 1):
+        stripped = line.strip()
+        if stripped.startswith("|") and stripped.endswith("|"):
+            rows.append((line_no, [cell.strip() for cell in stripped[1:-1].split("|")]))
+            started = True
+        elif started:
+            break
+    expected = "、".join(TESTCASE_INDEX_HEADER)
+    if len(rows) < 2 or tuple(rows[0][1]) != TESTCASE_INDEX_HEADER:
+        return [f"{index}: testcases/index.md 表头不符合当前正式归档索引结构，期望 3 列：{expected}。"]
+    if len(rows[1][1]) != 3 or any(not re.fullmatch(r":?-{3,}:?", cell) for cell in rows[1][1]):
+        return [f"{index}: testcases/index.md 分隔行必须与 3 列 Schema 一致。"]
+    for line_no, cells in rows[2:]:
+        if len(cells) != 3:
+            return [f"{index}: testcases/index.md 第 {line_no} 行与当前 Schema 不一致，必须为 3 列。"]
+    return []
+
+
 def _prepare_index(index: Path, artifact_id: str, archive: Path) -> tuple[Path, str]:
-    header = "# Testcase Index\n\n| Artifact | Archive | Manifest |\n|---|---|---|\n"
-    current = index.read_text(encoding="utf-8-sig") if index.is_file() else header
+    header = "# Testcase Index\n\n| " + " | ".join(TESTCASE_INDEX_HEADER) + " |\n| " + " | ".join("---" for _ in TESTCASE_INDEX_HEADER) + " |\n"
+    if index.is_file():
+        errors = validate_testcase_index(index)
+        if errors:
+            raise _failure("ARCHIVE_INDEX_UPDATE_FAILED", errors[0])
+        current = index.read_text(encoding="utf-8-sig")
+    else:
+        current = header
     if re.search(rf"^\|\s*{re.escape(artifact_id)}\s*\|", current, re.MULTILINE):
         raise _failure("ARCHIVE_INDEX_UPDATE_FAILED", f"Artifact already exists in Index: {artifact_id}")
     row = f"| {artifact_id} | {archive.as_posix()} | {(archive / 'manifest.json').as_posix()} |\n"

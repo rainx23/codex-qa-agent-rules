@@ -3,9 +3,9 @@ name: qa-risk-analysis
 description: 根据 RequirementModel 识别通用软件质量风险并输出六字段 RiskModel，不生成或执行测试。Analyze general software quality risks and testing focus without domain-specific rules.
 ---
 
-# QA Risk Analysis
+# QA 风险分析
 
-只执行 `RequirementModel → RiskModel` 的只读质量风险分析。不得生成测试用例，不得执行测试，不得修改 Artifact，也不得调用其他 Skill 或 QA CLI。
+只执行从需求分析输入到风险分析结果（RiskModel）的只读质量风险分析。不得生成测试用例、执行测试或修改生成产物（Artifact）。
 
 ## 输入边界
 
@@ -40,9 +40,9 @@ description: 根据 RequirementModel 识别通用软件质量风险并输出六�
 6. 为风险列出测试关注方向，不展开为操作步骤、预期结果或测试用例。
 7. 按 priority、risk_level 和需求中的业务顺序稳定排列 RiskModel。
 
-## RiskModel
+## 风险分析结果（RiskModel）
 
-RiskModel 是风险项列表。每个风险项只能包含以下六个字段：
+风险分析结果是风险项列表。每个风险项只能包含以下六个真实字段：
 
 - `risk_level`
 - `risk_type`

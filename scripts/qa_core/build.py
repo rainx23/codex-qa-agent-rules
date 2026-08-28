@@ -100,8 +100,12 @@ def _normalize_document_evidence_paths(
 ) -> None:
     """Canonicalize existing source_refs in memory without changing the schema."""
 
+    inventory_specs = [
+        spec for spec in document.source_inventory.values() if isinstance(spec, dict)
+    ]
     for collection in (
         document.testcases, document.requirement_facts, document.scenario_requirements,
+        inventory_specs,
     ):
         for item in collection:
             refs = item.get("source_refs")

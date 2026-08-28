@@ -37,6 +37,8 @@ REQUIREMENT_FACT_TYPES = frozenset({
     "execution_scope", "entry", "field", "behavior", "scenario", "exclusion",
 })
 REQUIREMENT_FACT_STATUSES = frozenset({"required", "superseded"})
+SOURCE_INVENTORY_TYPES = frozenset({"entry", "field", "scenario", "execution_scope"})
+EXPLICIT_SOURCE_LIST_RE = re.compile(r"^\s*(?:\d+\.\s+|-\s+)(?P<item>.+?)\s*$")
 
 
 def normalize_once(document: BuildDocument) -> None:
@@ -47,7 +49,7 @@ def normalize_once(document: BuildDocument) -> None:
     for index, testcase in enumerate(document.testcases, 1):
         testcase["testcase_id"] = f"TC{index:03d}"
         testcase.setdefault("internal_tags", [])
-    document.ordered_outline = _build_outline(document)
+    document.ordered_outline = [] if _requirement_shape_issues(document) else _build_outline(document)
     document.generation_metadata["normalization_count"] = 1
 
 
@@ -261,7 +263,10 @@ def preflight_once(
     document: BuildDocument, source_paths: set[Path],
     source_texts: dict[Path, str | None] | None = None,
 ) -> list[dict[str, str]]:
-    issues: list[dict[str, str]] = []
+    issues = _requirement_shape_issues(document)
+    if issues:
+        document.generation_metadata["preflight_count"] = 1
+        return issues
     if document.blocking_questions:
         issues.append({"code": "UNRESOLVED_BLOCKING", "message": "存在未解决的真实业务阻断项"})
     if not document.testcases:
@@ -290,6 +295,40 @@ def preflight_once(
         [str(testcase.get("testcase_id", "")) for testcase in document.testcases],
     )
     document.generation_metadata["preflight_count"] = 1
+    return issues
+
+
+def _requirement_shape_issues(document: BuildDocument) -> list[dict[str, str]]:
+    requirement, issues = document.requirement, []
+    def invalid(message: str) -> None:
+        issues.append({"code": "REQUIREMENT_FACT_INVALID", "message": message})
+
+    if "analysis_sections" in requirement:
+        sections = requirement["analysis_sections"]
+        if not isinstance(sections, list) or any(not isinstance(item, dict) for item in sections):
+            invalid("analysis_sections 必须是由对象组成的数组，每项包含字符串 title 和 content。")
+        elif any(not isinstance(item.get("title"), str) or not isinstance(item.get("content"), str) for item in sections):
+            invalid("analysis_sections 每项都必须包含字符串 title 和 content。")
+    if "confirmed_scope" in requirement:
+        scope = requirement["confirmed_scope"]
+        if not isinstance(scope, list) or any(not isinstance(item, str) for item in scope):
+            invalid("confirmed_scope 必须是字符串数组。")
+    if "shared_entry_scope" in requirement:
+        shared = requirement["shared_entry_scope"]
+        if not isinstance(shared, list) or any(not isinstance(section, dict) for section in shared):
+            invalid("shared_entry_scope 必须是 section 对象数组，每个 section 包含字符串 name 和 groups 数组。")
+        else:
+            for section in shared:
+                groups = section.get("groups")
+                if not isinstance(section.get("name"), str) or not isinstance(groups, list) or any(not isinstance(group, dict) for group in groups):
+                    invalid("shared_entry_scope section 必须包含字符串 name 和 group 对象数组 groups。")
+                    continue
+                for group in groups:
+                    entries, mapping = group.get("entries"), group.get("entry_fact_refs", {})
+                    if not isinstance(group.get("name"), str) or not isinstance(entries, list) or any(not isinstance(entry, str) for entry in entries):
+                        invalid("shared_entry_scope group 必须包含字符串 name 和字符串数组 entries。")
+                    if not isinstance(mapping, dict) or any(not isinstance(key, str) or not isinstance(value, str) for key, value in mapping.items()):
+                        invalid("entry_fact_refs 必须是「入口名称 → Requirement Fact ID」字符串对象映射。")
     return issues
 
 
@@ -373,6 +412,98 @@ def _string_refs(
     return result
 
 
+def _explicit_item_key(value: Any) -> str:
+    return re.sub(r"\s+", "", normalize_evidence_text(str(value))).rstrip("：:").casefold()
+
+
+def _validate_source_inventory(
+    document: BuildDocument, required: dict[str, dict[str, Any]],
+    source_paths: set[Path], source_texts: dict[Path, str | None] | None,
+    issues: list[dict[str, str]],
+) -> None:
+    if not document.source_inventory:
+        return
+    labels = {"entry": "入口", "field": "字段", "scenario": "场景", "execution_scope": "执行范围"}
+    for fact_type, spec in document.source_inventory.items():
+        if fact_type not in SOURCE_INVENTORY_TYPES:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": f"source_inventory {fact_type}: unsupported type",
+            })
+            continue
+        if not isinstance(spec, dict):
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": "当前明确需求清单缺少 items/source_refs 对象结构，无法验证其是否完整，请重新生成需求分析结果。",
+            })
+            continue
+        items, refs = spec.get("items"), spec.get("source_refs")
+        if not isinstance(items, list) or not items:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": f"source_inventory {fact_type}: items must be a non-empty string list",
+            })
+            continue
+        evidence_issues: list[dict[str, str]] = []
+        _validate_testcase_evidence(
+            {"testcase_id": f"source_inventory:{fact_type}", "source_refs": refs},
+            source_paths, evidence_issues, source_texts,
+        )
+        if evidence_issues:
+            issues.append({
+                "code": "REQUIREMENT_FACT_SOURCE_INVALID",
+                "message": f"source_inventory {fact_type}: " + "; ".join(item["message"] for item in evidence_issues),
+            })
+            continue
+        declared_items = [
+            match.group("item")
+            for ref in refs
+            for line in str(ref.get("excerpt", "")).splitlines()
+            if (match := EXPLICIT_SOURCE_LIST_RE.fullmatch(line))
+        ]
+        declared_list_keys = {_explicit_item_key(item) for item in declared_items}
+        if not declared_list_keys:
+            issues.append({
+                "code": "REQUIREMENT_FACT_SOURCE_INVALID",
+                "message": f"source_inventory {fact_type}: 指定 Evidence 片段没有支持的显式清单。",
+            })
+            continue
+        fact_titles = {
+            _explicit_item_key(item.get("title", ""))
+            for item in required.values() if item.get("type") == fact_type
+        }
+        seen: set[str] = set()
+        for item in items:
+            key = _explicit_item_key(item) if isinstance(item, str) else ""
+            if not key or key in seen:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_INVALID",
+                    "message": f"source_inventory {fact_type}: item must be a unique non-empty string",
+                })
+                continue
+            seen.add(key)
+            if key not in declared_list_keys:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_SOURCE_INVALID",
+                    "message": f"当前明确需求清单中的{labels[fact_type]}「{item}」未在指定 Evidence 清单中找到。",
+                })
+            elif key not in fact_titles:
+                issues.append({
+                    "code": "REQUIREMENT_FACT_MISSING",
+                    "message": f"原始需求明确包含{labels[fact_type]}「{item}」，但当前需求事实清单未包含该项，存在漏测风险，请补充后再继续生成用例。",
+                })
+        reported: set[str] = set()
+        for title in declared_items:
+            missing = _explicit_item_key(title)
+            if missing in seen or missing in reported:
+                continue
+            reported.add(missing)
+            issues.append({
+                "code": "SOURCE_INVENTORY_MISSING",
+                "message": f"原始需求指定的{labels[fact_type]}清单明确列出了「{title}」，但当前明确需求清单未包含该项，请重新补齐需求分析结果。",
+            })
+
+
 def _validate_requirement_coverage(
     document: BuildDocument, source_paths: set[Path], issues: list[dict[str, str]],
     source_texts: dict[Path, str | None] | None,
@@ -381,7 +512,7 @@ def _validate_requirement_coverage(
         has_refs = any(testcase.get("requirement_fact_refs") for testcase in document.testcases)
         has_refs = has_refs or any(item.get("requirement_fact_refs") for item in document.dimension_scope)
         has_refs = has_refs or any(item.get("requirement_fact_refs") for item in document.scenario_requirements)
-        if document.requirement_fact_inventory or has_refs:
+        if document.source_inventory or document.requirement_fact_inventory or has_refs:
             issues.append({
                 "code": "REQUIREMENT_FACT_INVALID",
                 "message": "Requirement Fact references or inventory require requirement_facts",
@@ -400,6 +531,12 @@ def _validate_requirement_coverage(
             issues.append({
                 "code": "REQUIREMENT_FACT_INVALID",
                 "message": f"{fact_id or '<empty>'}: invalid type, title or status",
+            })
+            continue
+        if fact_type == "execution_scope" and "、" in title:
+            issues.append({
+                "code": "REQUIREMENT_FACT_INVALID",
+                "message": f"执行范围「{title}」包含多个并列范围，请在需求事实中拆分为独立 execution_scope。",
             })
             continue
         if fact_id in facts:
@@ -429,6 +566,10 @@ def _validate_requirement_coverage(
         fact_id: item for fact_id, item in facts.items()
         if str(item.get("status", "required")) == "required"
     }
+    source_inventory_issue_count = len(issues)
+    _validate_source_inventory(document, required, source_paths, source_texts, issues)
+    if len(issues) > source_inventory_issue_count:
+        return
     inventory_issue_count = len(issues)
     if document.requirement_fact_inventory:
         actual = {
@@ -450,20 +591,37 @@ def _validate_requirement_coverage(
         return
 
     testcase_coverage: set[str] = set()
+    scope_structure_coverage: dict[str, list[bool]] = {}
+    confirmed_scope = [str(item) for item in document.requirement.get("confirmed_scope", [])]
+    scope_merge_denied = any(
+        marker in item for item in confirmed_scope
+        for marker in ("不允许合并", "不可合并", "不能合并", "禁止合并")
+    )
+    scope_merge_allowed = not scope_merge_denied and any(
+        marker in item
+        for item in confirmed_scope
+        for marker in ("允许合并", "可以合并", "可合并")
+    )
     for testcase in document.testcases:
         owner = str(testcase.get("test_point", "testcase"))
         refs = _string_refs(testcase.get("requirement_fact_refs", []), owner, facts, issues)
         testcase_coverage.update(refs)
+        scope_refs = [fact_id for fact_id in refs if facts[fact_id].get("type") == "execution_scope"]
+        grouped_scope = _outline_group_title(testcase)
         shallow = "\n".join([
             *(str(value) for value in testcase.get("business_path", [])), owner,
         ])
-        for fact_id in refs:
+        for fact_id in scope_refs:
             fact = facts[fact_id]
-            if fact.get("type") == "execution_scope" and str(fact.get("title", "")) not in shallow:
+            title = str(fact.get("title", ""))
+            if title not in shallow:
                 issues.append({
                     "code": "REQUIREMENT_FACT_NOT_COVERED",
                     "message": f"{fact_id}: execution scope is not visible in {owner}",
                 })
+            scope_structure_coverage.setdefault(fact_id, []).append(
+                title in grouped_scope and (len(scope_refs) == 1 or scope_merge_allowed),
+            )
 
     scenario_planning: set[str] = set()
     for scenario in document.scenario_requirements:
@@ -507,9 +665,25 @@ def _validate_requirement_coverage(
                     })
                 entry_planning.update(refs)
 
+    missing_scope_ids = [
+        fact_id for fact_id, fact in required.items()
+        if fact.get("type") == "execution_scope"
+        and fact_id in testcase_coverage
+        and not any(scope_structure_coverage.get(fact_id, []))
+    ]
     for fact_id, fact in required.items():
         fact_type = str(fact.get("type"))
-        if fact_type in {"execution_scope", "field", "behavior"} and fact_id not in testcase_coverage:
+        if fact_type == "execution_scope" and fact_id not in testcase_coverage:
+            issues.append({"code": "REQUIREMENT_FACT_NOT_COVERED", "message": fact_id})
+        elif fact_type == "execution_scope" and fact_id in missing_scope_ids and fact_id == missing_scope_ids[0]:
+            titles = "」、「".join(
+                str(required[item_id]["title"]) for item_id in missing_scope_ids
+            )
+            issues.append({
+                "code": "REQUIREMENT_FACT_NOT_COVERED",
+                "message": f"需求要求分别覆盖执行范围「{titles}」，但当前用例没有让这些范围在最终结构中独立可识别，请拆分用例或提供明确的合并依据。",
+            })
+        elif fact_type in {"field", "behavior"} and fact_id not in testcase_coverage:
             issues.append({"code": "REQUIREMENT_FACT_NOT_COVERED", "message": fact_id})
         elif fact_type == "entry" and fact_id not in entry_planning:
             issues.append({"code": "REQUIREMENT_FACT_NOT_PLANNED", "message": fact_id})

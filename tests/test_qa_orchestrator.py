@@ -68,7 +68,7 @@ class QAOrchestratorTests(unittest.TestCase):
         self.assertNotIn("testcase.xmind", self.skill_text)
 
     def test_orchestrator_is_plan_only_and_framework_free(self) -> None:
-        self.assertIn("只生成 WorkflowPlan", self.skill_text)
+        self.assertIn("只生成工作流计划（WorkflowPlan）", self.skill_text)
         self.assertIn("不得执行计划中的 Skill", self.skill_text)
         self.assertNotIn("LangChain", self.skill_text)
         self.assertNotIn("LangGraph", self.skill_text)

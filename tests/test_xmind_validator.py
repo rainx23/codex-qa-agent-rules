@@ -35,6 +35,11 @@ class XMindValidatorTests(unittest.TestCase):
     def test_05_illegal_dimension(self):
         self.assert_invalid(VALID.replace("功能测试", "随意测试"), "非法测试维度")
 
+    def test_05_removed_dimensions_are_illegal(self):
+        for removed in ("导出测试", "兼容性测试"):
+            with self.subTest(removed=removed):
+                self.assert_invalid(VALID.replace("功能测试", removed), "非法测试维度")
+
     def test_06_tab_indentation(self):
         self.assert_invalid(VALID.replace("    - 功能测试", "\t- 功能测试"), "Tab")
 

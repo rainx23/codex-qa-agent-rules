@@ -34,7 +34,7 @@ class QARiskAnalysisTests(unittest.TestCase):
         self.assertEqual("all", metadata["domain"])
 
     def test_risk_model_has_exactly_six_fields(self) -> None:
-        section = self.skill_text.split("## RiskModel", 1)[1].split("## 输出格式", 1)[0]
+        section = self.skill_text.split("## 风险分析结果（RiskModel）", 1)[1].split("## 输出格式", 1)[0]
         fields = re.findall(r"^- `([a-z_]+)`$", section, flags=re.MULTILINE)
         self.assertEqual([
             "risk_level", "risk_type", "affected_area",
@@ -50,10 +50,10 @@ class QARiskAnalysisTests(unittest.TestCase):
             self.assertIn(f"`{risk_type}`", self.skill_text)
 
     def test_skill_is_read_only_and_domain_neutral(self) -> None:
-        self.assertIn("只执行 `RequirementModel → RiskModel`", self.skill_text)
+        self.assertIn("只执行从需求分析输入到风险分析结果（RiskModel）", self.skill_text)
         self.assertIn("不得生成测试用例", self.skill_text)
-        self.assertIn("不得执行测试", self.skill_text)
-        self.assertIn("不得修改 Artifact", self.skill_text)
+        self.assertIn("不得生成测试用例、执行测试", self.skill_text)
+        self.assertIn("修改生成产物（Artifact）", self.skill_text)
         for forbidden in ("股票", "物流", "支付", "LangChain", "LangGraph", "RAG"):
             self.assertNotIn(forbidden, self.skill_text)
 

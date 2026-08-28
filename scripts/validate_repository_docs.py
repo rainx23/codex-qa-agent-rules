@@ -13,7 +13,7 @@ from console_utils import configure_utf8_console
 
 
 REQUIRED_README_DIRECTORIES = (
-    "skills", "rules", "rules/core", "rules/profiles",
+    "skills", "rules", "rules/core", "rules/profiles", "rules/templates",
     "scripts", "tests", "testcases", "docs/codex",
     ".codebuddy",
 )

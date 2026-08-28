@@ -1,14 +1,14 @@
 # Codex QA Agent Rules
 
-这是面向软件测试工作的 QA 分析、需求覆盖和 XMind 测试用例生成框架，同时支持 Codex 和 CodeBuddy。普通用户直接通过自然语言提供禅道需求、当前聊天、截图、附件、Diff 或补充确认，即可完成正式 QA 工作流；不需要理解或手工维护 JSON、`BuildDocument`、CLI 和内部草稿。
+这是面向软件测试工作的 QA 分析、需求覆盖和 XMind 测试用例生成框架，同时支持 Codex 和 CodeBuddy。普通用户直接通过自然语言提供禅道需求、当前聊天、截图、附件、Diff 或补充确认，即可完成正式 QA 工作流；不需要理解或手工维护 JSON、用例生成草稿数据（`BuildDocument`）、CLI 和内部字段。
 
 ## 当前状态
 
-核心框架已通过真实业务需求 Final Acceptance，当前进入稳定维护状态。默认不再主动增加新的 Scope、Requirement Fact、Scenario、Validator、Builder 或 XMind 层级；后续主要处理真实 Bug、兼容修复和明确的新需求。
+核心框架已通过真实业务需求验收，当前进入稳定维护状态。默认不再主动增加新的范围类型、需求事实项、场景类型、检查器或 XMind 层级；后续主要处理真实 Bug、兼容修复和明确的新需求。
 
 - 当前版本以 [RULE_VERSION](RULE_VERSION) 为唯一来源。
 - 完整版本历史以 [CHANGELOG.md](CHANGELOG.md) 为准。
-- 内部 Contract、Validator 和运行边界以 [QA 日常生成最小契约](rules/templates/qa-generation-runtime-contract.md) 为准，README 不复制内部 Schema。
+- 内部数据契约、检查器和运行边界以 [QA 日常生成最小契约](rules/templates/qa-generation-runtime-contract.md) 为准，README 不复制内部 Schema。
 
 ## 核心能力
 
@@ -17,10 +17,31 @@
 | 需求预审 | 找出冲突、遗漏和真正待确认问题 | 预审结果、确认模板 |
 | 需求分析 | 保留明确需求事实，分析业务范围、影响、风险和回归 | 需求分析报告 |
 | Workflow 规划 | 基于 Skill Metadata 理解 QA 任务并规划后续能力，不执行 Skill | WorkflowPlan |
-| 质量风险分析 | 从 RequirementModel 识别通用软件质量风险，不生成或执行测试 | RiskModel |
-| 测试设计与需求覆盖 | 规划执行范围、测试维度、真实入口和具体场景，并检查已识别事实是否落入测试 | 内部测试 Draft |
-| 测试用例与 XMind | Draft Lint 通过后只执行一次正式 Build，再 Validate | Local 五文件与一个 XMind |
+| 质量风险分析 | 从需求分析结果识别通用软件质量风险，不生成或执行测试 | 风险分析结果（RiskModel） |
+| 测试设计与需求覆盖 | 规划执行范围、测试分类、真实入口和具体场景，并检查需求事实是否落入测试 | 内部用例草稿 |
+| 测试用例与 XMind | 生成前检查通过后只执行一次正式生成，再校验 | Local 五文件与一个 XMind |
 | 代码 Diff 分析 | 根据代码变化输出影响和测试点 | Diff 分析报告 |
+
+## 测试人员版流程
+
+原始需求 → 提取原始需求明确清单 → 拆成需求事实项 → 补充风险分析 → 设计测试用例 → 生成前检查 → 生成 Markdown/XMind → 按需正式归档。
+
+## 术语速查
+
+| 测试人员看到的名称 | 工程名 | 简单解释 |
+| --- | --- | --- |
+| 测试分类范围 | Dimension Scope | 决定本次需要覆盖哪些固定测试分类 |
+| 原始需求明确清单 | Source Inventory | 记录需求原文明列的入口、字段、场景和执行范围，防止漏项 |
+| 需求事实项 | Requirement Fact | 从需求中拆出的一个明确、可追踪要求 |
+| 需求事实清单统计 | Requirement Fact Inventory | 统计当前拆出了多少入口、字段、场景等事实项 |
+| 执行范围 | Execution Scope | 说明在哪些环境、模式、角色或平台下执行 |
+| 页面/入口范围 | Entry Scope | 说明在哪些页面、弹窗、Tab 或入口中验证 |
+| 必测场景清单 | Scenario Contract | 记录需求明确要求必须覆盖的具体场景 |
+| 生成前检查 | Core Preflight | 正式生成 Markdown/XMind 前检查完整性、来源和可执行性 |
+| 必须先确认的问题 | Blocking | 信息不足时暂停生成，先确认后再继续 |
+| 需求依据 | Evidence | 说明事实项或用例来自哪段真实需求或确认记录 |
+| 正式归档 | Formal Archive | 保存最终通过校验的产物及其需求依据 |
+| 风险分析结果 | RiskModel | 帮助补充测试关注点，但不能新增需求事实 |
 
 ## 适用场景
 
@@ -41,7 +62,7 @@
 
 > 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求并编写测试用例，有真正待确认点先集中确认，确认后生成并校验XMind。
 
-“当前需求”可以来自禅道 MCP、当前聊天文字、截图、附件、用户补充、明确提供的本地需求内容或这些来源的组合。Agent 负责整理正式 Evidence，普通用户无需提前创建 `qa-inputs`、`requirement-source.md` 或 `user-confirmation.md`。
+“当前需求”可以来自禅道 MCP、当前聊天文字、截图、附件、用户补充、明确提供的本地需求内容或这些来源的组合。Agent 负责整理正式需求依据（Evidence），普通用户无需提前创建 `qa-inputs`、`requirement-source.md` 或 `user-confirmation.md`。
 
 ## Codex / CodeBuddy 提示词用法
 
@@ -71,7 +92,7 @@
 | Formal 正式归档 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，分析当前需求并编写测试用例，校验通过后执行Formal正式归档。 |
 | 校验已有用例 | 请根据仓库规则 `xxxx\codex-qa-agent-rules`，校验当前已生成的测试用例和XMind，检查结构、Evidence、覆盖范围和正式产物是否符合规则，不重新设计测试用例。 |
 
-“直接生成”不会跳过真正业务 Blocking；存在影响测试结论的问题时，Agent 仍会先集中确认。用户直接在聊天中回答即可，Agent 负责保存确认 Evidence，不要求用户创建 `user-confirmation.md`。
+“直接生成”不会跳过必须先确认的问题（Blocking）；存在影响测试结论的信息缺口时，Agent 仍会先集中确认。用户直接在聊天中回答即可，Agent 负责保存确认记录作为需求依据，不要求用户创建 `user-confirmation.md`。
 
 ### Local 与 Formal
 
@@ -79,7 +100,7 @@
 
 ## 需求输入
 
-禅道 MCP、当前聊天文字、截图、附件及用户补充是推荐输入方式，Agent 负责整理进入正式流程所需的文本 Evidence。`qa-inputs` 只是可选的本地文件输入方式，例如：
+禅道 MCP、当前聊天文字、截图、附件及用户补充是推荐输入方式，Agent 负责整理进入正式流程所需的文本需求依据（Evidence）。`qa-inputs` 只是可选的本地文件输入方式，例如：
 
 ```text
 qa-inputs/<需求名称>/
@@ -95,8 +116,8 @@ qa-inputs/<需求名称>/
 
 `user-confirmation.md`：
 
-- 只有存在真正 blocking 问题时才需要。
-- 保存用户对待确认问题的回答，作为当前需求的真实 Evidence。
+- 只有存在必须先确认的问题时才需要。
+- 保存用户对待确认问题的回答，作为当前需求的真实需求依据。
 - 已确认问题不得重复询问。
 
 需求目录还可以包含用户明确提供的附件、Diff 报告和必要业务说明。Markdown、TXT、JSON、YAML、CSV、SQL、LOG 等文本来源支持严格原文摘录校验；图片、PDF、Office、XMind、ZIP 等二进制附件只保留路径和哈希，不能单独满足测试用例 Evidence。普通用户不需要提供或维护以下内部内容：
@@ -105,7 +126,7 @@ qa-inputs/<需求名称>/
 - `risk-semantic.json`
 - `testcase-semantic.json`
 - `testcase-model.json`
-- `BuildDocument`
+- 用例生成草稿数据字段（`BuildDocument`）
 - `build-draft.json`
 - Schema
 
@@ -113,47 +134,47 @@ qa-inputs/<需求名称>/
 
 ```mermaid
 flowchart TD
-    A["需求原文 / 用户确认 / Diff"] --> B["识别需求事实与测试范围"]
-    B --> C{"是否存在真正 Business Blocking"}
+    A["需求原文 / 用户确认 / Diff"] --> B["提取明确清单并拆分需求事实"]
+    B --> C{"是否存在必须先确认的问题"}
     C -- "有" --> D["停止并集中确认"]
-    D --> E["保存用户确认 Evidence"]
+    D --> E["保存用户确认作为需求依据"]
     E --> B
-    C -- "无" --> F["规划执行范围与测试维度"]
+    C -- "无" --> F["规划执行范围与测试分类"]
     F --> G["规划真实业务入口"]
     G --> H["规划场景与测试数据"]
     H --> I["设计测试点并检查需求覆盖"]
-    I --> J["生成唯一测试 Draft"]
-    J --> K["Draft Lint"]
-    K --> L{"Lint 结果"}
-    L -- "Technical Error" --> M["修正同一个 Draft"]
+    I --> J["生成唯一内部用例草稿"]
+    J --> K["生成前检查"]
+    K --> L{"检查结果"}
+    L -- "技术错误" --> M["修正同一个草稿"]
     M --> K
-    L -- "Business Blocking" --> D
-    L -- "PASS" --> N["Build ONCE"]
-    N --> O["生成 Markdown / XMind / Evidence"]
-    O --> P["Validate"]
+    L -- "仍需业务确认" --> D
+    L -- "通过" --> N["正式生成一次"]
+    N --> O["生成 Markdown / XMind / 来源追踪"]
+    O --> P["正式校验"]
     P --> Q["返回 Local 五文件"]
-    Q --> R{"是否明确要求 Formal"}
+    Q --> R{"是否明确要求正式归档"}
     R -- "否" --> S["完成"]
-    R -- "是" --> T["Formal Archive"]
+    R -- "是" --> T["正式归档"]
 ```
 
 流程保证：
 
-- Business Blocking 会在生成前集中确认，已确认问题不重复询问。
-- Technical Error 由 Agent 修正同一个 Draft 后重新执行 Draft Lint，不要求用户处理内部结构问题。
-- 只有 Draft Lint PASS 后才执行正式 Build；Build 只允许一次，失败立即停止，不自动修改后重试。
-- Validate 通过后才交付严格五文件和一个 XMind；Formal 只在用户明确要求时执行，并复用同一次核心 Build。
+- 必须先确认的问题会在生成前集中提出，已确认问题不重复询问。
+- 技术错误由 Agent 修正同一个内部草稿后重新执行生成前检查，不要求用户处理内部结构问题。
+- 只有生成前检查通过后才执行正式生成；正式生成只允许一次，失败立即停止，不自动修改后重试。
+- 正式校验通过后才交付严格五文件和一个 XMind；正式归档只在用户明确要求时执行，并复用同一次生成结果。
 
 ## 需求理解与覆盖原则
 
-框架在生成 TC 前会完成需求事实识别、执行范围、测试维度、真实入口、场景/数据和需求覆盖规划。这些是 Agent 内部工作，普通用户仍只需提供自然语言需求和必要确认。
+框架在生成 TC 前会完成需求事实识别、执行范围、测试分类、真实入口、场景/数据和需求覆盖规划。这些是 Agent 内部工作，普通用户仍只需提供自然语言需求和必要确认。
 
-- **Requirement Coverage**：对已经识别并进入需求事实清单的明确内容，框架会检查它们是否进入后续 Scope、Entry、Scenario 或 Testcase。自然语言理解本身仍依赖 Agent 分析质量，因此编号列表、字段清单和明确枚举会优先逐项保留；框架不宣称绝对不会漏解自然语言需求。
-- **Execution Scope**：正式/模拟、不同角色、平台或其他独立验收范围在需要独立执行和诊断时保持清晰可见；同时避免 Execution × Dimension × Entry × Scenario 的机械笛卡尔积。
-- **Dimension Scope**：固定八维不变，但只生成当前 Requirement、Confirmation、Diff、代码或历史缺陷真正支持的维度；用户明确排除的维度不得被 Profile 重新加入。
-- **Entry Scope**：2～5 个真实入口使用平级入口分支，6+ 公共入口使用共享范围；最终 XMind 保留真实入口名称，不用“相关入口”“上述页面”等占位表达。
+- **需求覆盖检查**：Agent 把需求依据中明确列出的清单片段记录为原始需求明确清单（Source Inventory），再核对需求事实项和最终用例，防止清单内容在任一阶段漏掉。
+- **执行范围（Execution Scope）**：正式/模拟、不同角色、平台或其他独立验收范围在需要独立执行和诊断时保持清晰可见。
+- **测试分类范围（Dimension Scope）**：固定 7 个测试分类，但只生成当前需求、确认、Diff、代码或历史缺陷真正支持的分类。
+- **页面/入口范围（Entry Scope）**：2～5 个真实入口使用独立入口分支，6+ 公共入口使用公共入口清单；最终 XMind 保留真实入口名称。
 - **Concrete Scenario**：大小、长短、阈值、边界、精度、排序、状态转换或 UI 截断等关系优先复用 Requirement 示例；没有业务口径风险时可设计最小安全数据，使测试人员拿到 XMind 即可执行。
-- **Profile Risk Scan**：Profile 只扫描候选风险，不是 Testcase 模板。Web UI 不自动生成兼容性测试，Finance 不自动生成数据测试，API 也不自动填充全部异常场景；只有真实 Evidence 支持的风险才进入正式测试范围。
+- **Profile Risk Scan**：Profile 只扫描候选风险，不是 Testcase 模板。Web UI 不自动生成非功能测试，Finance 不自动生成数据测试，API 也不自动填充全部异常场景；只有真实 Evidence 支持的风险才进入正式测试范围。
 
 ## 待确认机制
 
@@ -175,11 +196,11 @@ flowchart TD
 - `group_name`。
 - `entry_name`。
 - 时间格式。
-- Evidence 展示格式。
+- 需求依据展示格式。
 - 标点和轻微措辞。
 - SQL 是否一定需要。
 - 回归标签形式。
-- Dimension Scope、Scenario Planning、入口组织、Coverage 引用、内部 ID 和 Evidence 展示格式等 Agent 能确定的技术问题。
+- 测试分类范围、场景规划、入口组织、覆盖引用、内部 ID 和需求依据展示格式等 Agent 能确定的技术问题。
 
 Agent 会先完整扫描当前需求，再一次集中提出真正影响业务测试结论的问题。用户直接在聊天中回答即可，由 Agent 保存确认 Evidence；后续分析和生成直接复用，不再重复提问。
 
@@ -193,26 +214,25 @@ Agent 会先完整扫描当前需求，再一次集中提出真正影响业务�
 4. `evidence-traceability.md`：建立测试用例与真实需求来源之间的追踪关系。
 5. `generation-report.md`：记录生成状态、用例数量、维度和关键阶段计数。
 
-只有用户明确要求归档时才执行 Formal。Formal 在 Local 五文件基础上追加最小 Manifest、Index、摘要、Evidence 和审计信息；全部来源复制到归档内 `evidence/`，Traceability 使用归档相对路径，删除原始输入后仍可独立校验。它复用同一次核心构建，不重新生成测试用例，也不生成第二个 XMind；临时归档验证或 Index 更新失败时不会发布归档。
+只有用户明确要求时才执行正式归档（Formal Archive）。正式归档在 Local 五文件基础上追加最小 Manifest、Index、摘要、需求依据副本和审计信息；用例来源追踪（Evidence Traceability）使用归档相对路径。它复用同一次生成结果，不重新生成测试用例，也不生成第二个 XMind。
 
 ## XMind 结构保证
 
 XMind 和对应 Markdown 的唯一权威结构文件是 [rules/core/xmind-structure.md](rules/core/xmind-structure.md)。README 只说明关键保证，不复制完整规则。
 
-固定八个正式维度为：
+固定 7 个正式测试分类为：
 
 1. 功能测试
 2. 数据测试
 3. 异常测试
 4. 权限测试
-5. 导出测试
-6. 兼容性测试
-7. 回归测试
-8. SQL验证
+5. 非功能测试
+6. 回归测试
+7. SQL验证
 
 结构还保证：
 
-- 只渲染实际有测试用例的维度。
+- 只渲染实际有测试用例的分类；导出归入功能测试，兼容性、性能、并发和稳定性等归入非功能测试。
 - TC 使用 `TC001`、`TC002`……全局连续编号。
 - 单入口、2～5 个平级入口和 6+ 共享入口使用固定结构。
 - 一个步骤可以对应多个有序预期。

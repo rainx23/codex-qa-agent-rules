@@ -19,6 +19,7 @@ class BuildDocument:
     confirmations: list[dict[str, Any]] = field(default_factory=list)
     blocking_questions: list[dict[str, Any]] = field(default_factory=list)
     dimension_scope: list[dict[str, Any]] = field(default_factory=list)
+    source_inventory: dict[str, dict[str, Any]] = field(default_factory=dict)
     requirement_facts: list[dict[str, Any]] = field(default_factory=list)
     requirement_fact_inventory: dict[str, int] = field(default_factory=dict)
     scenario_requirements: list[dict[str, Any]] = field(default_factory=list)
@@ -33,7 +34,7 @@ class BuildDocument:
         if not isinstance(value, dict):
             raise ValueError("build-draft.json root must be an object")
         allowed = {
-            "requirement", "confirmations", "blocking_questions", "dimension_scope",
+            "requirement", "confirmations", "blocking_questions", "dimension_scope", "source_inventory",
             "requirement_facts", "requirement_fact_inventory", "scenario_requirements", "testcases",
             "ordered_outline", "evidence_sources", "warnings", "generation_metadata",
         }
@@ -48,6 +49,7 @@ class BuildDocument:
             confirmations=_list_of_dicts(value, "confirmations"),
             blocking_questions=_list_of_dicts(value, "blocking_questions"),
             dimension_scope=_list_of_dicts(value, "dimension_scope"),
+            source_inventory=dict(value.get("source_inventory") or {}),
             requirement_facts=_list_of_dicts(value, "requirement_facts"),
             requirement_fact_inventory=dict(value.get("requirement_fact_inventory") or {}),
             scenario_requirements=_list_of_dicts(value, "scenario_requirements"),

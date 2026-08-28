@@ -10,8 +10,7 @@
     {"dimension": "数据测试", "status": "excluded", "reason": "具体数值只表达 UI 关系，用户只保留功能和回归"},
     {"dimension": "异常测试", "status": "excluded", "reason": "用户只保留功能和回归"},
     {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限"},
-    {"dimension": "导出测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及导出"},
-    {"dimension": "兼容性测试", "status": "excluded", "reason": "用户只保留功能和回归"},
+    {"dimension": "非功能测试", "status": "excluded", "reason": "用户只保留功能和回归"},
     {"dimension": "回归测试", "status": "included", "reason": "用户确认保留必要回归"},
     {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库"}
   ],

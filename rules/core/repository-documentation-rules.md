@@ -5,7 +5,7 @@
 ## README 适用范围
 
 - 根 README 是仓库总入口；一级功能目录必须有 README：`skills`、`rules`、`scripts`、`tests`、`testcases`、`docs/codex`。
-- 复杂的二级功能目录必须有 README：`rules/core`、`rules/profiles`。
+- 复杂的二级功能目录必须有 README：`rules/core`、`rules/profiles`、`rules/templates`。
 - 每个 README 至少说明目录定位、主要内容、使用入口、维护约束，以及是否含自动生成文件。
 - README 不为每个具体 Skill、纯 Fixture 叶子目录、缓存、临时目录、Golden 输出或自动生成目录重复建立入口文件。
 

@@ -1,4 +1,4 @@
-# 测试分析输出索引
+# Testcase Index
 
-| 生成时间 | 来源类型 | 分析范围 | 规则版本 | 版本关系 | 校验状态 | 报告 | XMind Markdown | Workbook | Manifest | 备注 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Artifact | Archive | Manifest |
+| --- | --- | --- |

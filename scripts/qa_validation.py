@@ -15,7 +15,7 @@ from typing import Any
 
 from console_utils import configure_utf8_console
 
-DIMENSIONS = ("功能测试", "数据测试", "异常测试", "权限测试", "导出测试", "兼容性测试", "回归测试", "SQL验证")
+DIMENSIONS = ("功能测试", "数据测试", "异常测试", "权限测试", "非功能测试", "回归测试", "SQL验证")
 TC_PATTERN = r"^TC\d{3}$"
 SHARED_ENTRY_SCOPE_MIN_ENTRIES = 6
 FUZZY_EXPECTATIONS = ("正常", "正确", "合理", "无异常", "符合预期", "功能可用", "页面无异常", "查询成功", "展示正常", "运行正常", "交互正常", "数据正常", "按已确认规则处理", "按系统现有逻辑处理", "按规则处理", "处理成功", "展示正确")

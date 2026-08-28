@@ -18,8 +18,7 @@
     {"dimension": "数据测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据规则变化"},
     {"dimension": "异常测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及异常路径"},
     {"dimension": "权限测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及权限"},
-    {"dimension": "导出测试", "status": "not_applicable", "reason": "导出预览仅作为共享入口，未修改导出规则"},
-    {"dimension": "兼容性测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及兼容差异"},
+    {"dimension": "非功能测试", "status": "not_applicable", "reason": "当前 Evidence 未涉及明确非功能风险"},
     {"dimension": "回归测试", "status": "included", "reason": "Requirement 明确要求既有字段必要回归"},
     {"dimension": "SQL验证", "status": "not_applicable", "reason": "当前 Evidence 未涉及数据库验证"}
   ],

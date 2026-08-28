@@ -1,9 +1,9 @@
 name: QA Rules Validation
 on:
   push:
-    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","skills/**","rules/**","scripts/**","tests/**",".github/workflows/**"]
+    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","CODEBUDDY.md",".codebuddy/**","skills/**","rules/**","docs/**","scripts/**","testcases/**","tests/**",".github/workflows/**"]
   pull_request:
-    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","skills/**","rules/**","scripts/**","tests/**",".github/workflows/**"]
+    paths: ["AGENTS.md","README.md","CHANGELOG.md","RULE_VERSION","CODEBUDDY.md",".codebuddy/**","skills/**","rules/**","docs/**","scripts/**","testcases/**","tests/**",".github/workflows/**"]
   workflow_dispatch:
 jobs:
   release:

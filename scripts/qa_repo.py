@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Callable
 from console_utils import configure_utf8_console
 from validate_repository_docs import validate_repository
+from qa_pipeline import validate_testcase_index
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -166,8 +167,8 @@ def validate_formal_artifacts(testcase_root: Path, index_path: Path) -> tuple[li
             errors.append(f"{manifest}: missing {sorted(missing)}")
         if data.get("preflight_count") != 1 or data.get("xmind_count") != 1:
             errors.append(f"{manifest}: core build counts must equal one")
-    if testcase_root.is_dir() and not index_path.is_file():
-        errors.append(f"{index_path}: index missing")
+    if testcase_root.is_dir():
+        errors.extend(validate_testcase_index(index_path))
     return manifests, errors
 
 def docs_check(root: Path = ROOT) -> list[str]:

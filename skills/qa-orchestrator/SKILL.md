@@ -3,9 +3,9 @@ name: qa-orchestrator
 description: 理解 QA 用户任务，基于 skill-meta.yaml 匹配能力并生成只读 WorkflowPlan，不执行任何 Skill。QA task understanding and metadata-driven workflow planning without execution.
 ---
 
-# QA Workflow Orchestrator
+# QA 工作流规划器（Workflow Orchestrator）
 
-只生成 WorkflowPlan。不得执行计划中的 Skill，不得调用 QA CLI，不得创建测试资产，也不得实现状态管理、执行器、多 Agent 通信或重试机制。
+只生成工作流计划（WorkflowPlan）。不得执行计划中的 Skill，不得调用 QA CLI，也不得创建测试产物；不得实现状态管理、执行器、多 Agent 通信或重试机制。
 
 ## Metadata 发现
 

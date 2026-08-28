@@ -16,7 +16,7 @@ sys.path.insert(0,str(ROOT/"scripts"))
 from qa import build_parser, load_confirmation_records, main, resolve_build_draft, validate_regression_expectations
 from qa_core import BuildDocument, CoreBuildError, build_from_raw_input, lint_draft
 from qa_core.validation import classify_source, final_validate_once, normalize_once, preflight_once, read_text_source, validate_output_directory
-from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive
+from qa_pipeline import BuildFailure, archive_artifacts, validate_formal_archive, validate_testcase_index
 from analysis_contract import ANALYSIS_SECTION_TITLES
 
 RAW=ROOT/"tests/fixtures/raw_input_regression"
@@ -58,7 +58,7 @@ def planned_dimensions(*,included=("功能测试",),excluded=()):
             "status":"included" if dimension in included else "excluded" if dimension in excluded else "not_applicable",
             "reason":f"测试规划依据：{dimension}",
         }
-        for dimension in ("功能测试","数据测试","异常测试","权限测试","导出测试","兼容性测试","回归测试","SQL验证")
+        for dimension in ("功能测试","数据测试","异常测试","权限测试","非功能测试","回归测试","SQL验证")
     ]
 
 class Phase5DefaultCoreTests(unittest.TestCase):
@@ -243,11 +243,12 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         finally:
             self.cleanup_lint_handoff(draft)
 
-    def test_direct_evidence_can_include_data_exception_and_compatibility_dimensions(self):
+    def test_direct_evidence_maps_export_to_functional_and_supports_nonfunctional(self):
         cases=(
+            ("功能测试","用户可将当前筛选结果导出为文件。","点击导出当前筛选结果","生成包含当前筛选结果的文件"),
             ("数据测试","金额精度按四舍五入保留四位小数。","输入金额1.23456元并提交","金额显示为1.2346元"),
             ("异常测试","接口返回500时页面展示服务暂不可用提示。","模拟接口返回500","页面显示服务暂不可用提示"),
-            ("兼容性测试","本次修改1280px viewport下的responsive布局。","在1280px viewport打开页面","目标区域按新responsive布局排列"),
+            ("非功能测试","本次修改1280px viewport下的responsive布局。","在1280px viewport打开页面","目标区域按新responsive布局排列"),
         )
         with tempfile.TemporaryDirectory() as temp:
             for index,(dimension,evidence,action,expected) in enumerate(cases):
@@ -265,6 +266,72 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                         self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
                     finally:
                         self.cleanup_lint_handoff(draft)
+
+    def test_boundary_and_metric_success_criteria_gate_four_regressions(self):
+        numeric=json.loads((DRAFTS/"numeric-boundaries.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            "请补充字段的最小值、最大值、边界是否包含，以及超出范围后的处理方式。",
+            numeric["blocking_questions"][0]["question"],
+        )
+        numeric_draft=self.lint_handoff("lint-vague-boundary",numeric)
+        try:
+            code,payload=self.run_lint(RAW/"numeric-boundaries","lint-vague-boundary")
+            self.assertEqual(2,code); self.assertEqual("blocked",payload["status"])
+            self.assertIn("UNRESOLVED_BLOCKING",{item["code"] for item in payload["issues"]})
+        finally:
+            self.cleanup_lint_handoff(numeric_draft)
+
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp)/"clear-boundary"; input_dir.mkdir()
+            source=input_dir/"requirement-source.md"
+            evidence="字段允许输入 1~100，包含 1 和 100；输入 0 或 101 时提示「请输入1-100之间的整数」。"
+            source.write_text(evidence,encoding="utf-8")
+            clear_boundary={
+                "requirement":{"title":"明确数值边界"},
+                "dimension_scope":planned_dimensions(included=("数据测试","异常测试")),
+                "testcases":[
+                    order_testcase("合法边界 1 和 100","数值边界","数据测试",source_refs=[{"path":str(source),"excerpt":evidence}],steps=[{"action":"分别输入 1 和 100 后提交","expected_results":["输入 1 或 100 时均提交成功"]}]),
+                    order_testcase("边界外 0 和 101","数值边界","异常测试",source_refs=[{"path":str(source),"excerpt":evidence}],steps=[{"action":"分别输入 0 和 101 后提交","expected_results":["输入 0 或 101 时页面提示「请输入1-100之间的整数」"]}]),
+                ],
+            }
+            boundary_draft=self.lint_handoff("lint-clear-boundary",clear_boundary)
+            try:
+                code,payload=self.run_lint(input_dir,"lint-clear-boundary")
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+            finally:
+                self.cleanup_lint_handoff(boundary_draft)
+
+            vague_metric_dir=Path(temp)/"vague-metric"; vague_metric_dir.mkdir()
+            metric_source=vague_metric_dir/"requirement-source.md"
+            metric_evidence="验证指标值与口径一致。"
+            metric_source.write_text(metric_evidence,encoding="utf-8")
+            vague_metric={
+                "requirement":{"title":"模糊指标口径"},
+                "blocking_questions":[{"question":"请补充指标的计算公式、统计范围或其他可用于判断结果正确性的明确规则。"}],
+                "dimension_scope":planned_dimensions(included=("数据测试",)),
+                "testcases":[order_testcase("指标口径","指标","数据测试",source_refs=[{"path":str(metric_source),"excerpt":metric_evidence}],steps=[{"action":"查看指标","expected_results":["指标值与口径一致"]}])],
+            }
+            metric_draft=self.lint_handoff("lint-vague-metric",vague_metric)
+            try:
+                code,payload=self.run_lint(vague_metric_dir,"lint-vague-metric")
+                self.assertEqual(2,code); self.assertEqual("blocked",payload["status"])
+                self.assertIn("UNRESOLVED_BLOCKING",{item["code"] for item in payload["issues"]})
+                self.assertNotIn("SQL",vague_metric["blocking_questions"][0]["question"])
+            finally:
+                self.cleanup_lint_handoff(metric_draft)
+
+        metric=json.loads((DRAFTS/"metric-without-sql.json").read_text(encoding="utf-8"))
+        metric_document=BuildDocument.from_dict(json.loads(json.dumps(metric,ensure_ascii=False)))
+        normalize_once(metric_document)
+        statuses={item["dimension"]:item["status"] for item in metric_document.dimension_scope}
+        self.assertEqual("included",statuses["数据测试"])
+        self.assertEqual("not_applicable",statuses["SQL验证"])
+        metric_draft=self.lint_handoff("lint-clear-metric-without-sql",metric)
+        try:
+            code,payload=self.run_lint(RAW/"metric-without-sql","lint-clear-metric-without-sql")
+            self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+        finally:
+            self.cleanup_lint_handoff(metric_draft)
 
     def test_scenario_contract_lint_checks_coverage_example_and_evidence_without_digit_heuristics(self):
         base=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
@@ -357,10 +424,10 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 code=main(["build","--input",str(RAW/"simple-field"),"--output",str(Path(temp)/"invalid"),"--artifact-id",artifact])
             self.assertEqual(1,code); self.assertIn("build-draft.json root must be an object",error.getvalue())
 
-    def test_catalog_has_twenty_two_success_and_four_blockers(self):
+    def test_catalog_has_twenty_one_success_and_five_blockers(self):
         expected=[json.loads(path.read_text(encoding="utf-8")) for path in RAW.glob("*/expected.json")]
-        self.assertEqual(22,sum(item["expected_status"]=="passed" for item in expected))
-        self.assertEqual(4,sum(item["expected_status"]=="blocked" for item in expected))
+        self.assertEqual(21,sum(item["expected_status"]=="passed" for item in expected))
+        self.assertEqual(5,sum(item["expected_status"]=="blocked" for item in expected))
         allowed={"requirement-source.md","user-confirmation.md","expected.json"}
         for directory in RAW.iterdir(): self.assertTrue({p.name for p in directory.iterdir()}<=allowed)
 
@@ -501,6 +568,141 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             finally:
                 self.cleanup_lint_handoff(draft)
 
+    def test_execution_scope_coverage_requires_independent_structure_or_confirmed_merge(self):
+        base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+
+        def combine_scopes(data, path, confirmation=None):
+            if confirmation:
+                data["requirement"]["confirmed_scope"].append(confirmation)
+            for testcase in data["testcases"]:
+                testcase["business_path"]=[path]
+                testcase["test_point"] += "（正式交易与模拟交易共同验证）"
+                refs=testcase["requirement_fact_refs"]
+                for fact_id in ("RF-EXEC-FORMAL","RF-EXEC-SIM"):
+                    if fact_id not in refs:
+                        refs.append(fact_id)
+
+        cases=(
+            ("not-allowed",lambda data:combine_scopes(data,"正式交易 + 模拟交易","正式交易和模拟交易不允许合并，需要分别验证。"),1),
+            ("not-mergeable",lambda data:combine_scopes(data,"正式交易 + 模拟交易","正式交易和模拟交易不可合并。"),1),
+            ("cannot-merge",lambda data:combine_scopes(data,"正式交易 + 模拟交易","两个执行范围不能合并验收。"),1),
+            ("merge-forbidden",lambda data:combine_scopes(data,"正式交易 + 模拟交易","禁止合并两个执行范围。"),1),
+            ("combined-without-confirmation",lambda data:combine_scopes(data,"正式交易 + 模拟交易"),1),
+            ("independent",lambda data:None,0),
+            ("confirmed-merge",lambda data:combine_scopes(data,"正式交易 + 模拟交易","正式交易和模拟交易行为一致，允许合并验证。"),0),
+        )
+        for name,mutate,expected_code in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                artifact=f"lint-execution-scope-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+                    self.assertEqual(expected_code,code)
+                    if expected_code:
+                        messages=[item["message"] for item in payload["issues"]]
+                        self.assertTrue(any("最终结构中独立可识别" in message for message in messages))
+                    else:
+                        self.assertEqual("passed",payload["status"])
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_execution_scope_facts_are_atomic_before_merge_planning(self):
+        atomic_titles=("模拟交易","正式交易","委托交易")
+
+        def scope_document(titles, *, merge=False, confirmation=None):
+            excerpt="\n".join(f"- {title}" for title in titles)
+            fact_ids=[f"RF-EXEC-{index:03d}" for index in range(1,len(titles)+1)]
+            if merge:
+                testcases=[order_testcase(
+                    "三个执行范围共同验证"," + ".join(titles),
+                    requirement_fact_refs=fact_ids,
+                    source_refs=[{"path":"requirement-source.md","excerpt":excerpt}],
+                )]
+            else:
+                testcases=[order_testcase(
+                    f"{title}独立验证",title,
+                    requirement_fact_refs=[fact_id],
+                    source_refs=[{"path":"requirement-source.md","excerpt":f"- {title}"}],
+                ) for title,fact_id in zip(titles,fact_ids)]
+            requirement={"title":"Execution Scope 原子化","summary":"验证原子 Fact","confirmed_scope":[]}
+            if confirmation:
+                requirement["confirmed_scope"].append(confirmation)
+            return {
+                "requirement":requirement,
+                "source_inventory":{"execution_scope":{"items":list(titles),"source_refs":[{"path":"requirement-source.md","excerpt":excerpt}]}},
+                "requirement_facts":[{
+                    "fact_id":fact_id,"type":"execution_scope","title":title,"status":"required",
+                    "source_refs":[{"path":"requirement-source.md","excerpt":f"- {title}"}],
+                } for title,fact_id in zip(titles,fact_ids)],
+                "requirement_fact_inventory":{"execution_scope":len(titles)},
+                "dimension_scope":planned_dimensions(),
+                "testcases":testcases,
+            },excerpt
+
+        cases=(
+            ("composite",("模拟交易、正式交易、委托交易",),False,None,"failed","REQUIREMENT_FACT_INVALID"),
+            ("atomic-independent",atomic_titles,False,None,"passed",None),
+            ("atomic-merge",atomic_titles,True,"三个执行范围允许合并验证。","passed",None),
+            ("atomic-merge-denied",atomic_titles,True,"三个执行范围不允许合并，需要分别验证。","failed","REQUIREMENT_FACT_NOT_COVERED"),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp)
+            for name,titles,merge,confirmation,status,issue_code in cases:
+                with self.subTest(name=name):
+                    data,evidence=scope_document(titles,merge=merge,confirmation=confirmation)
+                    input_dir=base/name; input_dir.mkdir()
+                    (input_dir/"requirement-source.md").write_text(evidence,encoding="utf-8")
+                    draft=input_dir/"build-draft.json"; draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+                    result=lint_draft(ROOT,input_dir=input_dir,draft_file=draft,artifact_id=f"scope-{name}")
+                    self.assertEqual(status,result["status"],result)
+                    if issue_code:
+                        self.assertIn(issue_code,{item["code"] for item in result["issues"]})
+
+    def test_nested_requirement_shapes_return_actionable_lint_issues(self):
+        def base_document():
+            return {
+                "requirement":{"title":"嵌套结构校验","summary":"验证结构","analysis_sections":[],"confirmed_scope":[]},
+                "dimension_scope":planned_dimensions(),
+                "testcases":[order_testcase(
+                    "页面展示","页面",source_refs=[{"path":"requirement-source.md","excerpt":"验证嵌套结构。"}],
+                    steps=[{"action":"打开页面","expected_results":["页面展示目标内容"]}],
+                )],
+            }
+
+        def add_shared(data, mapping):
+            entries=["持仓列表","持仓详情","股票卡片","历程弹窗","汇总弹窗","导出预览"]
+            data["requirement"]["shared_entry_scope"]=[{
+                "name":"列表弹窗","groups":[{"name":"共享入口","entries":entries,"entry_fact_refs":mapping}],
+            }]
+            if mapping:
+                data["requirement_facts"]=[{
+                    "fact_id":"RF-ENTRY-001","type":"entry","title":"持仓列表",
+                    "source_refs":[{"path":"requirement-source.md","excerpt":"验证嵌套结构。"}],
+                }]
+                data["requirement_fact_inventory"]={"entry":1}
+
+        cases=[]
+        data=base_document(); data["requirement"]["analysis_sections"]={"title":"范围","content":"页面"}; cases.append(("analysis-object",data,"failed","analysis_sections 必须是"))
+        data=base_document(); data["requirement"]["analysis_sections"]=[{"title":"范围","content":"页面"}]; cases.append(("analysis-array",data,"passed",None))
+        data=base_document(); data["requirement"]["confirmed_scope"]="页面"; cases.append(("scope-string",data,"failed","confirmed_scope 必须是字符串数组"))
+        data=base_document(); data["requirement"]["confirmed_scope"]=["页面"]; cases.append(("scope-array",data,"passed",None))
+        data=base_document(); data["requirement"]["shared_entry_scope"]={"name":"列表弹窗","groups":[]}; cases.append(("shared-object",data,"failed","shared_entry_scope 必须是 section 对象数组"))
+        data=base_document(); add_shared(data,{}); cases.append(("shared-array",data,"passed",None))
+        data=base_document(); add_shared(data,["RF-ENTRY-001"]); cases.append(("mapping-array",data,"failed","入口名称 → Requirement Fact ID"))
+        data=base_document(); add_shared(data,{"持仓列表":"RF-ENTRY-001"}); cases.append(("mapping-object",data,"passed",None))
+
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp)/"input"; input_dir.mkdir()
+            (input_dir/"requirement-source.md").write_text("验证嵌套结构。",encoding="utf-8")
+            for name,data,status,message in cases:
+                with self.subTest(name=name):
+                    draft_dir=Path(temp)/name; draft_dir.mkdir()
+                    draft=draft_dir/"build-draft.json"; draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+                    result=lint_draft(ROOT,input_dir=input_dir,draft_file=draft,artifact_id=name)
+                    self.assertEqual(status,result["status"],result)
+                    if message:
+                        self.assertTrue(any(message in item["message"] for item in result["issues"]))
+
     def test_formal_simulation_shared_entries_do_not_create_cartesian_tree(self):
         name="trading-environment-shared-entries"; artifact="lint-trading-shared-entries"
         data=json.loads((DRAFTS/f"{name}.json").read_text(encoding="utf-8"))
@@ -535,7 +737,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                     self.assertEqual(0,main(["build","--input",str(RAW/name),"--output",str(output),"--artifact-id",artifact]))
                     self.assertEqual(0,main(["validate","--input",str(output)]))
                 markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
-                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown)
+                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|非功能测试|回归测试|SQL验证)$",markdown)
                 self.assertEqual(["功能测试","回归测试"],dimensions)
                 self.assertNotIn("dimension_scope",markdown); self.assertNotIn("维度规划",markdown)
                 self.assertIn("正式交易",markdown); self.assertIn("模拟交易",markdown)
@@ -564,7 +766,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 self.assertEqual(1,markdown.count("适用入口（以下全部TC均需逐项执行）"))
                 for entry in entries:
                     self.assertEqual(1,len(re.findall(rf"(?m)^\s*- {re.escape(entry)}$",markdown)))
-                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown)
+                dimensions=re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|非功能测试|回归测试|SQL验证)$",markdown)
                 self.assertEqual(["功能测试","回归测试"],dimensions)
             finally:
                 self.cleanup_lint_handoff(draft)
@@ -585,7 +787,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                     self.assertEqual(0,main(["validate","--input",str(output)]))
                 markdown=(output/"testcase.xmind.md").read_text(encoding="utf-8")
                 self.assertEqual(7,len(artifact_testcase_ids(output)[0]))
-                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown))
+                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|非功能测试|回归测试|SQL验证)$",markdown))
                 for value in examples:
                     self.assertIn(f"「{value}」",markdown)
                 positions=[markdown.index(f"「{value}」") for value in stages]
@@ -636,8 +838,8 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         mutations.append(("missing-behavior",lambda d:[tc["requirement_fact_refs"].remove("RF-BEHAVIOR-BALANCED") for tc in d["testcases"] if "RF-BEHAVIOR-BALANCED" in tc.get("requirement_fact_refs",[])],"REQUIREMENT_FACT_NOT_COVERED"))
         mutations.append(("missing-simulation",lambda d:[tc["requirement_fact_refs"].remove("RF-EXEC-SIM") for tc in d["testcases"] if "RF-EXEC-SIM" in tc.get("requirement_fact_refs",[])],"REQUIREMENT_FACT_NOT_COVERED"))
         mutations.append(("missing-entry-plan",lambda d:d["requirement"]["shared_entry_scope"][0]["groups"][0]["entry_fact_refs"].pop("汇总-T0股弹窗-历程"),"REQUIREMENT_FACT_NOT_PLANNED"))
-        mutations.append(("missing-entry-inventory",lambda d:d.update(requirement_facts=[fact for fact in d["requirement_facts"] if fact["fact_id"]!="RF-ENTRY-07"]),"REQUIREMENT_FACT_INVENTORY_MISMATCH"))
-        mutations.append(("lost-exclusion",lambda d:next(item for item in d["dimension_scope"] if item["dimension"]=="兼容性测试").update(status="included"),"REQUIREMENT_FACT_NOT_PLANNED"))
+        mutations.append(("inventory-count-mismatch",lambda d:d["requirement_fact_inventory"].update(entry=8),"REQUIREMENT_FACT_INVENTORY_MISMATCH"))
+        mutations.append(("lost-exclusion",lambda d:next(item for item in d["dimension_scope"] if item["dimension"]=="非功能测试").update(status="included"),"REQUIREMENT_FACT_NOT_PLANNED"))
         mutations.append(("missing-scenario-example",lambda d:next(item for item in d["scenario_requirements"] if item["scenario_id"]=="left-short-right-long").update(example="未进入TC的具体示例"),"REQUIRED_SCENARIO_EXAMPLE_MISSING"))
         mutations.append(("compressed-entry",lambda d:d["testcases"][-1]["steps"][0].update(action="分别打开A弹窗、B弹窗检查字段"),"MARKDOWN_VALIDATION_FAILED"))
         for name,mutate,expected_code in mutations:
@@ -649,8 +851,121 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                     self.assertEqual(1,code)
                     self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
                     self.assertTrue(all(item["category"]=="technical" for item in payload["issues"]))
-                    if name in {"duplicate-fact","invalid-type","invalid-source","missing-entry-inventory"}:
+                    if name in {"duplicate-fact","invalid-type","invalid-source","inventory-count-mismatch"}:
                         self.assertNotIn("REQUIREMENT_FACT_NOT_COVERED",{item["code"] for item in payload["issues"]})
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+    def test_source_inventory_reconciles_explicit_items_by_type_and_name(self):
+        base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+        complete_draft=self.lint_handoff("lint-source-inventory-complete",base)
+        try:
+            code,payload=self.run_lint(RAW/GOLDEN_E2E,"lint-source-inventory-complete")
+            self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+        finally:
+            self.cleanup_lint_handoff(complete_draft)
+
+        cases=(
+            ("entry","RF-ENTRY-07","入口","汇总-T0股弹窗-历程"),
+            ("field","RF-FIELD-PRICE","字段","买卖时均价"),
+            ("scenario","RF-SCENARIO-EQUAL","场景","左右等长"),
+            ("execution-scope","RF-EXEC-SIM","执行范围","模拟交易"),
+        )
+        for name,fact_id,label,title in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False))
+                data["requirement_facts"]=[fact for fact in data["requirement_facts"] if fact["fact_id"]!=fact_id]
+                artifact=f"lint-source-inventory-missing-{name}"; draft=self.lint_handoff(artifact,data)
+                try:
+                    code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+                    self.assertEqual(1,code); self.assertEqual("failed",payload["status"])
+                    issue=next(item for item in payload["issues"] if item["code"]=="REQUIREMENT_FACT_MISSING")
+                    self.assertIn(f"{label}「{title}」",issue["message"])
+                    self.assertEqual(data["requirement_facts"],json.loads(draft.read_text(encoding="utf-8"))["requirement_facts"])
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+        same_count=json.loads(json.dumps(base,ensure_ascii=False))
+        replacement=next(fact for fact in same_count["requirement_facts"] if fact["fact_id"]=="RF-ENTRY-07")
+        replacement.update(title="汇总-T0底仓弹窗-历程",source_refs=[{"path":"tests/fixtures/raw_input_regression/requirement-coverage-contract/requirement-source.md","excerpt":"6. 汇总-T0底仓弹窗-历程"}])
+        draft=self.lint_handoff("lint-source-inventory-same-count",same_count)
+        try:
+            code,payload=self.run_lint(RAW/GOLDEN_E2E,"lint-source-inventory-same-count")
+            self.assertEqual(1,code)
+            issue=next(item for item in payload["issues"] if item["code"]=="REQUIREMENT_FACT_MISSING")
+            self.assertIn("入口「汇总-T0股弹窗-历程」",issue["message"])
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+    def test_explicit_evidence_lists_reconcile_to_source_inventory_without_document_scan(self):
+        base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+        cases=(
+            ("numbered-missing","entry","汇总-T0股弹窗-历程"),
+            ("bullet-missing","field","买卖时均价"),
+        )
+        for name,fact_type,title in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False))
+                data["source_inventory"][fact_type]["items"].remove(title)
+                artifact=f"lint-evidence-inventory-{name}"; draft=self.lint_handoff(artifact,data)
+                before=draft.read_text(encoding="utf-8")
+                try:
+                    code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+                    self.assertEqual(1,code); self.assertEqual("failed",payload["status"])
+                    issue=next(item for item in payload["issues"] if item["code"]=="SOURCE_INVENTORY_MISSING")
+                    self.assertIn(f"「{title}」",issue["message"])
+                    self.assertEqual(before,draft.read_text(encoding="utf-8"))
+                finally:
+                    self.cleanup_lint_handoff(draft)
+
+        same_count=json.loads(json.dumps(base,ensure_ascii=False))
+        items=same_count["source_inventory"]["entry"]["items"]
+        items[items.index("汇总-T0股弹窗-历程")]="买卖时额"
+        draft=self.lint_handoff("lint-evidence-inventory-same-count",same_count)
+        try:
+            code,payload=self.run_lint(RAW/GOLDEN_E2E,"lint-evidence-inventory-same-count")
+            self.assertEqual(1,code)
+            issue=next(item for item in payload["issues"] if item["code"]=="SOURCE_INVENTORY_MISSING")
+            self.assertIn("「汇总-T0股弹窗-历程」",issue["message"])
+        finally:
+            self.cleanup_lint_handoff(draft)
+
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp)/"ordinary-list"; input_dir.mkdir()
+            source=input_dir/"requirement-source.md"
+            evidence="验证页面标题展示。\n\n说明：\n- 已上线\n- 产品已确认\n- 附件见文档"
+            source.write_text(evidence,encoding="utf-8")
+            data={
+                "requirement":{"title":"普通说明列表"},
+                "dimension_scope":planned_dimensions(),
+                "testcases":[order_testcase("页面标题展示","页面",source_refs=[{"path":str(source),"excerpt":"验证页面标题展示。"}],steps=[{"action":"打开页面","expected_results":["页面显示需求指定标题"]}])],
+            }
+            draft=self.lint_handoff("lint-ordinary-list-not-inventory",data)
+            try:
+                code,payload=self.run_lint(input_dir,"lint-ordinary-list-not-inventory")
+                self.assertEqual(0,code); self.assertEqual("passed",payload["status"])
+                self.assertNotIn("source_inventory",json.loads(draft.read_text(encoding="utf-8")))
+            finally:
+                self.cleanup_lint_handoff(draft)
+
+    def test_source_inventory_requires_items_and_evidence_refs_when_present(self):
+        base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
+        cases=(
+            ("legacy-array",lambda d:d["source_inventory"].update(entry=["汇总卡片-变仓股弹窗"]),"REQUIREMENT_FACT_INVALID"),
+            ("missing-items",lambda d:d["source_inventory"]["entry"].pop("items"),"REQUIREMENT_FACT_INVALID"),
+            ("missing-source-refs",lambda d:d["source_inventory"]["entry"].pop("source_refs"),"REQUIREMENT_FACT_SOURCE_INVALID"),
+            ("empty-source-refs",lambda d:d["source_inventory"]["entry"].update(source_refs=[]),"REQUIREMENT_FACT_SOURCE_INVALID"),
+        )
+        for name,mutate,expected_code in cases:
+            with self.subTest(name=name):
+                data=json.loads(json.dumps(base,ensure_ascii=False)); mutate(data)
+                artifact=f"lint-source-inventory-contract-{name}"; draft=self.lint_handoff(artifact,data)
+                before=draft.read_text(encoding="utf-8")
+                try:
+                    code,payload=self.run_lint(RAW/GOLDEN_E2E,artifact)
+                    self.assertEqual(1,code); self.assertEqual("failed",payload["status"])
+                    self.assertIn(expected_code,{item["code"] for item in payload["issues"]})
+                    self.assertEqual(before,draft.read_text(encoding="utf-8"))
                 finally:
                     self.cleanup_lint_handoff(draft)
 
@@ -695,10 +1010,11 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 for value in ("1333,1300万999","1300万999,1333","1300万999,1200万888"):
                     self.assertIn(f"「{value}」",markdown)
                 self.assertIn("正式交易",markdown); self.assertIn("模拟交易",markdown)
-                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|导出测试|兼容性测试|回归测试|SQL验证)$",markdown))
+                self.assertEqual(["功能测试","回归测试"],re.findall(r"(?m)^    - (功能测试|数据测试|异常测试|权限测试|非功能测试|回归测试|SQL验证)$",markdown))
                 self.assertEqual({"execution_scope":2,"entry":9,"field":5,"behavior":2,"scenario":3,"exclusion":3},data["requirement_fact_inventory"])
+                self.assertEqual({"execution_scope","entry","field","scenario"},set(data["source_inventory"]))
                 statuses={item["dimension"]:item["status"] for item in data["dimension_scope"]}
-                self.assertEqual("excluded",statuses["数据测试"]); self.assertEqual("excluded",statuses["异常测试"]); self.assertEqual("excluded",statuses["兼容性测试"])
+                self.assertEqual("excluded",statuses["数据测试"]); self.assertEqual("excluded",statuses["异常测试"]); self.assertEqual("excluded",statuses["非功能测试"])
                 self.assertNotIn("RF-",markdown); self.assertNotIn("requirement_facts",markdown)
                 self.assertEqual(5,len([path for path in output.iterdir() if path.is_file()]))
                 self.assertEqual(1,len(list(output.glob("*.xmind"))))
@@ -1102,6 +1418,25 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             self.assertEqual(0,audit["formal_preflight_count"])
             self.assertEqual(0,audit["additional_xmind_count"])
             self.assertEqual(1,len(list(output.glob("*.xmind"))))
+            self.assertEqual([],validate_testcase_index(index))
+            self.assertIn("| Artifact | Archive | Manifest |",index.read_text(encoding="utf-8"))
+
+    def test_testcase_index_schema_rejects_legacy_mixed_and_malformed_tables(self):
+        cases=(
+            ("standard","# Testcase Index\n\n| Artifact | Archive | Manifest |\n| --- | --- | --- |\n",True),
+            ("legacy-eleven","# 测试分析输出索引\n\n| 生成时间 | 来源类型 | 分析范围 | 规则版本 | 版本关系 | 校验状态 | 报告 | XMind Markdown | Workbook | Manifest | 备注 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",False),
+            ("wrong-order","| Archive | Artifact | Manifest |\n| --- | --- | --- |\n",False),
+            ("missing-column","| Artifact | Archive |\n| --- | --- |\n",False),
+            ("bad-separator","| Artifact | Archive | Manifest |\n| --- | --- | value |\n",False),
+            ("four-column-row","| Artifact | Archive | Manifest |\n| --- | --- | --- |\n| one | archive | manifest | extra |\n",False),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            index=Path(temp)/"index.md"
+            for name,text,valid in cases:
+                with self.subTest(name=name):
+                    index.write_text(text,encoding="utf-8")
+                    errors=validate_testcase_index(index)
+                    self.assertEqual(valid,not errors)
 
     def test_formal_archive_is_self_contained_after_source_deletion(self):
         with tempfile.TemporaryDirectory() as temp:
@@ -1151,11 +1486,22 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         for name,target,error in scenarios:
             with self.subTest(name=name),tempfile.TemporaryDirectory() as temp:
                 base=Path(temp); input_dir,draft,output,index=self.formal_bundle(base)
-                index.write_text("# existing index\n",encoding="utf-8"); before=index.read_bytes()
+                index.write_text("# Testcase Index\n\n| Artifact | Archive | Manifest |\n| --- | --- | --- |\n",encoding="utf-8"); before=index.read_bytes()
                 with patch(target,side_effect=error),self.assertRaises((BuildFailure,PermissionError)):
                     archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id=name)
                 self.assertFalse(output.exists()); self.assertEqual(before,index.read_bytes())
                 self.assertEqual([],list(base.glob(f".{output.name}.staging-*")))
+
+    def test_formal_rejects_invalid_existing_index_without_publish_or_migration(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base=Path(temp); input_dir,draft,output,index=self.formal_bundle(base)
+            index.write_text("# 旧索引\n\n| 生成时间 | 来源类型 | 分析范围 | 规则版本 | 版本关系 | 校验状态 | 报告 | XMind Markdown | Workbook | Manifest | 备注 |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n",encoding="utf-8")
+            before=index.read_bytes()
+            with self.assertRaises(BuildFailure) as error:
+                archive_artifacts(ROOT,input_dir=input_dir,draft_file=draft,output_dir=output,index_path=index,artifact_id="invalid-index")
+            self.assertIn("ARCHIVE_INDEX_UPDATE_FAILED",{item["code"] for item in error.exception.issues})
+            self.assertFalse(output.exists()); self.assertEqual(before,index.read_bytes())
+            self.assertEqual([],list(base.glob(f".{output.name}.staging-*")))
 
     def test_existing_formal_archive_is_never_overwritten(self):
         with tempfile.TemporaryDirectory() as temp:
