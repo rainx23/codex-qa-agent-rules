@@ -18,6 +18,17 @@
 - 正式 Build 准备阶段统一规范化 testcase、Requirement Fact 和 Scenario 的 Evidence `source_refs`，兼容 input-relative、仓库相对和绝对路径；来源不存在或存在多个精确候选时在 Artifact 生成前明确失败。
 - Lint、Build 和 Archive 在 CLI 层统一解析并复用 Artifact Identity；未显式传 ID 且 input basename 无匹配时可恢复唯一 Draft，多候选或显式 ID 缺失时拒绝回退和猜测。
 
+## [9.1.12] - 2026-08-29
+
+### Fixed
+
+- 明确当前有效 Evidence 中无法同时成立且会改变测试结果的需求事实冲突必须 Blocking；用户确认前不得选择更具体、更宽或更新的来源，也不得将冲突规范化为单一已确认 Fact。
+- 明确格式、编号等非业务差异不自动阻断，单个示例值不得自动提升为过滤或其他业务规则。
+
+### Tests
+
+- 增加模型无关文档契约测试，锁定冲突保留、Blocking 判定、非业务差异及示例语义边界。
+
 ## [9.1.11] - 2026-08-28
 
 ### Changed

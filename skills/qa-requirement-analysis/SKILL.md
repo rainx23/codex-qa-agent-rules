@@ -27,12 +27,12 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 工作流
 
-1. 只完整读取当前需求和当前确认，在内存中建立事实、目标、范围、角色、入口、规则、边界与排除项。
+1. 只完整读取当前需求和当前确认，在内存中建立事实、目标、范围、角色、入口、规则、边界与排除项；当前有效 Evidence 存在会改变测试结果的未裁决冲突时只记录冲突，不得在 Evidence 整理或 Requirement Fact 建立时规范化为单一解释。
 2. 若仍存在业务 blocking，按 `qa-requirement-review` 与 Confirmation Gate 集中提问；用户回答后只执行一次 Confirm 生成当前任务的 `user-confirmation.md`，成功后删除临时 record-file，不删除确认结果、不重复执行。
 3. 分析需求目标、业务范围、明确事实、已确认结论、功能/数据/权限/接口/指标影响、风险、回归范围和测试策略建议；在现有业务范围、排除项、风险和测试策略中自然说明有证据支持的测试维度、明确排除维度，以及影响业务结果的关系场景/关键状态，不新增固定报告章节，也不把 Profile 候选风险或风险推导场景写成用户确认事实。
 4. 风险可以作为分析结果和测试设计输入，但不要求用户维护独立 Risk JSON；内部结构由正式实现负责。
 5. “只分析”请求输出或更新既有正式 `requirement-analysis-report.md` 结构，不生成 Testcase、Markdown 或 XMind。
-6. “分析需求并生成用例”先完成本分析，再交给 `../qa-testcase-design/SKILL.md` 执行一次普通生成。
+6. “分析需求并生成用例”先完成本分析；Blocking 为 0 时直接交给 `../qa-testcase-design/SKILL.md` 执行一次普通生成，Blocking 大于 0 时集中提问并结束，用户确认后再进入生成。
 7. 只读分析使用单一 `analysis-draft.md` 调用 `python ../../scripts/qa.py analyze --input <需求> --output <目录> --draft-file <内部草稿>` 校验发布；不建立语义 JSON。
 
 ## 需求事实清单（Requirement Fact Inventory）

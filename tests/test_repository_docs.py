@@ -184,7 +184,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
             self.assertNotIn(marker,core_text)
         for marker in ("模型只负责生成草稿","不得按模型名称改变流程、Schema或门禁","qa-generation-runtime-contract.md"):
             self.assertIn(marker,agents)
-        for marker in ("## 模型无关Normal Generation协议","Requirement Preflight → Blocking / Confirmation → Generation Planning → BuildDocument Draft → Lint → Build → Validate → END","Confirm","0～1次","Lint","1～3次","CLI Help / History Read / Fixture Read / Source Code Read","Debug Script / Draft Copy或Move","Validate PASS","## Cross-Model Baseline","Model / Platform","Requirement Coverage / Execution Scope / Validate Result"):
+        for marker in ("## 模型无关Normal Generation协议","Requirement Preflight → Blocking / Confirmation → Generation Planning → BuildDocument Draft → Lint → Build → Validate → END","Blocking 为 0 时直接进入 Generation Planning","Confirm","0～1次","Lint","1～3次","CLI Help / History Read / Fixture Read / Source Code Read","Debug Script / Draft Copy或Move","Validate PASS","## Cross-Model Baseline","Model / Platform","Requirement Coverage / Execution Scope / Validate Result"):
             self.assertIn(marker,runtime)
         self.assertIn("Runtime Contract",design)
         for marker in ("平台适配只能增强约束，不是正确性前提","忽略`.codebuddy/**`后","不得复制或改写业务规则、Schema、门禁或产物标准"):
@@ -377,6 +377,17 @@ class RepositoryDocumentationTests(unittest.TestCase):
         for marker in ("按边界规则接受或提示", "指标值与需求口径一致", "不得仅因存在指标自动 included SQL验证"):
             self.assertIn(marker,quality)
 
+    def test_conflicting_requirement_facts_are_model_neutral_business_blocking(self):
+        confirmation=(ROOT/"rules/core/confirmation-gate.md").read_text(encoding="utf-8")
+        requirement=(ROOT/"rules/core/requirement-quality.md").read_text(encoding="utf-8")
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        for marker in ("互不兼容且无法同时成立", "必须 Blocking", "更具体、更宽、更晚", "规范化为单一 Requirement Fact"):
+            self.assertIn(marker,confirmation)
+        for marker in ("选择不同解释会改变测试结果", "格式、编号、标点、同义表达", "不自动阻断", "单个示例只证明该示例中的值", "不得仅凭示例", "selectFlag=30"):
+            self.assertIn(marker,requirement)
+        self.assertIn("未裁决冲突时只记录冲突",analysis)
+        self.assertIn("不得在 Evidence 整理或 Requirement Fact 建立时规范化为单一解释",analysis)
+
     def test_concrete_scenario_rules_require_examples_only_for_explicit_contracts(self):
         quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
         for marker in (
@@ -456,7 +467,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
         active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
         text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
         self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
-        self.assertEqual("9.1.11", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("9.1.12", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## 对话返回原则", agents)
         for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):

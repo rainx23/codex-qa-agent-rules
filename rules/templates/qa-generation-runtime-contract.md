@@ -182,7 +182,7 @@ Formal 将来源复制到归档 `evidence/` 并将 Traceability 改写为相对�
 
 ## 模型无关Normal Generation协议
 
-固定阶段：`Requirement Preflight → Blocking / Confirmation → Generation Planning → BuildDocument Draft → Lint → Build → Validate → END`。模型只生成Draft，同一Core负责质量门禁；不得按模型名称改变阶段、Contract、Validator或正式产物。
+固定阶段：`Requirement Preflight → Blocking / Confirmation → Generation Planning → BuildDocument Draft → Lint → Build → Validate → END`。Blocking 为 0 时直接进入 Generation Planning；Blocking 大于 0 时停止并等待用户确认。模型只生成Draft，同一Core负责质量门禁；不得按模型名称改变阶段、Contract、Validator或正式产物。
 
 | Action | Normal Budget |
 | --- | --- |
