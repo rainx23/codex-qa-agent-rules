@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "指标非 SQL 校验",
     "summary": "验证明确完成率口径且不生成 SQL 校验",

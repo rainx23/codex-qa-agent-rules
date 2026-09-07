@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "双环境共享入口维度规划",
     "summary": "两个执行范围、六个共享入口和两个有效维度不形成笛卡尔积",

@@ -154,8 +154,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
         analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
         runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
         wrapper=(ROOT/".codebuddy/skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
-        for marker in ("Blocking 清零前","不读 README","枚举 workspace","新独立生成","Action Budget","Validate成功后立即结束","<rule_repo>/.qa-work/<artifact-id>/build-draft.json"):
-            self.assertIn(marker,agents)
+        self.assertIn("分阶段读取、当前任务隔离和Debug边界只服从当前正式",agents)
         for marker in ("不得同时激活多个正式 Skill","先只激活 `qa-requirement-analysis`","Blocking 清零后才激活 `qa-testcase-design`"):
             self.assertIn(marker,codebuddy)
         for marker in ("## 正常生成模式：最小读取边界","Blocking 已清零","不枚举 `qa-inputs`","禁止执行任何 `--help`","SQL验证 = included","Profile 只在 Blocking 清零","Runtime Contract","不做编码调试或临时Python","tests/fixtures/**","scripts/qa_core/**","唯一Build与Validate","Validate PASS后立即交付并END"):
@@ -318,6 +317,15 @@ class RepositoryDocumentationTests(unittest.TestCase):
             "不得由本 Profile 补出正式或模拟",
         ):
             self.assertIn(marker, finance)
+
+    def test_first_draft_scope_diagnostics_and_removed_preserve_contract_are_explicit(self):
+        design=(ROOT/"skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        quality=(ROOT/"rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
+        active="\n".join((ROOT/path).read_text(encoding="utf-8-sig") for path in ("AGENTS.md","CODEBUDDY.md","README.md","rules/templates/qa-generation-runtime-contract.md","scripts/qa.py"))
+        for marker in ("第一次Draft", "`test_point`显式加入范围", "测试点/步骤/预期诊断签名", "单一Scope或已合法合并"):
+            self.assertIn(marker,design+quality)
+        for removed in ("qa.py preserve","raw-requirement","RAW_REQUIREMENT_MISSING","RAW_REQUIREMENT_CHANGED","--legacy-input"):
+            self.assertNotIn(removed,active)
         skill = (ROOT / "skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
         self.assertLess(skill.index("## 执行范围规划（Execution Scope Planning）"), skill.index("## 入口结构规划"))
         for marker in (
@@ -387,6 +395,94 @@ class RepositoryDocumentationTests(unittest.TestCase):
             self.assertIn(marker,requirement)
         self.assertIn("未裁决冲突时只记录冲突",analysis)
         self.assertIn("不得在 Evidence 整理或 Requirement Fact 建立时规范化为单一解释",analysis)
+
+    def test_candidate_fact_contract_precedes_final_fact_and_has_mechanical_guard(self):
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        quality=(ROOT/"rules/core/requirement-quality.md").read_text(encoding="utf-8")
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        document=(ROOT/"scripts/qa_core/document.py").read_text(encoding="utf-8")
+        validator=(ROOT/"scripts/qa_core/validation.py").read_text(encoding="utf-8")
+        for marker in ("Source-level Candidate Facts", "Same-slot Comparison", "semantic_slot", "consistent", "compatible", "conflict", "unknown"):
+            self.assertIn(marker,analysis+quality+runtime)
+        for marker in ("fact_candidate_groups", "material_impact", "blocking_question", "final_fact_refs"):
+            self.assertIn(marker,runtime+document+validator)
+        self.assertIn("Blocking 为 0 时直接",analysis)
+        self.assertNotIn("Mandatory Two-Turn",analysis+runtime)
+
+    def test_mcp_requirement_sections_use_semantic_evidence_authority(self):
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        quality=(ROOT/"rules/core/requirement-quality.md").read_text(encoding="utf-8")
+        evidence=(ROOT/"rules/core/evidence-traceability.md").read_text(encoding="utf-8")
+        combined=analysis+quality+evidence
+        for marker in ("Context Evidence","Authoritative Requirement Evidence","需求背景/场景","产品实现方案、规则","按章节标题语义","不按“一、”“三、”","不得扩充 Source Inventory","不能成为 required Requirement Fact","不新增 Evidence 文件、哈希体系或 BuildDocument Schema"):
+            self.assertIn(marker,combined)
+        for marker in ("批量操作","单笔操作按钮","可能支持导出","方案未提导出","背景“A场景”而方案明确 B","不产生背景对方案的 Blocking","同时明确“支持A”和“不支持A”","只有背景而方案缺少关键实现规则"):
+            self.assertIn(marker,quality)
+        self.assertLess(analysis.index("识别章节"),analysis.index("只从 Authoritative Requirement Evidence 提取正式 Candidate Facts"))
+        self.assertLess(analysis.index("标记 Section Role"),analysis.index("Same-slot Compare"))
+        self.assertIn("Context Evidence只用于理解业务目的、术语和解释正式规则",analysis)
+        self.assertIn("正式方案/规则内部出现实质互斥候选",analysis)
+        self.assertIn("缺失会改变测试结果时必须 Blocking",analysis)
+        self.assertIn("用户直接文本、普通 Markdown、PDF、附件或代码 Diff",analysis)
+
+    def test_candidate_detection_result_is_required_but_may_be_empty(self):
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        document=(ROOT/"scripts/qa_core/document.py").read_text(encoding="utf-8")
+        for marker in ("必备字段", "`[]` 表示 Candidate Detection 已执行", "字段缺失表示 Candidate Detection 未执行", "不得以空数组绕过"):
+            self.assertIn(marker,runtime+analysis)
+        self.assertIn('if "fact_candidate_groups" not in value',document)
+
+    def test_confirmation_contract_and_auto_handoff_are_explicit(self):
+        confirmation=(ROOT/"rules/core/confirmation-gate.md").read_text(encoding="utf-8")
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        agents=(ROOT/"AGENTS.md").read_text(encoding="utf-8")
+        for field in ("confirmation_id","question","user_answer","normalized_conclusion"):
+            self.assertIn(field,runtime); self.assertIn(field,confirmation)
+        for marker in ("多个Blocking必须一次Confirm","用户只回答部分Blocking时不调用Confirm","完整回答本身即恢复原任务","不得再次询问“是否继续生成”"):
+            self.assertIn(marker,runtime+confirmation+analysis+agents)
+        self.assertIn("| Confirm | 0～1次 |",runtime)
+        self.assertIn("无冲突任务仍按Blocking=0直接Generation",runtime)
+        self.assertIn("明确暂停",runtime+confirmation+analysis)
+
+    def test_confirmation_authority_and_post_confirmation_fast_path_are_explicit(self):
+        confirmation=(ROOT/"rules/core/confirmation-gate.md").read_text(encoding="utf-8")
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        design=(ROOT/"skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        evidence=(ROOT/"rules/core/evidence-traceability.md").read_text(encoding="utf-8")
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        combined=confirmation+analysis+design+evidence+runtime
+        for marker in ("Confirmation高于旧conflicting Evidence","旧Evidence只保留Traceability","Post-Confirmation Fast Path","不重写或重读`requirement-source.md`","不重新Preflight"):
+            self.assertIn(marker,combined)
+        self.assertIn("--record-file <utf8-confirmation-records.json>",runtime)
+        self.assertIn("CLI成功后删除record-file",runtime)
+        self.assertIn("| Confirm | 0～1次 |",runtime)
+        self.assertIn("无冲突任务仍按Blocking=0直接Generation",runtime)
+
+    def test_normal_generation_has_one_confirm_surface_and_bounded_reads(self):
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        design=(ROOT/"skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        review=(ROOT/"skills/qa-requirement-review/SKILL.md").read_text(encoding="utf-8")
+        cli=(ROOT/"scripts/qa.py").read_text(encoding="utf-8")
+        codebuddy=(ROOT/"CODEBUDDY.md").read_text(encoding="utf-8")
+        for text in (runtime,design,review,codebuddy,cli): self.assertNotIn("--record-json",text)
+        self.assertIn('confirm.add_argument("--record-file"',cli)
+        self.assertIn("Agent不得直接写`user-confirmation.md`",runtime+design)
+        self.assertIn("CLI Discovery / Python Version / Scripts Listing",runtime)
+        self.assertIn("已读取的AGENTS、Runtime Contract、requirement-analysis Skill和Confirmation Gate不得在Generation阶段重复读取",design)
+        self.assertIn("SQL验证=included",design)
+
+    def test_simple_requirement_has_one_read_budget_without_quality_reduction(self):
+        analysis=(ROOT/"skills/qa-requirement-analysis/SKILL.md").read_text(encoding="utf-8")
+        design=(ROOT/"skills/qa-testcase-design/SKILL.md").read_text(encoding="utf-8")
+        runtime=(ROOT/"rules/templates/qa-generation-runtime-contract.md").read_text(encoding="utf-8")
+        for marker in ("单主题","预计不超过20条TC","0～1个真正必要Profile"):
+            self.assertIn(marker,design)
+        for marker in ("Simple Requirement Reads","Runtime≤1次","README/CODEBUDDY=0","SQL Rule=0或included时1","确认后requirement-source读写=0","小于1,000,000","不是质量终止阈值"):
+            self.assertIn(marker,runtime)
+        for marker in ("Blocking 清零前不读取","不枚举 workspace","Blocking 为 0 时直接"):
+            self.assertIn(marker,analysis)
 
     def test_concrete_scenario_rules_require_examples_only_for_explicit_contracts(self):
         quality = (ROOT / "rules/core/testcase-quality-rules.md").read_text(encoding="utf-8")
@@ -467,7 +563,7 @@ class RepositoryDocumentationTests(unittest.TestCase):
         active = [ROOT / "AGENTS.md", *(ROOT / "skills").glob("*/SKILL.md"), *(ROOT / "rules").rglob("*.md"), *(ROOT / "scripts").rglob("*.py")]
         text = "\n".join(path.read_text(encoding="utf-8-sig") for path in active)
         self.assertNotRegex(text, r"\bv6\b|Local v6|formal_outputs")
-        self.assertEqual("9.1.12", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
+        self.assertEqual("9.1.21", (ROOT / "RULE_VERSION").read_text(encoding="utf-8").strip())
         agents = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         self.assertIn("## 对话返回原则", agents)
         for marker in ("完整 CLI JSON", "内部 BuildDocument", "尚未生成 XMind"):

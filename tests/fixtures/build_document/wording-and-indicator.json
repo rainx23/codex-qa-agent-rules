@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "指标提示文案与计算",
     "summary": "验证指标提示文案和指标计算结果。",

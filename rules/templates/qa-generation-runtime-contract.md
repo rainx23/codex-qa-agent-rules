@@ -26,6 +26,19 @@ Agent 只在 `<rule_repo>/.qa-work/<artifact-id>/build-draft.json` 写一个用�
     ]
   },
   "blocking_questions": [],
+  "fact_candidate_groups": [
+    {
+      "semantic_slot": "<当前需求中的业务问题>",
+      "fact_type": "execution_scope",
+      "candidates": [
+        {"value": ["<来源中的候选值>"], "source_ref": {"path": "requirement-source.md", "excerpt": "<原文>"}, "evidence_kind": "explicit"}
+      ],
+      "resolution": "consistent",
+      "material_impact": true,
+      "blocking_question": "",
+      "final_fact_refs": ["RF-EXEC-001"]
+    }
+  ],
   "source_inventory": {
     "entry": {
       "items": ["<需求明确列出的入口>"],
@@ -108,12 +121,14 @@ Agent 只在 `<rule_repo>/.qa-work/<artifact-id>/build-draft.json` 写一个用�
 
 - `artifact_id` 由 CLI/工作区身份提供，不是 Draft 根字段；`ordered_outline`、`evidence_sources` 和生成计数由运行时派生，不手写。
 - `blocking_questions` 非空表示仍有必须先确认的问题，此时停止正常生成，不继续构造正式 Draft、用例或 XMind。
+- `fact_candidate_groups` 是正式 Requirement Analysis 的必备字段，缺失时 Contract 无效；`[]` 表示 Candidate Detection 已执行且没有需要记录的候选组。非空时每组使用 `semantic_slot`、既有 `fact_type`、非空 `candidates`、四态 `resolution`、布尔 `material_impact`、`blocking_question` 和 `final_fact_refs`。Candidate 使用 `value`、单一 `source_ref` 与 `evidence_kind`（`explicit`/`example`/`confirmation`），Core不从自然语言推导槽位或关系，也不自动补空数组。
+- `conflict`/`unknown` 且有实质影响时，`blocking_question` 必须与顶层 Blocking 匹配，`final_fact_refs` 不得指向 required Final Fact；`consistent`/`compatible` 且无其他 Blocking 时允许直接 Generation。用户确认以 `confirmation` Candidate 完成裁决。
 - `source_inventory` 仅在需求存在明确列表时提供；一旦提供，必须使用完整 `{items, source_refs}`。
 - `requirement_facts` 为新 Draft 的需求事实项；`fact_id` 由 `requirement_fact_refs`、场景、入口或分类规划引用，Core 不自动补 Fact。
 - 一个 execution scope item 和一个 execution scope Fact 只表达一个业务执行范围。用户语义已明确同一行包含多个有限范围时，Agent 必须在 Evidence Freeze 前先整理为独立 Evidence 项、Inventory items 和 Facts；Core 只拒绝含“、”的复合 execution scope Fact，不自动拆分或创建 Fact。
 - `dimension_scope` 必须完整包含固定 7 个测试分类，每项只能使用 `included`、`excluded` 或 `not_applicable` 并给出当前需求依据。
 - 有必测场景时，`scenario_requirements` 项包含 `scenario_id`、`title`、`example`、`source_refs` 和 `requirement_fact_refs`；对应 testcase 用 `scenario_refs` 引用。
-- 无分支入口时 testcase 使用 `steps`。2～5 个入口时改用 `entry_branches`，每个分支含 `name`、`requirement_fact_refs` 和自己的 `steps`；同一 testcase 不同时使用直连 `steps` 与 `entry_branches`。
+- 无分支入口时 testcase 使用 `steps`，通过自身 `requirement_fact_refs` 引用唯一 entry Fact，并在 `business_path` 或 `test_point` 中显示入口名称；多个独立单入口 testcase 可以分别承接不同 entry Fact。2～5 个入口时改用 `entry_branches`，每个分支含 `name`、`requirement_fact_refs` 和自己的 `steps`；同一 testcase 不同时使用直连 `steps` 与 `entry_branches`。
 - 6 个以上且全部用例共用的入口放在 `requirement.shared_entry_scope`，group 使用 `entries` 与 `entry_fact_refs`；不得再为同一范围创建入口分支。
 - 每个 testcase 只有一个 `primary_dimension`，但可通过 `requirement_fact_refs` 覆盖多个需求事实项。
 - SQL验证只有在当前需求依据明确支持数据库校验且 SQL 所需事实完整时才可 `included`，不得凭“指标/统计/数据”等词推断。
@@ -127,6 +142,7 @@ Authoritative：
 - `source_inventory`：原始需求明确清单；只记录需求依据中明确列出的入口、字段、场景和执行范围。一旦存在，每种类型必须包含非空 `items` 和有效非空 `source_refs`；旧字符串数组仍是 `REQUIREMENT_FACT_INVALID`。
 - `requirement_facts`：需求事实项；`requirement_fact_inventory`：需求事实清单统计。
 - `blocking_questions`：必须先确认的问题；未解决时停止正式生成。
+- `fact_candidate_groups`：Requirement Analysis 的 Pre-Normalization 候选组；保留同槽位的 `source_ref → value` 并在 Final Fact 前给出关系，不进入 XMind 或正式需求事实展示。
 - `dimension_scope`：测试分类范围，固定记录 7 个分类的 included/excluded/not_applicable 状态。
 - `scenario_requirements`：必测场景清单（Scenario Contract）的真实数据字段。
 - `entry_branches` / `shared_entry_scope`：真实执行入口结构。
@@ -170,13 +186,42 @@ Evidence excerpt mismatch 的 Normal 修复路径只有“当前 Evidence + 当�
 
 ## 正常生成唯一命令模板
 
-- Confirm（最多一次）：`python <rule_repo>/scripts/qa.py confirm --output <current_input>/user-confirmation.md --record-file <current_input>/_confirm-records.json`
+- Confirm（最多一次）：`python <rule_repo>/scripts/qa.py confirm --output <current_input>/user-confirmation.md --record-file <utf8-confirmation-records.json>`
 - Lint（最多三次）：`python <rule_repo>/scripts/qa.py lint --input <current_input> --artifact-id <artifact-id>`
 - Build（一次）：`python <rule_repo>/scripts/qa.py build --input <current_input> --output <current_output> --artifact-id <artifact-id>`
 - Validate（一次）：`python <rule_repo>/scripts/qa.py validate --input <current_output>`
 - Formal：仅显式归档时使用现有 Archive 命令。
 
-Confirm 成功后 Agent 删除 record-file；CLI 不消费它且禁止覆盖已有 `user-confirmation.md`。正常生成禁止对 qa.py、confirm、lint、build 或 validate 执行任何 `--help`；参数疑问停止并报告 Contract 缺口，只有用户明确要求 CLI/规则 Debug 才读实现或 help。
+### Confirmation机器Contract
+
+`--record-file`接收一个UTF-8或UTF-8-SIG JSON文件，内容为单个record对象或record对象数组。单条record的四个字段均required、非空；`confirmation_id`在当前批次唯一：
+
+```json
+{
+  "confirmation_id": "CONF-001",
+  "question": "最终执行范围是否包含委托？",
+  "user_answer": "只覆盖模拟、正式，不覆盖委托。",
+  "normalized_conclusion": "执行范围仅包含模拟和正式，不包含委托。"
+}
+```
+
+多个Blocking必须一次Confirm，并写入同一个JSON数组：
+
+```json
+[
+  {"confirmation_id":"CONF-001","question":"是否包含委托？","user_answer":"不包含委托。","normalized_conclusion":"仅覆盖模拟和正式。"},
+  {"confirmation_id":"CONF-002","question":"selectFlag是否过滤？","user_answer":"只取30，其他不展示，无匹配显示-。","normalized_conclusion":"仅展示selectFlag=30对象的name，无匹配显示-。"},
+  {"confirmation_id":"CONF-003","question":"气泡如何展示？","user_answer":"鼠标悬浮后展示。","normalized_conclusion":"气泡通过鼠标悬浮展示，内容不默认展开。"}
+]
+```
+
+不传`question_id`、`resolved_facts`、`source_ref`、`source_type`、`task_id`或record时间；`captured_at`与`source_type`由CLI生成。用户只回答部分Blocking时不调用Confirm、不进入Generation，只询问剩余问题；全部Blocking解决后先Resolve Candidates和Final Facts，再写一次records文件并Confirm一次。CLI成功后删除record-file，失败时保留以便定位；Agent不执行Delete/Remove-Item。CLI禁止覆盖已有`user-confirmation.md`。
+
+原目标包含生成测试用例、全部Blocking清零、payload合法且Confirm成功、用户未明确暂停时，完整回答本身即恢复原任务，必须同轮自动进入Generation Planning，不得再次询问“是否继续生成”。无冲突任务仍按Blocking=0直接Generation，不调用Confirm。
+
+Post-Confirmation Fast Path固定为：Apply User Answer → Resolve Candidate Groups → Create Final Requirement Facts → Confirm Once → Generation Planning → Draft → Lint → Build → Validate → END。对已裁决semantic slot，Confirmation高于旧conflicting Evidence；旧Evidence只保留Traceability，不再决定Final Facts。Confirm后禁止重写或全文重读`requirement-source.md`、重新Preflight、重建Source Inventory、重新分析已裁决槽位、浏览scripts/Runtime源码或探索废弃CLI。
+
+正常生成禁止对 qa.py、confirm、lint、build 或 validate 执行任何 `--help`；参数疑问停止并报告 Contract 缺口，只有用户明确要求 CLI/规则 Debug 才读实现或 help。
 
 Formal 将来源复制到归档 `evidence/` 并将 Traceability 改写为相对路径；归档副本通过完整校验后才与 Index 一起发布，任一步失败均回滚本次归档且不修改 Index。
 
@@ -189,12 +234,15 @@ Formal 将来源复制到归档 `evidence/` 并将 Traceability 改写为相对�
 | Confirm | 0～1次 |
 | Lint | 1～3次；Issue不收敛时提前停止 |
 | Build / Validate | 各1次 |
-| CLI Help / History Read / Fixture Read / Source Code Read | 各0次 |
+| CLI Discovery / Python Version / Scripts Listing / CLI Help / History Read / Fixture Read / Source Code Read | 各0次 |
+| Simple Requirement Reads | 每个规则全文≤1次；Runtime≤1次；README/CODEBUDDY=0；Profile=0～1；SQL Rule=0或included时1；确认后requirement-source读写=0 |
 | Debug Script / Draft Copy或Move | 各0次 |
 | Post-Build Debug / Post-Validate Review | 各0次 |
 | Validate PASS | 立即END |
 
 Lint与Build共用Core Preflight；进入正式生成后Evidence冻结，技术错误只修Draft。Build按事务清理Draft是正常生命周期，成功只以CLI exit status、Build结果和五文件判断；返回不足时最多读取一次`generation-report.md`。
+
+Simple Requirement的Total Tokens观测目标为小于1,000,000、理想500k～800k；它不是质量终止阈值，不得据此跳过Requirement Analysis、Candidate/Blocking、Evidence、Lint或Validate。
 
 ## Cross-Model Baseline
 

@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "买卖时额列宽省略展示",
     "summary": "验证买卖时额随列宽收缩显示真实英文省略号",

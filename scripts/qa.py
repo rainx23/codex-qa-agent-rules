@@ -38,7 +38,7 @@ def _reject_obviously_corrupted_confirmation(value: Any) -> None:
     if any(_OBVIOUS_CORRUPTION.search(item) for item in strings):
         raise ConfirmationError(
             "确认内容疑似发生编码损坏（连续替换问号或 Unicode 替换字符）；"
-            "请使用 UTF-8/UTF-8-SIG JSON 文件和 --record-file 重新保存"
+            "请使用 UTF-8/UTF-8-SIG JSON 文件与 --record-file 重新提交"
         )
 
 
@@ -75,9 +75,8 @@ def write_user_confirmation(output: Path, confirmations: list[dict[str, Any]], *
     return output
 
 
-def load_confirmation_records(*, record_json: list[str], record_files: list[Path]) -> list[dict[str, Any]]:
-    values: list[Any] = [json.loads(value) for value in record_json]
-    values.extend(json.loads(path.read_text(encoding="utf-8-sig")) for path in record_files)
+def load_confirmation_records(*, record_file: Path) -> list[dict[str, Any]]:
+    values: list[Any] = [json.loads(record_file.read_text(encoding="utf-8-sig"))]
     records: list[dict[str, Any]] = []
     for value in values:
         candidates = value if isinstance(value, list) else [value]
@@ -117,7 +116,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="QA 日常统一入口")
     commands = parser.add_subparsers(dest="command", required=True)
     confirm = commands.add_parser("confirm", help="保存用户确认 Evidence")
-    confirm.add_argument("--output", required=True, type=Path); confirm.add_argument("--record-file", action="append", default=[], type=Path); confirm.add_argument("--record-json", action="append", default=[]); confirm.add_argument("--captured-at")
+    confirm.add_argument("--output", required=True, type=Path); confirm.add_argument("--record-file", required=True, type=Path); confirm.add_argument("--captured-at")
     _add_requirement_workflow_inputs(commands.add_parser("review", help="校验并发布需求预审"))
     _add_requirement_workflow_inputs(commands.add_parser("analyze", help="校验并发布需求分析"))
     diff = commands.add_parser("diff", help="校验并发布代码 Diff 分析")
@@ -316,7 +315,8 @@ def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv); root = Path(__file__).resolve().parents[1]
     try:
         if args.command == "confirm":
-            print(write_user_confirmation(args.output, load_confirmation_records(record_json=args.record_json, record_files=args.record_file), captured_at=args.captured_at)); return 0
+            result = write_user_confirmation(args.output, load_confirmation_records(record_file=args.record_file), captured_at=args.captured_at)
+            args.record_file.unlink(missing_ok=True); print(result); return 0
         if args.command in {"review", "analyze"}:
             result = run_requirement_workflow(root, command=args.command, input_path=args.input, output_dir=args.output, draft_file=args.draft_file, requirement_file=args.requirement_file, confirmation_file=args.confirmation)
             print(json.dumps({"status": result.status, "output_dir": str(result.output_dir), "files": list(result.files)}, ensure_ascii=False, indent=2)); return 2 if result.blocking else 0

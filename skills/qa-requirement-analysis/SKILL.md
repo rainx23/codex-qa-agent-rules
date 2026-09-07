@@ -27,13 +27,32 @@ description: 基于需求事实和用户确认分析业务范围、功能、数�
 
 ## 工作流
 
-1. 只完整读取当前需求和当前确认，在内存中建立事实、目标、范围、角色、入口、规则、边界与排除项；当前有效 Evidence 存在会改变测试结果的未裁决冲突时只记录冲突，不得在 Evidence 整理或 Requirement Fact 建立时规范化为单一解释。
-2. 若仍存在业务 blocking，按 `qa-requirement-review` 与 Confirmation Gate 集中提问；用户回答后只执行一次 Confirm 生成当前任务的 `user-confirmation.md`，成功后删除临时 record-file，不删除确认结果、不重复执行。
-3. 分析需求目标、业务范围、明确事实、已确认结论、功能/数据/权限/接口/指标影响、风险、回归范围和测试策略建议；在现有业务范围、排除项、风险和测试策略中自然说明有证据支持的测试维度、明确排除维度，以及影响业务结果的关系场景/关键状态，不新增固定报告章节，也不把 Profile 候选风险或风险推导场景写成用户确认事实。
-4. 风险可以作为分析结果和测试设计输入，但不要求用户维护独立 Risk JSON；内部结构由正式实现负责。
-5. “只分析”请求输出或更新既有正式 `requirement-analysis-report.md` 结构，不生成 Testcase、Markdown 或 XMind。
-6. “分析需求并生成用例”先完成本分析；Blocking 为 0 时直接交给 `../qa-testcase-design/SKILL.md` 执行一次普通生成，Blocking 大于 0 时集中提问并结束，用户确认后再进入生成。
-7. 只读分析使用单一 `analysis-draft.md` 调用 `python ../../scripts/qa.py analyze --input <需求> --output <目录> --draft-file <内部草稿>` 校验发布；不建立语义 JSON。
+1. 只完整读取当前需求和当前确认一次；若当前来源是具有明确章节结构的禅道需求，先按章节标题语义标记 Evidence Role，再仅从 Authoritative Requirement Evidence 提取正式 Candidate Fact。其他来源保持现有整份 Evidence 分析方式。
+2. 在内存中按来源提取 Candidate Fact；先用有限、业务可读的 `semantic_slot` 分组，再比较同槽位候选并记录 `consistent`、`compatible`、`conflict` 或 `unknown`，必须显式输出 `fact_candidate_groups`（允许 `[]`），禁止因自认为没有冲突而跳过 Candidate Detection，也禁止先合并为 Final Requirement Fact 后再寻找冲突。
+3. `conflict` 或 `unknown` 且会改变测试结果时，未裁决冲突时只记录冲突并形成 Blocking，不得产生该槽位的 required Final Requirement Fact，也不得在 Evidence 整理或 Requirement Fact 建立时规范化为单一解释；若已有明确用户确认完成裁决，将确认作为`confirmation` Candidate，直接形成该槽位当前Final Facts，旧冲突值只保留历史追踪。用户回答不完整时只询问剩余项，不Confirm、不Generation；完整时先Resolve Candidates和Final Facts，再按Runtime机器Schema将全部records一次写入UTF-8文件并通过`--record-file`只执行一次 Confirm，成功后的输入文件由CLI清理，Agent不手工删除。
+4. 分析需求目标、业务范围、明确事实、已确认结论、功能/数据/权限/接口/指标影响、风险、回归范围和测试策略建议；在现有业务范围、排除项、风险和测试策略中自然说明有证据支持的测试维度、明确排除维度，以及影响业务结果的关系场景/关键状态，不新增固定报告章节，也不把 Profile 候选风险或风险推导场景写成用户确认事实。
+5. 风险可以作为分析结果和测试设计输入，但不要求用户维护独立 Risk JSON；内部结构由正式实现负责。
+6. “只分析”请求输出或更新既有正式 `requirement-analysis-report.md` 结构，不生成 Testcase、Markdown 或 XMind。
+7. “分析需求并生成用例”先完成本分析；Blocking 为 0 时直接交给`../qa-testcase-design/SKILL.md`执行一次普通生成。Blocking大于0时集中提问并结束；后续用户完整回答、全部Blocking清零且Confirm成功后，直接携带已解析Final Facts进入testcase-design Fast Path，不重写或重读`requirement-source.md`，不重新Preflight或分析已裁决槽位，也不得再要求回复“继续生成”。只有用户明确要求暂停、先不生成、只更新分析或稍后确认时不自动交接。
+8. 只读分析使用单一 `analysis-draft.md` 调用 `python ../../scripts/qa.py analyze --input <需求> --output <目录> --draft-file <内部草稿>` 校验发布；不建立语义 JSON。
+
+## 禅道 Requirement Section Authority
+
+仅当 MCP 当前来源是具有明确章节结构的禅道需求时，按章节标题语义而非“一、”“三、”等编号识别角色：`需求背景`、`需求背景/场景`、`业务背景`、`使用场景`、`背景说明`等是 **Context Evidence**；`产品实现方案`、`产品实现方案、规则`、`产品方案`、`产品规则`、`业务规则`、`交互规则`、`明确产品实现要求`等是 **Authoritative Requirement Evidence**。标题编号变化不改变角色。
+
+处理顺序固定为：读取原始正文 → 识别章节 → 标记 Section Role → 只从 Authoritative Requirement Evidence 提取正式 Candidate Facts → Same-slot Compare → Final Facts / Blocking → Generation。Context Evidence只用于理解业务目的、术语和解释正式规则，可保留在报告的“业务背景”和“Evidence 来源”，但不得独立产生 required entry/field/behavior/scenario/execution_scope Fact、Scenario Contract 或 Source Inventory item。
+
+同一禅道需求内，Authoritative Requirement Evidence 高于 Context Evidence。背景与方案不同不构成同槽位正式 Candidate 冲突，不自动 Blocking；方案明确 B 时以 B 形成 Final Fact，方案未描述背景中的 A 时不得仅凭背景生成 A。只有正式方案/规则内部出现实质互斥候选时，才继续按现有 Candidate Detection 和 material-impact Blocking 处理。正式方案/规则为空、无法形成关键实现要求时，不得用背景补齐，缺失会改变测试结果时必须 Blocking。
+
+该规则不适用于无明确禅道章节结构的 MCP 内容、用户直接文本、普通 Markdown、PDF、附件或代码 Diff；这些来源保持现有 Requirement Analysis 行为。
+
+## Pre-Normalization Candidate Facts
+
+Candidate Fact 只属于 Requirement Analysis 阶段，用于在 Final Requirement Fact 形成前保留 `source → value`。每个候选组包含 `semantic_slot`、`fact_type`、`candidates`、`resolution`、`material_impact`、`blocking_question` 和 `final_fact_refs`；Candidate 至少包含 `value`、单一 `source_ref` 和 `evidence_kind`（`explicit`、`example`、`confirmation`）。`semantic_slot` 只描述当前需求中的同一业务问题，例如 `execution_scope` 或 `filter_rule.trigger_concept.selectFlag`，不得扩展为通用自然语言 Ontology。
+
+`fact_candidate_groups` 是正式 Requirement Analysis 的必备结果：字段缺失表示 Candidate Detection 未执行，禁止继续；空数组表示已经执行且未发现需要记录的候选关系。两个以上来源回答同一槽位、同一规则存在多个可能解释、示例不足以唯一决定业务规则，或候选可能为一致/兼容/冲突/未知时必须建立候选组，不得以空数组绕过。
+
+执行顺序固定为：Evidence → Source-level Candidate Facts → Same-slot Comparison → Conflict/Unknown/Consistent/Compatible → Blocking 或 Final Requirement Facts。只有一致、可兼容，或经 confirmation 完成裁决的候选组才能通过 `final_fact_refs` 关联既有 Final Requirement Fact。示例 Candidate 只证明样例值，不得直接成为业务规则 Candidate。
 
 ## 需求事实清单（Requirement Fact Inventory）
 

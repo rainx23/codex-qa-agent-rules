@@ -5,7 +5,7 @@
 当前正式命令：
 
 - `python scripts/qa.py review|analyze|diff`
-- `python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation.json>`
+- `python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation-records.json>`（对象或对象数组，成功后CLI清理输入）
 - `python scripts/qa.py lint --input <raw-input-dir> --artifact-id <artifact-id>`（只读检查并保留唯一 Draft）
 - `python scripts/qa.py build|validate|archive|regression`
 - `python scripts/qa_repo.py docs-check|ci-check|formal-scan|release`

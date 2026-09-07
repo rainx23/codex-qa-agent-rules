@@ -32,6 +32,7 @@
 | --- | --- | --- |
 | 测试分类范围 | Dimension Scope | 决定本次需要覆盖哪些固定测试分类 |
 | 原始需求明确清单 | Source Inventory | 记录需求原文明列的入口、字段、场景和执行范围，防止漏项 |
+| 候选事实组 | Candidate Fact Group | Final Fact形成前的必经检查结果；按语义槽位保留各来源候选值并判断一致、兼容、冲突或未知，空数组表示已检查且无候选组 |
 | 需求事实项 | Requirement Fact | 从需求中拆出的一个明确、可追踪要求 |
 | 需求事实清单统计 | Requirement Fact Inventory | 统计当前拆出了多少入口、字段、场景等事实项 |
 | 执行范围 | Execution Scope | 说明在哪些环境、模式、角色或平台下执行 |
@@ -169,10 +170,10 @@ flowchart TD
 
 框架在生成 TC 前会完成需求事实识别、执行范围、测试分类、真实入口、场景/数据和需求覆盖规划。这些是 Agent 内部工作，普通用户仍只需提供自然语言需求和必要确认。
 
-- **需求覆盖检查**：Agent 把需求依据中明确列出的清单片段记录为原始需求明确清单（Source Inventory），再核对需求事实项和最终用例，防止清单内容在任一阶段漏掉。
+- **需求覆盖检查**：Agent 把需求依据中明确列出的清单片段记录为原始需求明确清单（Source Inventory），先按来源建立 Candidate Fact 并在同一语义槽位比较，裁决后再形成 Requirement Fact，最后核对事实项和用例，防止冲突被提前合并或清单内容漏掉。
 - **执行范围（Execution Scope）**：正式/模拟、不同角色、平台或其他独立验收范围在需要独立执行和诊断时保持清晰可见。
 - **测试分类范围（Dimension Scope）**：固定 7 个测试分类，但只生成当前需求、确认、Diff、代码或历史缺陷真正支持的分类。
-- **页面/入口范围（Entry Scope）**：2～5 个真实入口使用独立入口分支，6+ 公共入口使用公共入口清单；最终 XMind 保留真实入口名称。
+- **页面/入口范围（Entry Scope）**：单入口直接在业务路径或测试点中显示；多个独立单入口用例可以分别承接不同入口。2～5 个真实入口使用独立入口分支，6+ 公共入口使用公共入口清单；最终 XMind 保留真实入口名称。
 - **Concrete Scenario**：大小、长短、阈值、边界、精度、排序、状态转换或 UI 截断等关系优先复用 Requirement 示例；没有业务口径风险时可设计最小安全数据，使测试人员拿到 XMind 即可执行。
 - **Profile Risk Scan**：Profile 只扫描候选风险，不是 Testcase 模板。Web UI 不自动生成非功能测试，Finance 不自动生成数据测试，API 也不自动填充全部异常场景；只有真实 Evidence 支持的风险才进入正式测试范围。
 
@@ -203,6 +204,8 @@ flowchart TD
 - 测试分类范围、场景规划、入口组织、覆盖引用、内部 ID 和需求依据展示格式等 Agent 能确定的技术问题。
 
 Agent 会先完整扫描当前需求，再一次集中提出真正影响业务测试结论的问题。用户直接在聊天中回答即可，由 Agent 保存确认 Evidence；后续分析和生成直接复用，不再重复提问。
+
+若原任务包含生成测试用例，用户完整回答全部待确认问题后，Agent会一次保存全部Confirmation并自动恢复生成流程，不再询问“是否继续生成”；只回答部分问题时仅追问剩余项，明确要求暂停时才不继续。
 
 ## 正式输出
 
@@ -320,7 +323,7 @@ codex-qa-agent-rules/
 普通用户无需手工运行 CLI。以下入口用于 Skill 内部调用、自动化测试、回归、CI 和排障：
 
 ```text
-python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation.json>
+python scripts/qa.py confirm --output <user-confirmation.md> --record-file <utf8-confirmation-records.json>
 python scripts/qa.py review
 python scripts/qa.py analyze
 python scripts/qa.py diff

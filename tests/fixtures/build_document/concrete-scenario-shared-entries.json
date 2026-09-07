@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "共享入口均衡收缩场景",
     "summary": "六个入口共享三种具体关系场景",

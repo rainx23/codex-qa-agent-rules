@@ -11,3 +11,6 @@
 - `generation-report.md`、`evidence-traceability.md`、最终用例、内部草稿、`.qa-work` 和回归结果不得作为业务来源。
 - Formal 必须复制来源到归档 `evidence/`，Traceability 仅使用不可逃逸的归档相对路径，并以归档副本重新验证。
 - 进入正式生成后，当前 `requirement-source.md`、`user-confirmation.md` 和用户附件副本冻结；技术 Lint 失败只能修正 `build-draft.json`，不得改写 Evidence、摘录或业务事实来通过校验。只有用户新增信息、回答 Blocking 或明确纠正原需求时，才重新整理 Evidence 并同步 Source Inventory 与 Requirement Facts 后重新开始。
+- Requirement Analysis Candidate 必须使用单一 `source_ref` 保留该来源对应的原始 `value`；多个来源不得先压缩为一个共同 `source_refs` 后再判断冲突。Candidate 仅用于形成 Final Fact 前的比较，不替代最终 TC 的 Evidence 追踪。
+- Evidence保留历史，Confirmation裁决当前真相。已裁决semantic slot的旧conflicting Evidence继续用于Traceability和分析报告，但不得覆盖`normalized_conclusion`、重新生成required Final Fact或改变Generation范围；裁决写入`user-confirmation.md`并由resolved Final Requirement Facts承接，不反写`requirement-source.md`。
+- 具有明确章节结构的禅道需求必须在同一原文来源内区分 Evidence Role：正式产品实现/规则章节标记为 Authoritative Requirement Evidence，背景/场景章节标记为 Context Evidence。两者均保留原文与 `source_ref` Traceability；Context Evidence进入既有“业务背景”或来源说明，但不能成为 required Requirement Fact、Scenario Contract、Source Inventory item 或正式 TC 的唯一业务依据。该角色区分不新增 Evidence 文件、哈希体系或 BuildDocument Schema。

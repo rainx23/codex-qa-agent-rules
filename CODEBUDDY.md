@@ -6,6 +6,6 @@
 
 `.codebuddy/skills/` 仅提供七个同名发现包装；平台适配只能增强约束，不是正确性前提。忽略`.codebuddy/**`后，根目录`AGENTS.md`、`skills/`、`rules/`、Runtime Contract和Core仍构成完整协议；适配层不得复制或改写业务规则、Schema、门禁或产物标准。
 
-CodeBuddy 保存用户确认时同样遵循正式 Skill：使用 UTF-8/UTF-8-SIG JSON 和 `qa.py confirm --record-file`，不得使用 PowerShell stdin 管道传递非 ASCII 内容。
+CodeBuddy 保存用户确认时同样遵循正式 Skill：将全部记录一次写入UTF-8/UTF-8-SIG JSON文件，再使用唯一`qa.py confirm --record-file <file>`；CLI成功后自行清理输入，Agent不手工删除，也不使用其他参数、PowerShell stdin或默认编码管道传递非ASCII内容。
 
 修改框架后，维护者使用 `python scripts/qa_repo.py release` 执行统一发布校验。

@@ -38,6 +38,8 @@ REQUIREMENT_FACT_TYPES = frozenset({
 })
 REQUIREMENT_FACT_STATUSES = frozenset({"required", "superseded"})
 SOURCE_INVENTORY_TYPES = frozenset({"entry", "field", "scenario", "execution_scope"})
+CANDIDATE_RESOLUTIONS = frozenset({"consistent", "compatible", "conflict", "unknown"})
+CANDIDATE_EVIDENCE_KINDS = frozenset({"explicit", "example", "confirmation"})
 EXPLICIT_SOURCE_LIST_RE = re.compile(r"^\s*(?:\d+\.\s+|-\s+)(?P<item>.+?)\s*$")
 
 
@@ -267,6 +269,7 @@ def preflight_once(
     if issues:
         document.generation_metadata["preflight_count"] = 1
         return issues
+    _validate_fact_candidate_groups(document, issues)
     if document.blocking_questions:
         issues.append({"code": "UNRESOLVED_BLOCKING", "message": "存在未解决的真实业务阻断项"})
     if not document.testcases:
@@ -296,6 +299,30 @@ def preflight_once(
     )
     document.generation_metadata["preflight_count"] = 1
     return issues
+
+
+def _validate_fact_candidate_groups(document: BuildDocument, issues: list[dict[str, str]]) -> None:
+    required = {str(item.get("fact_id", "")) for item in document.requirement_facts if item.get("status", "required") == "required"}
+    questions = {str(item.get("question", "")).strip() for item in document.blocking_questions}
+    for group in document.fact_candidate_groups:
+        slot, fact_type = str(group.get("semantic_slot", "")).strip(), str(group.get("fact_type", "")).strip()
+        resolution, impact = group.get("resolution"), group.get("material_impact")
+        candidates, refs = group.get("candidates"), group.get("final_fact_refs", [])
+        valid_candidates = isinstance(candidates, list) and bool(candidates) and all(
+            isinstance(item, dict) and "value" in item and isinstance(item.get("source_ref"), dict)
+            and item.get("evidence_kind") in CANDIDATE_EVIDENCE_KINDS for item in candidates
+        )
+        if not slot or fact_type not in REQUIREMENT_FACT_TYPES or resolution not in CANDIDATE_RESOLUTIONS or not isinstance(impact, bool) or not valid_candidates or not isinstance(refs, list) or any(not isinstance(ref, str) for ref in refs):
+            issues.append({"code": "REQUIREMENT_FACT_INVALID", "message": f"candidate group {slot or '<empty>'}: invalid structure"}); continue
+        unknown_refs = set(refs) - {str(item.get("fact_id", "")) for item in document.requirement_facts}
+        if unknown_refs:
+            issues.append({"code": "REQUIREMENT_FACT_INVALID", "message": f"candidate group {slot}: unknown final_fact_refs"}); continue
+        if resolution in {"conflict", "unknown"} and impact:
+            question = str(group.get("blocking_question", "")).strip()
+            if not question or question not in questions:
+                issues.append({"code": "REQUIREMENT_FACT_INVALID", "message": f"candidate group {slot}: unresolved material result requires matching blocking_question"})
+            if required.intersection(refs):
+                issues.append({"code": "REQUIREMENT_FACT_INVALID", "message": f"candidate group {slot}: unresolved material result cannot produce required Final Fact"})
 
 
 def _requirement_shape_issues(document: BuildDocument) -> list[dict[str, str]]:
@@ -640,12 +667,26 @@ def _validate_requirement_coverage(
             exclusion_planning.update(refs)
 
     entry_planning: set[str] = set()
+    required_entry_ids = {
+        fact_id for fact_id, fact in required.items() if fact.get("type") == "entry"
+    }
     for testcase in document.testcases:
-        for branch in testcase.get("entry_branches") or []:
+        branches = testcase.get("entry_branches") or []
+        for branch in branches:
             entry_planning.update(_string_refs(
                 branch.get("requirement_fact_refs", []),
                 f"entry:{branch.get('name', '')}", facts, issues,
             ))
+        referenced_entry_ids = [
+            fact_id
+            for fact_id in testcase.get("requirement_fact_refs", [])
+            if fact_id in required_entry_ids
+        ]
+        if not branches and len(referenced_entry_ids) == 1:
+            fact_id = referenced_entry_ids[0]
+            visible = "\n".join([*(str(value) for value in testcase.get("business_path", [])), str(testcase.get("test_point", ""))])
+            if str(required[fact_id].get("title", "")) in visible:
+                entry_planning.add(fact_id)
     for section in document.requirement.get("shared_entry_scope") or []:
         for group in section.get("groups", []):
             entry_names = {str(entry) for entry in group.get("entries", [])}

@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "正式与模拟交易共享入口展示",
     "summary": "验证正式和模拟交易在六个公共入口的相同展示规则",

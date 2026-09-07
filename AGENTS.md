@@ -35,11 +35,11 @@
 
 新内部草稿在需求分析后先记录原始需求明确清单（`source_inventory`），并用 `source_refs` 精确指向对应清单片段，再建立需求事实项和需求事实清单统计（Requirement Fact Inventory）；Core 只解析已声明片段，不扫描整份文档、不自动补清单或事实项，也不从 TC 反推需求事实。
 
-正常生成严格分阶段读取：Blocking 清零前只读当前需求/确认、`qa-requirement-analysis`、Confirmation Gate、Requirement Quality 与预审所需 Evidence 规则，不读 README、CODEBUDDY、`qa-testcase-design`、XMind/Artifact/Runtime Contract 或实现；Blocking 清零后才加载 testcase-design 明确引用的生成规则，SQL验证仅在 `included` 时加载。正常模式不得执行 `--help`、搜索 Python/Fixture、枚举 workspace 或 `qa-inputs`/`qa-output` 根目录，也不得因普通 Lint 问题切换 Debug；只有用户明确要求规则开发、仓库审查、CLI/Validator 排障或回归分析时允许 Debug 读取。
-
-新独立生成只使用当前消息/附件和本轮独立任务上下文，不读取同名任务上一版 input/output；仅用户明确说“继续、修改、复用或对比”并指定历史任务时才作为 continuation。若新任务目标路径已存在，选择未占用的简单版本后缀并让 input、output、artifact-id 保持同一身份，不覆盖、删除或枚举历史目录。
+正常生成的分阶段读取、当前任务隔离和Debug边界只服从当前正式Requirement Analysis/Testcase Design Skill；AGENTS不复制其资源清单。新任务不得枚举workspace或历史input/output，只有用户明确指定continuation或Debug时才扩展读取。
 
 必须先确认的问题（Blocking）按 `confirmation-gate.md`：只有信息缺失会影响业务测试范围、入口、动作、预期、成败标准、权限、指标或模拟/正式范围时才阻断；确认前不生成正式或半成品产物。需求依据与用例来源追踪统一使用 `evidence-traceability.md`。
+
+原任务包含生成测试用例时，用户完整回答全部Blocking即默认恢复该任务：完成Candidate/Final Fact裁决并一次写入Confirmation后，同轮自动进入Generation；部分回答只询问剩余Blocking且不Confirm，用户明确暂停时才不自动继续。不得额外询问“是否继续生成”。
 
 ## Local、Formal 与执行入口
 
@@ -47,7 +47,7 @@
 
 正常生成的固定阶段、Action Budget、命令和生命周期只以 `qa-generation-runtime-contract.md` 为准；Validate成功后立即结束，不检查`.qa-work`、不重读完整产物、不扫描仓库或执行维护门禁。
 
-Draft 唯一规范路径是 `<rule_repo>/.qa-work/<artifact-id>/build-draft.json`，第一次直接写入，禁止写 workspace 根后 Copy/Move/Search。Lint 不生成产物、不修改 Evidence、也不删除 Draft；Build 按事务清理 Draft 是正常生命周期，成功只依据 CLI exit status、Build 返回结果和五文件结果，不检查 Draft 是否仍存在。`.md/.txt/.json/.yaml/.yml/.csv/.sql/.log` 等文本来源参与严格摘录校验；图片、PDF、Office、XMind、ZIP 与未知扩展名仅作为二进制附件和哈希来源，不能单独满足逐 TC Evidence。
+Draft路径、Evidence类型、Lint/Build正常生命周期和成功判定只服从Runtime Contract与对应Core Rule，AGENTS不维护第二份细节。
 
 正式归档（Formal Archive）将全部需求依据复制到归档内 `evidence/`，用例来源追踪只引用归档相对路径；临时归档完整验证后才与 Index 一起发布，任一步失败均不得留下新归档或 Index 变更。
 

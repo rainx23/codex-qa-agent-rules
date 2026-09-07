@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "交易弹窗均衡收缩完整覆盖",
     "summary": "Requirement Facts 覆盖双环境、九入口、五字段、两条规则和三种场景",

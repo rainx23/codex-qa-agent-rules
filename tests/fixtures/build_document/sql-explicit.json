@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "显式 SQL 校验",
     "summary": "验证显式 SQL 校验",

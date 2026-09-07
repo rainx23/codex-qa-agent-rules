@@ -16,6 +16,7 @@ class BuildDocument:
     """
 
     requirement: dict[str, Any]
+    fact_candidate_groups: list[dict[str, Any]]
     confirmations: list[dict[str, Any]] = field(default_factory=list)
     blocking_questions: list[dict[str, Any]] = field(default_factory=list)
     dimension_scope: list[dict[str, Any]] = field(default_factory=list)
@@ -33,8 +34,10 @@ class BuildDocument:
     def from_dict(cls, value: dict[str, Any]) -> "BuildDocument":
         if not isinstance(value, dict):
             raise ValueError("build-draft.json root must be an object")
+        if "fact_candidate_groups" not in value:
+            raise ValueError("BuildDocument.fact_candidate_groups is required; use [] when Candidate Detection found no groups")
         allowed = {
-            "requirement", "confirmations", "blocking_questions", "dimension_scope", "source_inventory",
+            "requirement", "confirmations", "blocking_questions", "dimension_scope", "source_inventory", "fact_candidate_groups",
             "requirement_facts", "requirement_fact_inventory", "scenario_requirements", "testcases",
             "ordered_outline", "evidence_sources", "warnings", "generation_metadata",
         }
@@ -50,6 +53,7 @@ class BuildDocument:
             blocking_questions=_list_of_dicts(value, "blocking_questions"),
             dimension_scope=_list_of_dicts(value, "dimension_scope"),
             source_inventory=dict(value.get("source_inventory") or {}),
+            fact_candidate_groups=_list_of_dicts(value, "fact_candidate_groups"),
             requirement_facts=_list_of_dicts(value, "requirement_facts"),
             requirement_fact_inventory=dict(value.get("requirement_fact_inventory") or {}),
             scenario_requirements=_list_of_dicts(value, "scenario_requirements"),

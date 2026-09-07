@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "正式与模拟交易历程列宽展示",
     "summary": "验证正式和模拟交易历程弹窗中的数值均衡收缩",

@@ -257,6 +257,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                     source=input_dir/"requirement-source.md"; source.write_text(evidence,encoding="utf-8")
                     data={
                         "requirement":{"title":f"{dimension}证据"},
+                        "fact_candidate_groups":[],
                         "dimension_scope":planned_dimensions(included=(dimension,)),
                         "testcases":[order_testcase(dimension,dimension,dimension,source_refs=[{"path":str(source),"excerpt":evidence}],steps=[{"action":action,"expected_results":[expected]}])],
                     }
@@ -288,6 +289,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             source.write_text(evidence,encoding="utf-8")
             clear_boundary={
                 "requirement":{"title":"明确数值边界"},
+                "fact_candidate_groups":[],
                 "dimension_scope":planned_dimensions(included=("数据测试","异常测试")),
                 "testcases":[
                     order_testcase("合法边界 1 和 100","数值边界","数据测试",source_refs=[{"path":str(source),"excerpt":evidence}],steps=[{"action":"分别输入 1 和 100 后提交","expected_results":["输入 1 或 100 时均提交成功"]}]),
@@ -307,6 +309,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             metric_source.write_text(metric_evidence,encoding="utf-8")
             vague_metric={
                 "requirement":{"title":"模糊指标口径"},
+                "fact_candidate_groups":[],
                 "blocking_questions":[{"question":"请补充指标的计算公式、统计范围或其他可用于判断结果正确性的明确规则。"}],
                 "dimension_scope":planned_dimensions(included=("数据测试",)),
                 "testcases":[order_testcase("指标口径","指标","数据测试",source_refs=[{"path":str(metric_source),"excerpt":metric_evidence}],steps=[{"action":"查看指标","expected_results":["指标值与口径一致"]}])],
@@ -525,6 +528,35 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 self.assertIn(value,markdown)
                 self.assertIn(value,xmind_titles)
 
+    def test_single_entry_requirement_fact_planning_contract(self):
+        base=json.loads((DRAFTS/"direct-single.json").read_text(encoding="utf-8"))
+        second={"fact_id":"RF-ENTRY-TARGET","type":"entry","title":"目标功能","status":"required","source_refs":[{"path":"tests/fixtures/raw_input_regression/direct-single/requirement-source.md","excerpt":"从首页进入目标功能"}]}
+        cases=[]
+        cases.append(("single-visible",base,"passed",None))
+        data=json.loads(json.dumps(base,ensure_ascii=False)); data["testcases"][0]["requirement_fact_refs"]=[]; cases.append(("single-unreferenced",data,"failed","REQUIREMENT_FACT_NOT_PLANNED"))
+        data=json.loads(json.dumps(base,ensure_ascii=False)); data["testcases"][0].update(business_path=["首页"],test_point="目标页面展示"); cases.append(("single-hidden",data,"failed","REQUIREMENT_FACT_NOT_PLANNED"))
+        data=json.loads(json.dumps(base,ensure_ascii=False)); data["requirement_facts"].append(second); data["requirement_fact_inventory"]["entry"]=2
+        second_case=json.loads(json.dumps(base["testcases"][0],ensure_ascii=False)); second_case.update(business_path=["目标功能"],test_point="目标功能",requirement_fact_refs=["RF-ENTRY-TARGET"]); data["testcases"].append(second_case)
+        cases.append(("multiple-independent-single",data,"passed",None))
+        data=json.loads(json.dumps(base,ensure_ascii=False)); data["requirement_facts"].append(second); data["requirement_fact_inventory"]["entry"]=2; data["testcases"][0].update(business_path=["单入口直达","目标功能"],test_point="两个入口展示",requirement_fact_refs=["RF-ENTRY-DIRECT","RF-ENTRY-TARGET"]); cases.append(("two-direct",data,"failed","REQUIREMENT_FACT_NOT_PLANNED"))
+        data=json.loads(json.dumps(data,ensure_ascii=False)); data["testcases"][0].update(steps=[],entry_branches=[{"name":"单入口直达","requirement_fact_refs":["RF-ENTRY-DIRECT"],"steps":[{"action":"从首页进入单入口直达","expected_results":["页面显示单入口直达"]}]},{"name":"目标功能","requirement_fact_refs":["RF-ENTRY-TARGET"],"steps":[{"action":"从首页进入目标功能","expected_results":["页面显示目标功能"]}]}]); cases.append(("two-branches",data,"passed",None))
+        data=json.loads(json.dumps(base,ensure_ascii=False)); data["testcases"][0].update(steps=[],entry_branches=[{"name":"单入口直达","requirement_fact_refs":["RF-ENTRY-DIRECT"],"steps":[{"action":"从首页进入单入口直达","expected_results":["页面显示单入口直达"]}]}]); cases.append(("one-branch",data,"failed","MARKDOWN_VALIDATION_FAILED"))
+        for name,data,status,code in cases:
+            with self.subTest(name=name):
+                draft=self.lint_handoff(f"single-entry-planning-{name}",data)
+                try:
+                    result=lint_draft(ROOT,input_dir=RAW/"direct-single",draft_file=draft,artifact_id=name)
+                    self.assertEqual(status,result["status"],result)
+                    if code: self.assertIn(code,{item["code"] for item in result["issues"]})
+                    if name == "one-branch": self.assertTrue(any("多入口结构至少需要两个入口分支" in item["message"] for item in result["issues"]))
+                finally: self.cleanup_lint_handoff(draft)
+
+        shared=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8")); draft=self.lint_handoff("single-entry-planning-shared",shared)
+        try:
+            result=lint_draft(ROOT,input_dir=RAW/GOLDEN_E2E,draft_file=draft,artifact_id="shared-entry-scope")
+            self.assertEqual("passed",result["status"],result)
+        finally: self.cleanup_lint_handoff(draft)
+
     def test_shared_scope_single_entry_step_with_field_commas_stays_valid(self):
         with tempfile.TemporaryDirectory() as temp:
             data=json.loads((DRAFTS/"shared-global.json").read_text(encoding="utf-8"))
@@ -629,6 +661,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                 requirement["confirmed_scope"].append(confirmation)
             return {
                 "requirement":requirement,
+                "fact_candidate_groups":[],
                 "source_inventory":{"execution_scope":{"items":list(titles),"source_refs":[{"path":"requirement-source.md","excerpt":excerpt}]}},
                 "requirement_facts":[{
                     "fact_id":fact_id,"type":"execution_scope","title":title,"status":"required",
@@ -658,10 +691,30 @@ class Phase5DefaultCoreTests(unittest.TestCase):
                     if issue_code:
                         self.assertIn(issue_code,{item["code"] for item in result["issues"]})
 
+    def test_independent_execution_scopes_need_distinct_first_draft_diagnostic_signatures(self):
+        evidence="- 模拟交易\n- 正式交易"
+        facts=[
+            {"fact_id":"RF-EXEC-SIM","type":"execution_scope","title":"模拟交易","status":"required","source_refs":[{"path":"requirement-source.md","excerpt":"- 模拟交易"}]},
+            {"fact_id":"RF-EXEC-FORMAL","type":"execution_scope","title":"正式交易","status":"required","source_refs":[{"path":"requirement-source.md","excerpt":"- 正式交易"}]},
+        ]
+        def build(points):
+            testcases=[]
+            for point,(scope,fact) in zip(points,(("模拟交易","RF-EXEC-SIM"),("正式交易","RF-EXEC-FORMAL"))):
+                testcases.append(order_testcase(point,scope,requirement_fact_refs=[fact],source_refs=[{"path":"requirement-source.md","excerpt":f"- {scope}"}],steps=[{"action":"打开已卖股票弹窗并查看命中热点","expected_results":["命中热点展示对应内容"]}]))
+            return {"requirement":{"title":"跨范围诊断","confirmed_scope":[]},"fact_candidate_groups":[],"source_inventory":{"execution_scope":{"items":["模拟交易","正式交易"],"source_refs":[{"path":"requirement-source.md","excerpt":evidence}]}},"requirement_facts":facts,"requirement_fact_inventory":{"execution_scope":2},"dimension_scope":planned_dimensions(),"testcases":testcases}
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp); (input_dir/"requirement-source.md").write_text(evidence,encoding="utf-8")
+            duplicate=input_dir/"duplicate"/"build-draft.json"; duplicate.parent.mkdir(); duplicate.write_text(json.dumps(build(["高频命中展示","高频命中展示"]),ensure_ascii=False),encoding="utf-8")
+            failed=lint_draft(ROOT,input_dir=input_dir,draft_file=duplicate,artifact_id="duplicate-scopes")
+            self.assertEqual("failed",failed["status"]); self.assertIn("MARKDOWN_VALIDATION_FAILED",{item["code"] for item in failed["issues"]})
+            distinct=input_dir/"distinct"/"build-draft.json"; distinct.parent.mkdir(); distinct.write_text(json.dumps(build(["【模拟】高频命中展示","【正式】高频命中展示"]),ensure_ascii=False),encoding="utf-8")
+            self.assertEqual("passed",lint_draft(ROOT,input_dir=input_dir,draft_file=distinct,artifact_id="distinct-scopes")["status"])
+
     def test_nested_requirement_shapes_return_actionable_lint_issues(self):
         def base_document():
             return {
                 "requirement":{"title":"嵌套结构校验","summary":"验证结构","analysis_sections":[],"confirmed_scope":[]},
+                "fact_candidate_groups":[],
                 "dimension_scope":planned_dimensions(),
                 "testcases":[order_testcase(
                     "页面展示","页面",source_refs=[{"path":"requirement-source.md","excerpt":"验证嵌套结构。"}],
@@ -897,6 +950,50 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         finally:
             self.cleanup_lint_handoff(draft)
 
+    def test_pre_normalization_candidate_groups_guard_conflict_and_unknown(self):
+        def candidate_group(resolution, *, impact=True, question="", refs=None, confirmation=False, fact_type="execution_scope"):
+            candidates=[{"value":["模拟","正式"],"source_ref":{"path":"requirement-source.md","excerpt":"执行范围说明。"},"evidence_kind":"explicit"}]
+            if resolution == "conflict": candidates.append({"value":["模拟","正式","委托"],"source_ref":{"path":"requirement-source.md","excerpt":"执行范围说明。"},"evidence_kind":"explicit"})
+            if confirmation: candidates.append({"value":["模拟","正式"],"source_ref":{"path":"requirement-source.md","excerpt":"执行范围说明。"},"evidence_kind":"confirmation"})
+            return {"semantic_slot":"execution_scope" if fact_type=="execution_scope" else "filter_rule.trigger_concept.selectFlag","fact_type":fact_type,"candidates":candidates,"resolution":resolution,"material_impact":impact,"blocking_question":question,"final_fact_refs":refs or []}
+
+        def document(group=None, *, blocking=False, final=False):
+            data={"requirement":{"title":"候选事实门禁"},"fact_candidate_groups":[],"dimension_scope":planned_dimensions(),"testcases":[order_testcase("候选事实验证","页面",source_refs=[{"path":"requirement-source.md","excerpt":"执行范围说明。"}])]}
+            if group is not None: data["fact_candidate_groups"]=[group]
+            if blocking: data["blocking_questions"]=[{"question":group["blocking_question"]}]
+            if final:
+                data["requirement_facts"]=[{"fact_id":"RF-EXEC-001","type":"execution_scope","title":"模拟交易","status":"required","source_refs":[{"path":"requirement-source.md","excerpt":"执行范围说明。"}]}]
+                data["requirement_fact_inventory"]={"execution_scope":1}; data["testcases"][0]["requirement_fact_refs"]=["RF-EXEC-001"]; data["testcases"][0]["business_path"]=["模拟交易"]
+            return data
+
+        question="最终执行范围以哪个来源为准？"
+        cases=(
+            ("consistent",document(candidate_group("consistent",refs=["RF-EXEC-001"]),final=True),"passed",None),
+            ("compatible",document(candidate_group("compatible",refs=["RF-EXEC-001"]),final=True),"passed",None),
+            ("scope-conflict",document(candidate_group("conflict",question=question),blocking=True),"blocked","UNRESOLVED_BLOCKING"),
+            ("example-unknown",document(candidate_group("unknown",question="selectFlag是否参与过滤？",fact_type="behavior"),blocking=True),"blocked","UNRESOLVED_BLOCKING"),
+            ("conflict-with-final",document(candidate_group("conflict",question=question,refs=["RF-EXEC-001"]),blocking=True,final=True),"blocked","REQUIREMENT_FACT_INVALID"),
+            ("conflict-without-question",document(candidate_group("conflict")),"failed","REQUIREMENT_FACT_INVALID"),
+            ("confirmation-resolved",document(candidate_group("consistent",refs=["RF-EXEC-001"],confirmation=True),final=True),"passed",None),
+            ("candidate-detection-empty",document(),"passed",None),
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp); (input_dir/"requirement-source.md").write_text("执行范围说明。",encoding="utf-8")
+            for name,data,status,code in cases:
+                with self.subTest(name=name):
+                    draft=self.lint_handoff(f"candidate-{name}",data)
+                    try:
+                        result=lint_draft(ROOT,input_dir=input_dir,draft_file=draft,artifact_id=name)
+                        self.assertEqual(status,result["status"],result)
+                        if code: self.assertIn(code,{item["code"] for item in result["issues"]})
+                    finally: self.cleanup_lint_handoff(draft)
+
+        missing=document(); missing.pop("fact_candidate_groups")
+        with self.assertRaisesRegex(ValueError,"fact_candidate_groups is required"):
+            BuildDocument.from_dict(missing)
+        with self.assertRaisesRegex(TypeError,"fact_candidate_groups"):
+            BuildDocument(requirement={})
+
     def test_explicit_evidence_lists_reconcile_to_source_inventory_without_document_scan(self):
         base=json.loads((DRAFTS/f"{GOLDEN_E2E}.json").read_text(encoding="utf-8"))
         cases=(
@@ -937,6 +1034,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             source.write_text(evidence,encoding="utf-8")
             data={
                 "requirement":{"title":"普通说明列表"},
+                "fact_candidate_groups":[],
                 "dimension_scope":planned_dimensions(),
                 "testcases":[order_testcase("页面标题展示","页面",source_refs=[{"path":str(source),"excerpt":"验证页面标题展示。"}],steps=[{"action":"打开页面","expected_results":["页面显示需求指定标题"]}])],
             }
@@ -1044,7 +1142,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         self.assertEqual(0,main(["regression"]))
         self.assertFalse((ROOT/".qa-work").exists())
 
-    def test_confirmation_record_file_preserves_chinese_for_utf8_and_bom(self):
+    def test_confirmation_record_file_preserves_chinese_on_windows(self):
         sentences = (
             "字段权限明文、监控、敏感均需要验证。",
             "行权限包含不受限、条件受限、无权限。",
@@ -1056,29 +1154,73 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             "normalized_conclusion": "；".join(sentences),
         }
         with tempfile.TemporaryDirectory(prefix="中文确认-路径-") as temp:
-            root = Path(temp)
-            for encoding in ("utf-8", "utf-8-sig"):
-                with self.subTest(encoding=encoding):
-                    source = root / f"确认-{encoding}.json"
-                    output = root / f"user-confirmation-{encoding}.md"
-                    source.write_text(json.dumps(record, ensure_ascii=False), encoding=encoding)
-                    self.assertEqual(0, main(["confirm", "--output", str(output), "--record-file", str(source)]))
-                    rendered = output.read_text(encoding="utf-8-sig")
-                    for sentence in sentences:
-                        self.assertIn(sentence, rendered)
-                    self.assertNotIn("???", rendered)
-                    self.assertIn(record["user_answer"], rendered)
+            source=Path(temp)/"中文-confirmation-records.json"; output=Path(temp)/"用户确认.md"
+            source.write_text(json.dumps(record,ensure_ascii=False),encoding="utf-8")
+            self.assertEqual(0, main(["confirm", "--output", str(output), "--record-file", str(source)])); self.assertFalse(source.exists())
+            rendered = output.read_text(encoding="utf-8-sig")
+            for sentence in sentences: self.assertIn(sentence, rendered)
+            self.assertNotIn("???", rendered); self.assertIn(record["user_answer"], rendered)
 
     def test_confirmation_rejects_obvious_corruption_but_allows_question(self):
         valid = {"confirmation_id":"C1", "question":"是否继续?", "user_answer":"可以吗? 可以。", "normalized_conclusion":"可以。"}
-        self.assertEqual([valid], load_confirmation_records(record_json=[json.dumps(valid, ensure_ascii=False)], record_files=[]))
-        broken = dict(valid, user_answer="????????")
-        with self.assertRaisesRegex(ValueError, "编码损坏"):
-            load_confirmation_records(record_json=[json.dumps(broken)], record_files=[])
+        with tempfile.TemporaryDirectory() as temp:
+            source=Path(temp)/"valid.json"; source.write_text(json.dumps(valid,ensure_ascii=False),encoding="utf-8")
+            self.assertEqual([valid],load_confirmation_records(record_file=source))
+            broken=Path(temp)/"broken.json"; broken.write_text(json.dumps(dict(valid,user_answer="????????")),encoding="utf-8")
+            with self.assertRaisesRegex(ValueError,"编码损坏"): load_confirmation_records(record_file=broken)
+
+    def test_multiple_blocking_answers_are_written_by_one_confirm_array(self):
+        records=[
+            {"confirmation_id":"CONF-001","question":"是否包含委托？","user_answer":"不包含委托。","normalized_conclusion":"仅覆盖模拟和正式。"},
+            {"confirmation_id":"CONF-002","question":"selectFlag是否过滤？","user_answer":"只取30。","normalized_conclusion":"仅展示selectFlag=30。"},
+            {"confirmation_id":"CONF-003","question":"气泡如何展示？","user_answer":"鼠标悬浮展示。","normalized_conclusion":"气泡通过悬浮展示。"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            source=Path(temp)/"records.json"; output=Path(temp)/"user-confirmation.md"
+            source.write_text(json.dumps(records,ensure_ascii=False),encoding="utf-8")
+            self.assertEqual(0,main(["confirm","--output",str(output),"--record-file",str(source)])); self.assertEqual(["user-confirmation.md"],[path.name for path in Path(temp).iterdir()])
+            rendered=output.read_text(encoding="utf-8")
+            for record in records:
+                self.assertIn(record["question"],rendered); self.assertIn(record["user_answer"],rendered); self.assertIn(record["normalized_conclusion"],rendered)
+
+    def test_utf8_sig_record_file_is_consumed_without_long_term_residual(self):
+        records=[
+            {"confirmation_id":"CONF-001","question":"是否包含委托？","user_answer":"不包含。","normalized_conclusion":"仅模拟和正式。"},
+            {"confirmation_id":"CONF-002","question":"selectFlag是否过滤？","user_answer":"只取30。","normalized_conclusion":"仅展示30。"},
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            source=Path(temp)/"中文、selectFlag=30.json"; output=Path(temp)/"user-confirmation.md"
+            source.write_text(json.dumps(records,ensure_ascii=False),encoding="utf-8-sig")
+            self.assertEqual(0,main(["confirm","--output",str(output),"--record-file",str(source)])); self.assertEqual(["user-confirmation.md"],[path.name for path in Path(temp).iterdir()])
+            rendered=output.read_text(encoding="utf-8")
+            for record in records: self.assertIn(record["user_answer"],rendered)
+
+    def test_confirmation_resolution_is_final_fact_authority_for_scope_and_filter(self):
+        evidence="模拟/正式与模拟/正式/委托存在冲突；selectFlag样例为30。"
+        with tempfile.TemporaryDirectory() as temp:
+            input_dir=Path(temp); source=input_dir/"requirement-source.md"; source.write_text(evidence,encoding="utf-8")
+            scope_facts=[
+                {"fact_id":"RF-SIM","type":"execution_scope","title":"模拟","status":"required","source_refs":[{"path":str(source),"excerpt":"模拟/正式"}]},
+                {"fact_id":"RF-FORMAL","type":"execution_scope","title":"正式","status":"required","source_refs":[{"path":str(source),"excerpt":"模拟/正式"}]},
+                {"fact_id":"RF-DELEGATE","type":"execution_scope","title":"委托","status":"superseded","source_refs":[{"path":str(source),"excerpt":"模拟/正式/委托"}]},
+                {"fact_id":"RF-FILTER","type":"behavior","title":"trigger_concept仅展示selectFlag=30对象的name，无匹配显示-","status":"required","source_refs":[{"path":str(source),"excerpt":"selectFlag样例为30"}]},
+            ]
+            groups=[
+                {"semantic_slot":"execution_scope","fact_type":"execution_scope","candidates":[{"value":["模拟","正式"],"source_ref":{"path":str(source),"excerpt":"模拟/正式"},"evidence_kind":"explicit"},{"value":["模拟","正式","委托"],"source_ref":{"path":str(source),"excerpt":"模拟/正式/委托"},"evidence_kind":"explicit"},{"value":["模拟","正式"],"source_ref":{"path":str(source),"excerpt":"模拟/正式"},"evidence_kind":"confirmation"}],"resolution":"consistent","material_impact":True,"blocking_question":"","final_fact_refs":["RF-SIM","RF-FORMAL"]},
+                {"semantic_slot":"filter_rule.trigger_concept.selectFlag","fact_type":"behavior","candidates":[{"value":"30","source_ref":{"path":str(source),"excerpt":"selectFlag样例为30"},"evidence_kind":"example"},{"value":"仅30","source_ref":{"path":str(source),"excerpt":"selectFlag样例为30"},"evidence_kind":"confirmation"}],"resolution":"consistent","material_impact":True,"blocking_question":"","final_fact_refs":["RF-FILTER"]},
+            ]
+            testcases=[order_testcase("【模拟】高频命中展示","模拟",requirement_fact_refs=["RF-SIM","RF-FILTER"],source_refs=[{"path":str(source),"excerpt":evidence}]),order_testcase("【正式】高频命中展示","正式",requirement_fact_refs=["RF-FORMAL","RF-FILTER"],source_refs=[{"path":str(source),"excerpt":evidence}])]
+            data={"requirement":{"title":"确认Authority"},"fact_candidate_groups":groups,"requirement_facts":scope_facts,"requirement_fact_inventory":{"execution_scope":2,"behavior":1},"dimension_scope":planned_dimensions(),"testcases":testcases}
+            draft=input_dir/"build-draft.json"; draft.write_text(json.dumps(data,ensure_ascii=False),encoding="utf-8")
+            result=lint_draft(ROOT,input_dir=input_dir,draft_file=draft,artifact_id="confirmation-authority")
+            self.assertEqual("passed",result["status"],result)
+            self.assertEqual({"模拟","正式","trigger_concept仅展示selectFlag=30对象的name，无匹配显示-"},{fact["title"] for fact in scope_facts if fact["status"]=="required"})
 
     def test_confirmation_stdin_is_not_a_public_cli_input(self):
         with self.assertRaises(SystemExit):
             build_parser().parse_args(["confirm", "--output", "confirmation.md", "--record-stdin"])
+        with self.assertRaises(SystemExit):
+            build_parser().parse_args(["confirm", "--output", "confirmation.md", "--record-json", "{}"])
 
     def test_permission_profile_and_skill_keep_evidence_entry_boundary(self):
         profile=(ROOT/"rules/profiles/permission-security.md").read_text(encoding="utf-8")
@@ -1097,6 +1239,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             source.write_text("验证固定维度稳定排序。", encoding="utf-8")
             data = {
                 "requirement": {"title":"顺序回归", "summary":"验证顺序", "confirmed_scope":["固定维度"], "analysis_sections":[]},
+                "fact_candidate_groups":[],
                 "testcases": [
                     {
                         "testcase_id": "TC999",
@@ -1141,7 +1284,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             testcases=[order_testcase(point,group) for point,group in (("A1","A"),("B1","B"),("A2","A"))]
             for testcase in testcases:
                 testcase["source_refs"]=[{"path":str(source),"excerpt":"验证同一维度交错业务分组。"}]
-            data={"requirement":{"title":"交错分组回归","summary":"验证顺序","confirmed_scope":["交错分组"],"analysis_sections":[]},"testcases":testcases}
+            data={"requirement":{"title":"交错分组回归","summary":"验证顺序","confirmed_scope":["交错分组"],"analysis_sections":[]},"fact_candidate_groups":[],"testcases":testcases}
             document=BuildDocument.from_dict(json.loads(json.dumps(data,ensure_ascii=False)))
             normalize_once(document)
             expected_points=["A1","A2","B1"]
@@ -1168,7 +1311,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         )
         for raw,expected in cases:
             with self.subTest(raw=raw):
-                document=BuildDocument.from_dict({"requirement":{"title":"顺序"},"testcases":[order_testcase(point,group) for point,group in raw]})
+                document=BuildDocument.from_dict({"requirement":{"title":"顺序"},"fact_candidate_groups":[],"testcases":[order_testcase(point,group) for point,group in raw]})
                 normalize_once(document)
                 self.assertEqual(expected,[item["test_point"] for item in document.testcases])
                 self.assertEqual([f"TC{index:03d}" for index in range(1,len(expected)+1)],outline_testcase_ids(document.ordered_outline))
@@ -1182,7 +1325,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             order_testcase("P-A2","A","权限测试"),
             order_testcase("F-B2","B","功能测试"),
         )
-        document=BuildDocument.from_dict({"requirement":{"title":"跨维度顺序"},"testcases":list(raw)})
+        document=BuildDocument.from_dict({"requirement":{"title":"跨维度顺序"},"fact_candidate_groups":[],"testcases":list(raw)})
         normalize_once(document)
         self.assertEqual(
             ["F-B1","F-B2","F-A1","P-A1","P-A2","P-B1"],
@@ -1205,7 +1348,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             branches=json.loads(json.dumps(branch_template,ensure_ascii=False))
             testcases.append(order_testcase(point,group,entry_branches=branches,steps=[]))
         originals={item["test_point"]:json.loads(json.dumps(item["entry_branches"],ensure_ascii=False)) for item in testcases}
-        document=BuildDocument.from_dict({"requirement":{"title":"多入口顺序"},"testcases":testcases})
+        document=BuildDocument.from_dict({"requirement":{"title":"多入口顺序"},"fact_candidate_groups":[],"testcases":testcases})
         normalize_once(document)
         self.assertEqual(["A1","A2","B1"],[item["test_point"] for item in document.testcases])
         for testcase in document.testcases:
@@ -1220,7 +1363,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
             order_testcase("D2","直接入口2",layout="direct"),
             order_testcase("B2","B"),
         ]
-        document=BuildDocument.from_dict({"requirement":{"title":"Direct 顺序"},"testcases":testcases})
+        document=BuildDocument.from_dict({"requirement":{"title":"Direct 顺序"},"fact_candidate_groups":[],"testcases":testcases})
         normalize_once(document)
         self.assertEqual(["A1","A2","D1","B1","B2","D2"],[item["test_point"] for item in document.testcases])
         self.assertEqual([f"TC{index:03d}" for index in range(1,7)],outline_testcase_ids(document.ordered_outline))
@@ -1235,7 +1378,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
         functional_a = json.loads(json.dumps(first, ensure_ascii=False)); functional_a.update(primary_dimension="功能测试", test_point="场景A")
         functional_b = json.loads(json.dumps(first, ensure_ascii=False)); functional_b.update(primary_dimension="功能测试", test_point="场景B")
         original_branches = [item["name"] for item in first["entry_branches"]]
-        document = BuildDocument.from_dict({"requirement":data["requirement"], "testcases":[first, functional_a, functional_b, second]})
+        document = BuildDocument.from_dict({"requirement":data["requirement"], "fact_candidate_groups":[], "testcases":[first, functional_a, functional_b, second]})
         normalize_once(document)
         self.assertEqual(["场景A", "场景B", "场景C", "场景D"], [item["test_point"] for item in document.testcases])
         self.assertTrue(all([branch["name"] for branch in item["entry_branches"]] == original_branches for item in document.testcases))
@@ -1243,7 +1386,7 @@ class Phase5DefaultCoreTests(unittest.TestCase):
     def test_unknown_dimension_sorts_last_and_still_blocks_preflight(self):
         data=json.loads((DRAFTS/"simple-field.json").read_text(encoding="utf-8"))
         unknown=json.loads(json.dumps(data["testcases"][0],ensure_ascii=False)); unknown["primary_dimension"]="不存在的维度"
-        document=BuildDocument.from_dict({"requirement":data["requirement"],"testcases":[unknown,data["testcases"][0]]})
+        document=BuildDocument.from_dict({"requirement":data["requirement"],"fact_candidate_groups":[],"testcases":[unknown,data["testcases"][0]]})
         normalize_once(document)
         self.assertEqual("不存在的维度",document.testcases[-1]["primary_dimension"])
         issues=preflight_once(document,{(RAW/"simple-field"/"requirement-source.md").resolve()})

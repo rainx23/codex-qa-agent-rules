@@ -34,6 +34,8 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 本阶段只在上游 Blocking 已清零后进入。新独立生成使用本轮独立 input/output/artifact-id，不枚举 `qa-inputs`、`qa-output` 或 workspace，不读取同名任务上一版 input/output；只有用户明确要求继续、修改、复用或对比并指定历史任务时才读取。正常模式禁止执行任何 `--help`，禁止因普通 Lint 问题搜索源码/Fixture或切换 Debug。
 
+同一会话且规则版本未变化时，已读取的AGENTS、Runtime Contract、requirement-analysis Skill和Confirmation Gate不得在Generation阶段重复读取；只新增加载本Skill及其尚未读取的必要Core规则。Profile仅按当前任务命中读取，SQL规则仍仅在`SQL验证=included`时读取，否则为0次。
+
 正常生成不得为了学习 BuildDocument、Source Inventory、Requirement Fact、Dimension Scope、入口或测试用例 JSON 格式而搜索或读取：
 
 - `tests/**`、`tests/fixtures/**`、任何 BuildDocument/Regression Fixture。
@@ -83,7 +85,7 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 ## 正式工作流
 
 1. 先处理必须先确认的问题；用户确认必须在草稿与生成前检查之前应用。
-2. 从需求分析接收原始需求明确清单 `source_inventory` 和需求事实项 `requirement_facts`，先完成需求依据 → 明确清单 → 事实项核对；若提供风险分析结果，再补充已有范围内的测试关注点。
+2. 从需求分析接收原始需求明确清单`source_inventory`和最终需求事实项`requirement_facts`，先完成需求依据 → 明确清单 → 事实项核对；对已由Confirmation裁决的semantic slot，Final Requirement Facts是Generation唯一业务Authority，旧conflicting Candidate/Evidence仅用于追踪，不得重新计算范围、过滤规则、入口或字段行为。若提供风险分析结果，再补充已有范围内的测试关注点。
 3. 第一次就直接在 `<rule_repo>/.qa-work/<artifact-id>/build-draft.json` 写唯一内部 `BuildDocument`；禁止写 workspace 根 `.qa-work` 后 Copy/Move/Search。新 Draft 必须提供 Requirement Coverage Contract 和覆盖固定 7 个测试分类的 `dimension_scope`。Build/Archive 自动定位，普通用户不传草稿路径；不得生成平行语义 JSON。
 4. 每个 TC 必须有可执行步骤、可观察预期与真实来源；仅按真实业务、数据源、权限、异常或诊断差异拆分。
    文本来源（含 Markdown、TXT、JSON、YAML、CSV、SQL、LOG）必须通过原文摘录校验；二进制附件只记录路径和哈希，不能单独满足 TC Evidence。
@@ -96,7 +98,7 @@ description: 基于原始需求、用户确认和可选 Diff 设计可执行测�
 
 在入口规划之前，从当前 Evidence 和用户确认中提取正式/模拟、角色、平台、环境、新旧流程及其他明确执行范围；Profile 不能补充 Evidence 未出现的范围。
 
-1. 用户明确列出多个验收范围时，默认分别建立独立 TC，并用 `business_path` 或 `test_point` 让每个范围无需展开步骤即可识别、独立执行和诊断；不得仅在步骤中写“分别执行”或“结果一致”。
+1. 用户明确列出多个验收范围时，默认分别建立独立 TC，并用 `business_path` 或 `test_point` 让每个范围无需展开步骤即可识别、独立执行和诊断；当独立Scope TC的业务动作与预期相同时，第一次Draft就必须在`test_point`显式加入范围（如`【模拟】高频命中展示`），使Lint使用的测试点/步骤/预期诊断签名可区分。单一Scope或已合法合并的TC不追加该文本，也不得在每个步骤和预期机械重复范围；不得仅在步骤中写“分别执行”或“结果一致”。
 2. 数据源、页面行为、状态、权限、动作、预期或失败诊断任一不同，必须拆分。
 3. 用户明确允许合并时优先服从；将该确认记录到既有 `requirement.confirmed_scope`，使用“允许合并”“可以合并”或“可合并”之一。用户未要求独立验收且行为完全一致、合并不损失诊断价值时也可合并，但 grouped `business_path` 必须完整显示全部适用范围，不能只在测试点或步骤中拼接。
 4. 执行范围不是 UI 入口，不因正式/模拟拆分而创建 `entry_branches`；完成范围决策后再独立规划真实入口。
@@ -140,7 +142,7 @@ Dimension Scope Planning 完成后，从当前 requirement-source、user-confirm
 内部草稿写入、Lint 调用之前，对最终 required 需求事实项做多对多覆盖检查：
 
 1. execution scope、field 和 behavior Fact 由 TC 的 `requirement_fact_refs` 覆盖；一个 TC 可以同时覆盖多个字段/规则，一个 Fact 也可由多个 TC 覆盖。
-2. entry Fact 由对应 `entry_branches` 的 requirement_fact_refs 或 shared scope group 的内部 `entry_fact_refs` 映射承接，不靠名称全文搜索。
+2. 单入口 TC 通过自身 `requirement_fact_refs` 引用唯一 entry Fact，且入口名称必须在 `business_path` 或 `test_point` 中可见；多个独立单入口 TC 可以分别承接不同 entry Fact。一个 TC 引用多个入口时，仍由对应 `entry_branches` 的 requirement_fact_refs 或 shared scope group 的内部 `entry_fact_refs` 映射承接，不靠名称全文搜索。
 3. scenario Fact 由现有 `scenario_requirements.requirement_fact_refs` 承接；exclusion Fact 由状态为 excluded 的 Dimension Scope requirement_fact_refs 承接。
 4. 明确枚举数量可写入 `requirement_fact_inventory` 供 Lint 比对，但必须同时保留每个具体 Fact；不得只记录 count。
 5. `source_inventory` 可以不存在；一旦存在，每个类型必须使用 `{items, source_refs}`，且 `source_refs` 包含完整 `1. xxx` 或 `- xxx` 列表 excerpt，`items` 不得漏项。旧数组必须由 Agent 重建 Draft，Core 不自动迁移、补 Inventory 或补 Fact。
@@ -168,10 +170,10 @@ Profile 只在 Blocking 清零且本 Generation Skill 已激活后按需加载�
 - 角色、越权、数据隔离、脱敏、安全边界 → `../../rules/profiles/permission-security.md`
 - 性能、稳定性、并发、浏览器兼容 → `../../rules/profiles/nonfunctional.md`
 
-只加载明确命中的 Profile，多 Profile 去重；它们只补充风险扫描，不能覆盖用户确认或核心规则，也不得机械转换成 TC。
+Simple Requirement指单主题、有限入口/Facts、预计不超过20条TC且无Diff、复杂跨系统、复杂SQL或Runtime Debug；此类任务只加载0～1个真正必要Profile。其他任务的多Profile命中去重；Profile只补充风险扫描，不能覆盖用户确认或核心规则，也不得机械转换成TC。
 
 ## 输入与返回
 
-MCP、聊天内容、截图、文件和可访问链接先由Agent整理为当前任务Evidence；Confirmation使用Runtime canonical命令，成功后删除临时record-file。输出已存在时不得覆盖后重跑，应停止或选择新任务身份。文本附件可参与摘录，二进制附件不能作为唯一Evidence。
+MCP、聊天内容、截图、文件和可访问链接先由Agent整理为当前任务Evidence；Confirmation使用Runtime canonical `--record-file`命令，临时records文件成功后由CLI自行清理，Agent不得直接写`user-confirmation.md`或手工删除输入。输出已存在时不得覆盖后重跑，应停止或选择新任务身份。文本附件可参与摘录，二进制附件不能作为唯一Evidence。
 
 成功时只说明用例数量、覆盖维度、真实入口、模拟/正式范围、Warning、一个 XMind 和正式产物目录。非业务 blocking 的生成结构错误只说明未通过正式校验、未产生 XMind、临时文件已清理，且不需要补充业务确认；入口结构错误可概括为“测试用例入口结构不符合正式规则”，顺序错误可概括为“测试用例与 Evidence 顺序不一致”。不得要求普通用户选择 `entry_branches`、编码修复、固定维度排序、TC 编号或“重新生成”。首次正式 Build 仍立即停止，不自动修复重试。不得返回完整 CLI JSON、哈希、内部字段或堆栈。

@@ -1,4 +1,5 @@
 {
+  "fact_candidate_groups": [],
   "requirement": {
     "title": "历程弹窗列宽展示",
     "summary": "验证单个历程弹窗中的列宽缩小展示",

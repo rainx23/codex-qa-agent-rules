@@ -18,6 +18,100 @@
 - 正式 Build 准备阶段统一规范化 testcase、Requirement Fact 和 Scenario 的 Evidence `source_refs`，兼容 input-relative、仓库相对和绝对路径；来源不存在或存在多个精确候选时在 Artifact 生成前明确失败。
 - Lint、Build 和 Archive 在 CLI 层统一解析并复用 Artifact Identity；未显式传 ID 且 input basename 无匹配时可恢复唯一 Draft，多候选或显式 ID 缺失时拒绝回退和猜测。
 
+## [9.1.21] - 2026-09-07
+
+### Fixed
+
+- 修复 Single Entry Requirement Fact Planning：普通 TC 显式引用唯一 entry Fact 且入口名称在 `business_path` 或 `test_point` 中可识别时视为已规划，允许多个独立单入口 TC 分别承接不同入口；单个 TC 引用多个入口时仍必须使用 `entry_branches`。
+
+## [9.1.20] - 2026-08-31
+
+### Changed
+
+- 增加Simple Requirement轻量策略：单主题、有限Facts/入口、预计不超过20条TC且无复杂链路/SQL/Debug时，每个规则全文最多读取一次、Runtime最多一次、README/CODEBUDDY与源码读取为0、Profile最多1个。
+- 将AGENTS中已由正式Skill和Runtime承载的阶段读取、Draft/Evidence生命周期细节改为单一Authority引用，减少重复Contract输入；Token目标仅作观测，不降低质量门禁。
+
+### Tests
+
+- 锁定Simple Preflight/Generation阶段读取、Profile/SQL预算、Blocking Fast Handoff、Canonical Action Budget及Token目标不跳过质量能力。
+
+## [9.1.19] - 2026-08-31
+
+### Changed
+
+- Windows/PowerShell Normal Confirm收敛为唯一`--record-file`输入面，一个UTF-8/UTF-8-SIG文件承载单条或多条中文records；移除公开`--record-json`以避免Shell转义与编码调试。
+- Confirm成功后CLI自行删除消费型record文件，Agent无需Delete/Remove-Item且不得直接写`user-confirmation.md`；失败时保留输入用于定位。
+
+### Tests
+
+- 覆盖中文路径、中文question/user_answer/normalized_conclusion、顿号、selectFlag=30、UTF-8-SIG、多记录一次Confirm、成功清理及record-json参数拒绝。
+
+## [9.1.18] - 2026-08-31
+
+### Changed
+
+- Normal Confirm收敛为唯一可重复`--record-json`输入面，移除`--record-file`公开分支及临时确认文件路径；Windows中文与多记录仍由同一命令稳定处理。
+- Normal Generation禁止CLI Discovery、Python版本探测和scripts目录探索；同一版本会话已读取规则不在Generation阶段重复加载，SQL规则仍只在included时读取。
+
+### Tests
+
+- 覆盖中文/多条record-json一次Confirm、record-file参数拒绝、无临时文件、Post-Confirmation只读Final Facts及阶段读取预算。
+
+## [9.1.17] - 2026-08-31
+
+### Fixed
+
+- Confirmation成为已裁决semantic slot的当前业务Authority；旧conflicting Evidence仅保留历史与Traceability，不再重新生成Final Facts或改变Generation范围。
+- Post-Confirmation使用已解析Final Facts直接进入Generation，不重写/重读requirement-source或重复Preflight；Normal Confirm改用可重复`--record-json`，取消临时确认JSON及删除动作。
+
+### Tests
+
+- 覆盖execution_scope排除委托、selectFlag确认规则、旧Candidate不再生成required Fact、多条record-json单次Confirm无临时文件及Fast Path静态契约。
+
+## [9.1.16] - 2026-08-31
+
+### Fixed
+
+- 将跨Execution Scope独立TC的诊断签名要求前移到testcase-design：动作和预期相同时，首次Draft的测试点显式区分范围，避免可预测的首次Lint失败。
+- 单一Scope和已合法合并场景不追加冗余范围文本；现有Lint与最多三次预算保持不变。
+
+### Tests
+
+- 锁定废弃preserve机制不再出现在正式契约，并覆盖跨范围相同签名继续失败、显式范围测试点首次Lint通过、单范围及合法合并不受影响。
+
+## [9.1.15] - 2026-08-31
+
+### Fixed
+
+- 对齐Confirmation机器Contract与CLI，明确`confirmation_id`、`question`、`user_answer`、`normalized_conclusion`四个required字段及多Blocking一次数组写入规则。
+- 用户完整解决当前全部Blocking后默认恢复原生成任务并同轮自动Handoff；部分回答只追问剩余项且不Confirm，用户明确暂停时才停止。
+
+### Tests
+
+- 增加多Blocking单次Confirm数组写入、机器字段契约、部分回答、自动Handoff、暂停和Blocking=0直达生成的模型无关测试。
+
+## [9.1.14] - 2026-08-31
+
+### Fixed
+
+- `fact_candidate_groups` 成为正式 Requirement Analysis 必备结果：缺失表示 Candidate Detection 未执行并拒绝继续，空数组明确表示已检查且没有需要记录的候选组。
+- 强化 Agent 顺序，禁止因预判无冲突而跳过 Candidate Detection；无冲突仍保持 Blocking=0 后直接 Generation。
+
+### Tests
+
+- 增加字段缺失、显式空数组及既有 conflict/unknown/confirmation Guard 的适用性定向测试，并为受治理 Fixture 显式补充空候选组。
+
+## [9.1.13] - 2026-08-29
+
+### Fixed
+
+- Requirement Analysis 在 Final Requirement Fact 前按来源建立 Candidate Fact Group，并以有限 semantic slot 比较 `consistent`、`compatible`、`conflict` 和 `unknown`，防止冲突被提前合并。
+- `conflict`/`unknown` 且影响测试结果时必须保留 Blocking，并禁止同槽位 required Final Fact；一致、兼容或经用户确认裁决后仍直接进入 Generation，不恢复强制两轮确认。
+
+### Tests
+
+- 增加执行范围冲突、兼容细化、仅有 selectFlag 样例、未裁决 Final Fact 绕过、确认后解除及无冲突直达生成的模型无关定向测试。
+
 ## [9.1.12] - 2026-08-29
 
 ### Fixed

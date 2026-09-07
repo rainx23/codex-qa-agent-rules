@@ -4,7 +4,7 @@
 
 - 核心需求、边界、异常、权限和数据一致性按需求相关性覆盖。
 - 2～5 个入口保持平级独立执行；6+ 入口使用冻结的共享范围结构。
-- 用户明确列出的独立执行范围必须在最终用例树中独立可识别、可执行、可诊断，不得因业务规则相同或去重而隐藏在一个长步骤中；用户明确允许合并时优先服从，并在业务路径或测试点中保留全部适用范围。
+- 用户明确列出的独立执行范围必须在最终用例树中独立可识别、可执行、可诊断，不得因业务规则相同或去重而隐藏在一个长步骤中；跨范围独立TC的动作和预期相同时，首次Draft的测试点必须显式区分范围，避免测试点/步骤/预期形成相同诊断签名。用户明确允许合并时优先服从，并在业务路径或测试点中保留全部适用范围；单一范围和合法合并场景不机械追加范围文本。
 - 数据源、入口、状态、权限、业务动作、可观察预期或失败诊断真实不同时必须拆分；用户未要求独立验收且上述行为完全一致时才可合并。
 - 禁止“正常、正确、符合预期、按现有逻辑”等模糊断言。
 - 禁止使用 `...` 或 `……` 代替测试步骤、预期、入口或其他业务语义。省略号属于被测 UI 的真实可观察文本时，必须使用完整、非嵌套的中文直角引号表示 UI 字面量，例如 `页面展示为「1333,1300万9...」`；仅该字面量内部的省略号不视为测试语义截断，字面量外的省略号仍禁止使用。
@@ -65,7 +65,7 @@
 - 明确编号、项目符号、字段清单、入口清单或“包括以下”的有限枚举必须逐项保留，不能压缩成“多个入口”“多个字段”或只记录数量；可选 `requirement_fact_inventory` 仅用于校验各类型声明数量与 required Facts 数量一致。
 - 用户确认会更新最终 Inventory：新确认覆盖旧要求时删除旧 required Fact 或标记 `superseded`，不得让新旧事实同时强制覆盖；Diff/代码派生 Fact 必须引用真实代码 Evidence，Profile 不能生成 Requirement Fact。
 - `execution_scope`、`field`、`behavior` 必须由至少一个 TC 的 `requirement_fact_refs` 覆盖；执行范围必须在最终 grouped 业务路径中独立可识别，不能只在测试点文本出现。一个 TC 同时引用多个执行范围时，默认拆分；只有 `requirement.confirmed_scope` 已记录“允许合并”“可以合并”或“可合并”的明确确认，且同一 grouped 业务路径完整显示全部范围时才可合并。“不允许合并”“不可合并”“不能合并”或“禁止合并”的明确否定优先于任何肯定子串。
-- `entry` 必须由 `entry_branches` 的 requirement_fact_refs 或 shared scope group 的内部 `entry_fact_refs` 映射进入真实入口结构。
+- 单入口 TC 必须通过自身 `requirement_fact_refs` 引用唯一 `entry` Fact，并在 `business_path` 或 `test_point` 中显示该入口名称；多个独立单入口 TC 可以分别承接不同入口。一个 TC 引用多个入口时，必须由 `entry_branches` 的 requirement_fact_refs 或 shared scope group 的内部 `entry_fact_refs` 映射进入真实入口结构。
 - `scenario` 必须由现有 `scenario_requirements.requirement_fact_refs` 承接，再由 Scenario Contract 检查最终 TC Coverage；不得建立第二套 Scenario 系统。
 - `exclusion` 只要求进入状态为 excluded 的 Dimension Scope，不要求生成 TC；not_applicable 不需要伪造 Requirement Fact。
 - Fact 与 TC 是多对多关系：一个 TC 可覆盖多个字段和规则，一个规则也可由多个场景 TC 覆盖；Fact 原子化不意味着一 Fact 一 TC。

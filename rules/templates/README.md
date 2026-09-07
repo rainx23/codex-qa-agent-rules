@@ -6,7 +6,7 @@
 
 ## 主要内容
 
-- [qa-generation-runtime-contract.md](qa-generation-runtime-contract.md)：正式生成、校验和归档共享的低冗余运行 Contract。
+- [qa-generation-runtime-contract.md](qa-generation-runtime-contract.md)：正式生成、Pre-Normalization Candidate Fact Guard、校验和归档共享的低冗余运行 Contract。
 
 ## 使用入口
 
